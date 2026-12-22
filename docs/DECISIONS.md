@@ -100,6 +100,18 @@ Two more pieces depend on the machine:
 
 "Finish him" is placed relative to the original 640-wide screen. Following the window's width had pushed it up over the health bars.
 
+## Lamps that follow the camera
+
+In 16 of the 22 arenas, the lamps that light the fighters turn with the camera, so a fighter never shows only their dark side. The angle is the one in the arena's file plus the camera's own turn. We checked it against the original's memory.
+
+## See-through clothing
+
+Some capes, veils, straps and fringes are marked in the model file as see-through. They are drawn after everything solid, lowest number first, and mixed with what is behind them by the alpha in their picture. The PS2 draws them in two passes, one for each side of the cloth. We use one pass, because the strips in the files do not say reliably which side a triangle faces.
+
+## Highlights brighter than full
+
+The PS2's graphics chip counts 128 as full strength, so a highlight can reach almost twice the lamp's colour before it is cut off. We cut it off at the same point, after the highlight has its shape. Cutting it off earlier made shiny metal about half as bright.
+
 ## Sound
 
 `src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the PS2's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the disc's scripts are the PS2's.
@@ -127,7 +139,7 @@ Both are the game's own code. The menu engine reads the PS2's screen files, so l
 - Menus were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Over a fight, the dimming covers the full width.
 - The PS2 shows its opponent tower between fights. Until that is ported, a win leads straight to the next opponent, in a random arena, and the computer gets harder as it would up the tower.
 - We compared one fight with an idle player against the PS2 version at the default difficulty. The computer took health at about the same pace: a quarter to a half in 40 seconds.
-- Fighters that are not ported yet are darkened. The PS2 does this only for locked ones.
+- All 24 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
 - Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
 
 ## Controls
@@ -138,8 +150,9 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
 - **Setup:** GameCube only.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
-- **Game:** other characters and arenas, the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
+- **Game:** the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
 - **Player profiles:** "main menu" in the pause menu goes back to character select for now.
+- **Known difference:** Mileena's skirt has a bright and a dark layer 5 mm apart. The PS2 shows the dark one from the front and we show the bright one. By the model's geometry the bright one is nearer, and we have not found out why the PS2 decides otherwise.
 - **Not compared with the original yet:** sound by ear, reflections on weapons, smoke and other particles side by side, and the timing of the falling cliff.
 
 ## Working on it

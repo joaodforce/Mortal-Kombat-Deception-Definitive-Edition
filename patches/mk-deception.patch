@@ -626,17 +626,28 @@ index 9359200..d39a1e5 100644
              }
              plyr_anim_pdata->transition_weight = 0.5f;
 diff --git a/src/game/bgnd.c b/src/game/bgnd.c
-index d4916c0..7053292 100644
+index d4916c0..0aa5b49 100644
 --- a/src/game/bgnd.c
 +++ b/src/game/bgnd.c
-@@ -1,3 +1,6 @@
+@@ -1,4 +1,8 @@
 +#ifdef MKD_NATIVE
 +#include "tables.h"
 +#endif
  #include "game/bgnd.h"
++#include "runtime/wide.h"
  #include "game/bgnd_npc.h"
  #include "game/bgnd_item.h"
-@@ -1452,8 +1455,12 @@ void load_bgnd_style(int player, const char* script_name) {
+ #include "msl/mslSound.h"
+@@ -541,7 +545,7 @@ struct MorphFrameHeader kuatan_banner_keys[25] = {
+     {144, 6, 1, 1.0f},
+ };
+ 
+-int nb_slave_bones[12] = {17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
++int nb_slave_bones[13] = {17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0};
+ int _flipped_nb_slave_bones[12] = {0, 2, 1, 3, 5, 4, 6, 9, 8, 7, 11, 10};
+ int konquest_npc_bones[18] = {
+     17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0
+@@ -1452,8 +1456,12 @@ void load_bgnd_style(int player, const char* script_name) {
              cmdscript_loadfile_by_name(player + 12, script_name);
          if (moveset->cmo != 0) {
              if (moveset->cmo->table_count != 0) {
@@ -651,7 +662,28 @@ index d4916c0..7053292 100644
                  moveset->fighter_id =
                      moveset->definition->animation_header;
              }
-@@ -3964,6 +3971,21 @@ void bgnd_place_weapon_at_position(
+@@ -2290,11 +2298,19 @@ void bgnd_append_texture_to_material_tbl(
+     char* texture_name;
+     int texture_slot;
+ 
++#ifdef MKD_NATIVE
++    struct { unsigned int sobj_id; int material_id; unsigned int texture_name; int texture_slot; } const* rows = (const void*)entries;
++#define entries rows
++#define texture_name_at(i) ((char*)WIDE(rows[i].texture_name))
++#else
++#define texture_name_at(i) entries[i].texture_name
++#endif
+     index = 0;
+     while ((sobj_id = entries[index].sobj_id) != 0) {
+         material_id = entries[index].material_id;
+-        texture_name = entries[index].texture_name;
++        texture_name = texture_name_at(index);
+         texture_slot = entries[index].texture_slot;
++#undef entries
+         if (g_game_info.bgnd_obj != 0) {
+             object = obj_create_sobjs_by_id(g_game_info.bgnd_obj, sobj_id);
+             if (object == 0) {
+@@ -3964,6 +3980,21 @@ void bgnd_place_weapon_at_position(
              item->object_id = primary_object_id;
              item->display_sobj = obj_find_sobj_by_id(
                  g_game_info.bgnd_obj, primary_sobj_id);
@@ -673,7 +705,7 @@ index d4916c0..7053292 100644
              item->primary_object->flags.airborne = 1;
              item->display_sobj->flags.pos_enabled = 1;
              item->primary_object->pos.value.x = primary_x;
-@@ -4457,14 +4479,24 @@ void bgnd_swap_level(int level) {
+@@ -4457,14 +4488,24 @@ void bgnd_swap_level(int level) {
      script = alloc_cmdscript();
      previous_script = active_cmdscript;
      active_cmdscript = script;
@@ -698,7 +730,7 @@ index d4916c0..7053292 100644
          g_game_info.misc = g_game_info.section->misc + level;
  
          if (g_game_info.misc->lights_bgnd != 0) {
-@@ -6903,7 +6935,7 @@ void bgnd_create_named_npc_in_slot(
+@@ -6903,7 +6944,7 @@ void bgnd_create_named_npc_in_slot(
      MkObj* object;
  
      command = 0;
@@ -708,9 +740,18 @@ index d4916c0..7053292 100644
      npc->anim_process = 0;
      npc->animation = 0;
 diff --git a/src/game/bgnd_jmt.c b/src/game/bgnd_jmt.c
-index 44c023f..3fe1d9d 100644
+index 44c023f..6a1111d 100644
 --- a/src/game/bgnd_jmt.c
 +++ b/src/game/bgnd_jmt.c
+@@ -110,7 +110,7 @@ struct RopeControllerData {
+ 
+ static const float update_seconds_per_frame = 1.0f / 60.0f;
+ 
+-static int rope_bones[] = {0x2001, 0x2002, 0x2003};
++static int rope_bones[] = {0x2001, 0x2002, 0x2003, 0};
+ struct RopeInfo g_rope_info[] = {
+     {0x2001, 1, 0.0f, 0.0f, 0.0f, 0.0f},
+     {0x2002, 2, 0.2f, 0.05f, 0.1f, 0.95f},
 @@ -1147,7 +1147,7 @@ static void insert_rope(MkObj* model) {
  
      rope_proc = MK_LIVE(rope_proc_item.proc, rope_proc_item.instance);
@@ -720,6 +761,147 @@ index 44c023f..3fe1d9d 100644
          if (rope != 0) {
              mk_insert(&rope->hdr, &rope_proc->pdata_list);
              rope_controller_init(rope, model);
+diff --git a/src/game/bgnd_mab.c b/src/game/bgnd_mab.c
+index f847d3c..2fa2f7e 100644
+--- a/src/game/bgnd_mab.c
++++ b/src/game/bgnd_mab.c
+@@ -151,7 +151,11 @@ struct FenceSection {
+     char pad04[4];
+     float offset_x;
+     char pad0C[4];
++#ifdef MKD_NATIVE
++    unsigned int marker;    /* a table in a script */
++#else
+     void* marker;
++#endif
+     float x;
+     float z;
+ };
+@@ -182,11 +186,23 @@ struct ObjectMonitorConfig {
+     void (*callback)(MkSobj* object);
+ };
+ 
++#ifdef MKD_NATIVE
++#include "runtime/wide.h"
++/* kept by a script, which holds addresses in 32 bits */
++struct YinyangFishPair { unsigned int good_fish, bad_fish, active_fish; };
++#define FISH(x) ((MkObj*)WIDE(x))
++#define FISH_SET(x, o) ((x) = (unsigned int)(uintptr_t)(o))
++#define FISH_ANIM(x) ((AnimPdata*)WIDE(x))
++#else
++#define FISH(x) (x)
++#define FISH_SET(x, o) ((x) = (o))
++#define FISH_ANIM(x) (x)
+ struct YinyangFishPair {
+     MkObj* good_fish;
+     MkObj* bad_fish;
+     AnimPdata* active_fish;
+ };
++#endif
+ 
+ static MkObjRef debug_p1_axis_item;
+ static MkObjRef debug_p2_axis_item;
+@@ -857,25 +873,25 @@ void yinyang_make_fish_jump(struct YinyangFishPair* fish, int count) {
+         random_angles.z += sfrand(0.06f);
+         current = &fish[index];
+ 
+-        current->good_fish->pos.value.x = jump_position.x;
+-        current->good_fish->pos.value.y = -1.25f;
+-        current->good_fish->pos.value.z = jump_position.z;
++        FISH(current->good_fish)->pos.value.x = jump_position.x;
++        FISH(current->good_fish)->pos.value.y = -1.25f;
++        FISH(current->good_fish)->pos.value.z = jump_position.z;
+         angle = 0.63f + (1.57f + xz_to_y_ang(&jump_direction));
+         index++;
+-        current->good_fish->ang.y = norm_angle_inline(angle);
+-        current->good_fish->flags.angular_velocity_enabled = 1;
+-        current->good_fish->flags.airborne = 1;
++        FISH(current->good_fish)->ang.y = norm_angle_inline(angle);
++        FISH(current->good_fish)->flags.angular_velocity_enabled = 1;
++        FISH(current->good_fish)->flags.airborne = 1;
+ 
+-        current->active_fish->frame = 0.0f;
+-        current->active_fish->flags |= 3;
++        FISH_ANIM(current->active_fish)->frame = 0.0f;
++        FISH_ANIM(current->active_fish)->flags |= 3;
+         jump_position.y = 2.0f;
+-        current->bad_fish->pos.value = current->good_fish->pos.value;
+-        current->bad_fish->ang = current->good_fish->ang;
+-        bad_hidden = current->bad_fish->flags.hidden;
+-        current->bad_fish->flags_word_08 =
+-            current->good_fish->flags_word_08;
+-        current->bad_fish->flags.hidden = bad_hidden;
+-        current->active_fish->frame = 0.0f;
++        FISH(current->bad_fish)->pos.value = FISH(current->good_fish)->pos.value;
++        FISH(current->bad_fish)->ang = FISH(current->good_fish)->ang;
++        bad_hidden = FISH(current->bad_fish)->flags.hidden;
++        FISH(current->bad_fish)->flags_word_08 =
++            FISH(current->good_fish)->flags_word_08;
++        FISH(current->bad_fish)->flags.hidden = bad_hidden;
++        FISH_ANIM(current->active_fish)->frame = 0.0f;
+     }
+ }
+ 
+@@ -894,15 +910,15 @@ void yinyang_set_good_fish_hide_flag(
+     int index;
+ 
+     for (index = 0; index < count; index++) {
+-        MkObj* object = fish[index].good_fish;
++        MkObj* object = FISH(fish[index].good_fish);
+ 
+         if (object != 0) {
+             object->flags.hidden = hide;
+         }
+         if (hide == 0) {
+-            fish[index].active_fish->obj = fish[index].good_fish;
+-            fish[index].active_fish->obj_instance =
+-                fish[index].good_fish->hdr.instance;
++            FISH_ANIM(fish[index].active_fish)->obj = FISH(fish[index].good_fish);
++            FISH_ANIM(fish[index].active_fish)->obj_instance =
++                FISH(fish[index].good_fish)->hdr.instance;
+         }
+     }
+ }
+@@ -912,15 +928,15 @@ void yinyang_set_bad_fish_hide_flag(
+     int index;
+ 
+     for (index = 0; index < count; index++) {
+-        MkObj* object = fish[index].bad_fish;
++        MkObj* object = FISH(fish[index].bad_fish);
+ 
+         if (object != 0) {
+             object->flags.hidden = hide;
+         }
+         if (hide == 0) {
+-            fish[index].active_fish->obj = fish[index].bad_fish;
+-            fish[index].active_fish->obj_instance =
+-                fish[index].bad_fish->hdr.instance;
++            FISH_ANIM(fish[index].active_fish)->obj = FISH(fish[index].bad_fish);
++            FISH_ANIM(fish[index].active_fish)->obj_instance =
++                FISH(fish[index].bad_fish)->hdr.instance;
+         }
+     }
+ }
+@@ -1140,15 +1156,13 @@ static float p_fish_attack(void) {
+ 
+     if (pdata->active == 1) {
+         if (pdata->use_bad_fish != 0) {
+-            pdata->pairs[fish_index].bad_fish =
+-                load_named_model_from_slot(
++            fish = load_named_model_from_slot(
+                 0x2001E, "YY_BAD_FISH", 0x2097, 0);
+-            fish = pdata->pairs[fish_index].bad_fish;
++            FISH_SET(pdata->pairs[fish_index].bad_fish, fish);
+         } else {
+-            pdata->pairs[fish_index].good_fish =
+-                load_named_model_from_slot(
++            fish = load_named_model_from_slot(
+                 0x2001E, "YY_GOOD_FISH", 0x2096, 0);
+-            fish = pdata->pairs[fish_index].good_fish;
++            FISH_SET(pdata->pairs[fish_index].good_fish, fish);
+         }
+         if (fish != 0) {
+             pdata->fish = fish;
 diff --git a/src/game/blood.c b/src/game/blood.c
 index d63ded9..f3c03a4 100644
 --- a/src/game/blood.c
@@ -832,10 +1014,29 @@ index b822ab9..3b827da 100644
  
  static inline void create_force_proc(
 diff --git a/src/game/fatality.c b/src/game/fatality.c
-index 2526bd8..ab04c2a 100644
+index 2526bd8..833b675 100644
 --- a/src/game/fatality.c
 +++ b/src/game/fatality.c
-@@ -318,6 +318,21 @@ MkFlippedBoneMap veil_flipped_bones = {
+@@ -22,6 +22,9 @@
+ #include "game/fatality.h"
+ #include "game/moves.h"
+ #include "game/reactions.h"
++#ifdef MKD_NATIVE
++#include "tables.h"
++#endif
+ #include "game/ejb.h"
+ #include "game/fx.h"
+ #include "game/pfxscript_api.h"
+@@ -310,7 +313,7 @@ typedef struct FatalityEmitterBind {
+     Vec position;
+ } FatalityEmitterBind;
+ 
+-int veil_bones[9] = {1, 2, 3, 4, 5, 6, 7, 8, 9};
++int veil_bones[10] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 0};
+ int _veil_flipped_bones[9] = {6, 7, 8, 3, 4, 5, 0, 1, 2};
+ MkFlippedBoneMap veil_flipped_bones = {
+     9, _veil_flipped_bones
+@@ -318,6 +321,21 @@ MkFlippedBoneMap veil_flipped_bones = {
  
  static FatalityState fatality_state;
  
@@ -857,7 +1058,7 @@ index 2526bd8..ab04c2a 100644
  static float p_3d_distance_handler(void);
  
  static void start_3d_projectile_iceball(MkProcEntryFn entry);
-@@ -542,7 +557,7 @@ float start_suicide(void) {
+@@ -542,7 +560,7 @@ float start_suicide(void) {
              if (section_script != 0 && section_script->fatality_script != 0 &&
                  g_game_info.misc->fatality_script != 0) {
                  cmdscript_set_parameters(
@@ -866,7 +1067,7 @@ index 2526bd8..ab04c2a 100644
                  cmdscript_setup_execution(
                      g_game_info.cmdscript, g_game_info.misc->fatality_script);
                  cmdscript_execute(g_game_info.cmdscript);
-@@ -582,7 +597,7 @@ float start_suicide(void) {
+@@ -582,7 +600,7 @@ float start_suicide(void) {
              FATALITY_SLEEP(1.0f);
              fatality_state.player_info = fatality_state.context;
              cmdscript_set_parameters(
@@ -875,7 +1076,7 @@ index 2526bd8..ab04c2a 100644
              if (plyr_pdata->character_id == 0x1B) {
                  if (plyr_pdata->sidekick_active == 0) {
                      cmdscript_setup_execution(
-@@ -649,6 +664,7 @@ static int init_fatality_world(void) {
+@@ -649,6 +667,7 @@ static int init_fatality_world(void) {
      memset(fatality_state.range34.reset34, 0, sizeof(fatality_state.range34.reset34));
      memset(fatality_state.reset84, 0, sizeof(fatality_state.reset84));
      memset(fatality_state.resetAC, 0, sizeof(fatality_state.resetAC));
@@ -883,7 +1084,7 @@ index 2526bd8..ab04c2a 100644
  
      if (fatality_state.victim_proc != 0 &&
          fatality_state.victim_anim_proc != 0 &&
-@@ -701,7 +717,7 @@ static void run_fatality_sequence(
+@@ -701,7 +720,7 @@ static void run_fatality_sequence(
      section_script = g_game_info.section->misc;
      if (section_script != 0 && section_script->fatality_script != 0 &&
          g_game_info.misc->fatality_script != 0) {
@@ -892,7 +1093,7 @@ index 2526bd8..ab04c2a 100644
          cmdscript_setup_execution(
              g_game_info.cmdscript,
              g_game_info.misc->fatality_script);
-@@ -743,7 +759,7 @@ static void run_fatality_sequence(
+@@ -743,7 +762,7 @@ static void run_fatality_sequence(
  
      if (victim_script != 0) {
          victim_cmdscript = get_cmdscript_for_proc(fatality_state.victim_proc);
@@ -901,7 +1102,7 @@ index 2526bd8..ab04c2a 100644
          victim_cmdscript->unk28 = victim_script;
          xfer_player_proc(
              fatality_state.victim_proc,
-@@ -753,7 +769,7 @@ static void run_fatality_sequence(
+@@ -753,7 +772,7 @@ static void run_fatality_sequence(
          }
      }
  
@@ -910,7 +1111,27 @@ index 2526bd8..ab04c2a 100644
      cmdscript_setup_execution(plyr_pdata->cmo, main_script);
      cmdscript_execute(plyr_pdata->cmo);
  }
-@@ -2047,7 +2063,7 @@ static float call_fatality_script_function(void) {
+@@ -925,6 +944,9 @@ void clone_weapon_to_secondary(
+     GlobalMoveset* style;
+ 
+     style = source->pdata->weapon_styles[2];
++#ifdef MKD_NATIVE
++    definition = native_weapon(definition);     /* comes from a script on the disc */
++#endif
+     weapon = load_weapon(definition, source->mirror_a);
+     if (weapon != 0) {
+         style->mirror_slots.weapon[1].primary.obj = weapon;
+@@ -945,6 +967,9 @@ MkObj* clone_my_weapon(
+     WeaponDefinition* definition, PlyrInfo* source) {
+     MkObj* weapon;
+ 
++#ifdef MKD_NATIVE
++    definition = native_weapon(definition);     /* comes from a script on the disc */
++#endif
+     weapon = load_weapon(definition, source->mirror_a);
+     if (weapon != 0) {
+         obj_create_sobjs(weapon);
+@@ -2047,7 +2072,7 @@ static float call_fatality_script_function(void) {
  }
  
  FatalityState* get_fatality_state_ptr(void) {
@@ -919,7 +1140,7 @@ index 2526bd8..ab04c2a 100644
  }
  
  MkObj* fatality_ashrah_get_doll(
-@@ -2072,6 +2088,7 @@ MkObj* fatality_ashrah_get_doll(
+@@ -2072,6 +2097,7 @@ MkObj* fatality_ashrah_get_doll(
              doll, fatality_state.attacker_object, destination_bone,
              angles, scale, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -927,7 +1148,16 @@ index 2526bd8..ab04c2a 100644
      }
      return doll;
  }
-@@ -2100,6 +2117,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2081,7 +2107,7 @@ MkObj* fatality_boraicho_get_torch(
+     MkObj* torch = load_named_model_for_player(
+         "TORCH", fatality_state.player->plyr_num,
+         fatality_state.player->plyr_num, 0);
+-    int torch_bone_tag[1] = {1};
++    int torch_bone_tag[2] = {1, 0};
+     RpMaterial* material;
+     FatalityFakeBoneMatcher* matcher;
+     int destination_bone;
+@@ -2100,6 +2126,7 @@ MkObj* fatality_boraicho_get_torch(
              torch, fatality_state.attacker_object, destination_bone,
              angles, 0, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -935,7 +1165,18 @@ index 2526bd8..ab04c2a 100644
          if (fatality_state.context->flags_14_bits.alternate_costume) {
              obj_create_sobjs(torch);
              material = obj_find_material_by_id(torch, 1);
-@@ -2208,6 +2226,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+@@ -2134,8 +2161,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
+ }
+ 
+ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+-    int gourd_bone_tag[1] = {0x13};
+-    int canteen_bone_tag[1] = {0x2D};
++    int gourd_bone_tag[2] = {0x13, 0};
++    int canteen_bone_tag[2] = {0x2D, 0};
+     const int* bone_tags;
+     MkObj* jug;
+     RpMaterial* material;
+@@ -2208,6 +2235,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
              0,
              0.0f);
          fatality_state.range34.fields34.bone_matcher = matcher;
@@ -1028,7 +1269,7 @@ index 678b5d2..3e401a8 100644
      if (current_level >= row_count - 1) {
          current_level = 0;
 diff --git a/src/game/ncs.c b/src/game/ncs.c
-index 60f7c4e..7a5543c 100644
+index 60f7c4e..99cc2f8 100644
 --- a/src/game/ncs.c
 +++ b/src/game/ncs.c
 @@ -1,3 +1,9 @@
@@ -1041,7 +1282,132 @@ index 60f7c4e..7a5543c 100644
  #include "game/ncs.h"
  #include "game/projectile.h"
  #include "game/ejb.h"
-@@ -2458,16 +2464,16 @@ float p_sc_spear_kill(void) {
+@@ -318,6 +324,12 @@ struct NcsGroundCollisionWatchPdata {
+     int emitters[3];
+ };
+ 
++#ifdef MKD_NATIVE
++#include "runtime/wide.h"
++#define WALL_IDS(x) ((const int*)WIDE(x))
++#else
++#define WALL_IDS(x) (x)
++#endif
+ struct NcsCameraWallRegion {
+     int type;
+     float min_x;
+@@ -325,9 +337,13 @@ struct NcsCameraWallRegion {
+     float min_z;
+     float max_z;
+     char pad14[0x0C];
++#ifdef MKD_NATIVE
++    unsigned int hide_ids, show_ids, alpha_ids;     /* a table in a script */
++#else
+     const int* hide_ids;
+     const int* show_ids;
+     const int* alpha_ids;
++#endif
+ };
+ 
+ struct NcsCameraWallPdata {
+@@ -1540,10 +1556,10 @@ static float p_gore2_update(void) {
+                         }
+                         if (!(pool->pebbles[particle_index].matrix.pos.y >
+                             g_game_info.ground_height +
+-                                pbl_gore2_obj_list[particle_index].scale)) {
++                                pbl_gore2_obj_list[particle_index % 10].scale)) {
+                             pool->pebbles[particle_index].matrix.pos.y =
+                                 g_game_info.ground_height +
+-                                pbl_gore2_obj_list[particle_index].scale;
++                                pbl_gore2_obj_list[particle_index % 10].scale;
+                             if (particle->bounce_count != 0) {
+                                 particle->bounce_count--;
+                                 particle->translation.y *=
+@@ -1899,25 +1915,25 @@ static float p_camera_wall_show_hide_alpha(void) {
+                 &pdata->regions[pdata->active_region];
+             int object_index;
+ 
+-            for (object_index = 0; previous->hide_ids[object_index] >= 0; object_index++) {
++            for (object_index = 0; WALL_IDS(previous->hide_ids)[object_index] >= 0; object_index++) {
+                 MkSobj* sobj = obj_find_sobj_by_id(
+-                    g_game_info.bgnd_obj, previous->hide_ids[object_index]);
++                    g_game_info.bgnd_obj, WALL_IDS(previous->hide_ids)[object_index]);
+ 
+                 if (sobj != 0 && sobj->atomic != 0) {
+                     unhide_atomic(sobj->atomic);
+                 }
+             }
+-            for (object_index = 0; previous->show_ids[object_index] >= 0; object_index++) {
++            for (object_index = 0; WALL_IDS(previous->show_ids)[object_index] >= 0; object_index++) {
+                 MkSobj* sobj = obj_find_sobj_by_id(
+-                    g_game_info.bgnd_obj, previous->show_ids[object_index]);
++                    g_game_info.bgnd_obj, WALL_IDS(previous->show_ids)[object_index]);
+ 
+                 if (sobj != 0 && sobj->atomic != 0) {
+                     hide_atomic(sobj->atomic);
+                 }
+             }
+             white.alpha = 0xFF;
+-            for (object_index = 0; previous->alpha_ids[object_index] >= 0; object_index++) {
+-                int id = previous->alpha_ids[object_index];
++            for (object_index = 0; WALL_IDS(previous->alpha_ids)[object_index] >= 0; object_index++) {
++                int id = WALL_IDS(previous->alpha_ids)[object_index];
+                 MkSobj* sobj = obj_find_sobj_by_id(
+                     g_game_info.bgnd_obj, id);
+ 
+@@ -1944,24 +1960,24 @@ static float p_camera_wall_show_hide_alpha(void) {
+             int object_index;
+ 
+             pdata->active_region = region_index;
+-            for (object_index = 0; region->hide_ids[object_index] >= 0; object_index++) {
++            for (object_index = 0; WALL_IDS(region->hide_ids)[object_index] >= 0; object_index++) {
+                 MkSobj* sobj = obj_find_sobj_by_id(
+-                    g_game_info.bgnd_obj, region->hide_ids[object_index]);
++                    g_game_info.bgnd_obj, WALL_IDS(region->hide_ids)[object_index]);
+ 
+                 if (sobj != 0 && sobj->atomic != 0) {
+                     hide_atomic(sobj->atomic);
+                 }
+             }
+-            for (object_index = 0; region->show_ids[object_index] >= 0; object_index++) {
++            for (object_index = 0; WALL_IDS(region->show_ids)[object_index] >= 0; object_index++) {
+                 MkSobj* sobj = obj_find_sobj_by_id(
+-                    g_game_info.bgnd_obj, region->show_ids[object_index]);
++                    g_game_info.bgnd_obj, WALL_IDS(region->show_ids)[object_index]);
+ 
+                 if (sobj != 0 && sobj->atomic != 0) {
+                     unhide_atomic(sobj->atomic);
+                 }
+             }
+-            for (object_index = 0; region->alpha_ids[object_index] >= 0; object_index++) {
+-                int id = region->alpha_ids[object_index];
++            for (object_index = 0; WALL_IDS(region->alpha_ids)[object_index] >= 0; object_index++) {
++                int id = WALL_IDS(region->alpha_ids)[object_index];
+                 MkSobj* sobj = obj_find_sobj_by_id(
+                     g_game_info.bgnd_obj, id);
+ 
+@@ -2037,17 +2053,17 @@ void ncs_camera_wall_show_hide_alpha(
+         if (region->type == 0) {
+             region->max_z = region->min_z * region->min_z;
+         }
+-        for (index = 0; region->show_ids[index] >= 0; index++) {
++        for (index = 0; WALL_IDS(region->show_ids)[index] >= 0; index++) {
+             MkSobj* sobj = obj_find_sobj_by_id(
+-                g_game_info.bgnd_obj, region->show_ids[index]);
++                g_game_info.bgnd_obj, WALL_IDS(region->show_ids)[index]);
+ 
+             if (sobj != 0) {
+                 sobj->z_offset = -50.0f;
+             }
+         }
+-        for (index = 0; region->alpha_ids[index] >= 0; index++) {
++        for (index = 0; WALL_IDS(region->alpha_ids)[index] >= 0; index++) {
+             MkSobj* sobj = obj_find_sobj_by_id(
+-                g_game_info.bgnd_obj, region->alpha_ids[index]);
++                g_game_info.bgnd_obj, WALL_IDS(region->alpha_ids)[index]);
+ 
+             if (sobj != 0 && sobj->atomic != 0 &&
+                 sobj->atomic->geometry != 0) {
+@@ -2458,16 +2474,16 @@ float p_sc_spear_kill(void) {
      sc_spear_obj->flags.gravity_enabled = 0;
      sc_spear_obj->field_60 = 0;
      if (pdata_sc_spear->owner->character_id == 0) {
@@ -1062,7 +1428,7 @@ index 60f7c4e..7a5543c 100644
      }
      plyr_aux_weapon_grab(pdata_sc_spear->owner, sc_spear_obj);
      pdata_sc_spear->owner->duck_reaction_active = 0;
-@@ -2989,16 +2995,16 @@ MkProc* fire_sc_spear(
+@@ -2989,16 +3005,16 @@ MkProc* fire_sc_spear(
          if (weapon->field_60 == 0) {
              weapon->field_60 = 1;
              if (player->character_id == 0) {
@@ -1083,7 +1449,7 @@ index 60f7c4e..7a5543c 100644
              }
              plyr_aux_weapon_grab(player, weapon);
          }
-@@ -3058,16 +3064,16 @@ MkProc* fire_spear_at_camera(PlyrPdata* player, unsigned int ticks) {
+@@ -3058,16 +3074,16 @@ MkProc* fire_spear_at_camera(PlyrPdata* player, unsigned int ticks) {
              if (weapon->field_60 == 0) {
                  weapon->field_60 = 1;
                  if (player->character_id == 0) {
@@ -1625,6 +1991,19 @@ index 3bace0f..1faf7e1 100644
  };
  
  PfxFieldDefinition parametric_fields[4] = {
+diff --git a/src/libmkparticle/vm_update.c b/src/libmkparticle/vm_update.c
+index 93d2453..d2b1297 100644
+--- a/src/libmkparticle/vm_update.c
++++ b/src/libmkparticle/vm_update.c
+@@ -439,7 +439,7 @@ static void do_lerp_color(float frame_time, int count,
+ 
+         position = *(const float*)ages * inverse_duration;
+         color_index = position;
+-        if (position > last_color_position) {
++        if (position >= last_color_position) {     /* the last one has no next to mix with */
+             *output = colors[last_color];
+         } else {
+             float inverse_fraction;
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
 index 6cdebcd..994af43 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
@@ -1802,7 +2181,7 @@ index 4c9cb06..2ab82dd 100644
                          break;
                      case 2:
 diff --git a/src/runtime/mk_anim.c b/src/runtime/mk_anim.c
-index 4c30020..e300d02 100644
+index 4c30020..dac9dfd 100644
 --- a/src/runtime/mk_anim.c
 +++ b/src/runtime/mk_anim.c
 @@ -1109,11 +1109,20 @@ static inline void unpack_quat64_frame(
@@ -1826,8 +2205,17 @@ index 4c30020..e300d02 100644
  }
  
  static inline void anim_run_tag_frames(
+@@ -3111,7 +3120,7 @@ static void process_obj_bones(MkObj* obj, int* tags) {
+             int tag;
+ 
+             bone->bone_index = i;
+-            tag = tags[i];
++            tag = first_root < bone_count ? 0 : tags[i];     /* the list ends at its first 0, which can be well before the last bone */
+             if (tag == 0) {
+                 first_root = i;
+             }
 diff --git a/src/runtime/mk_cmdscript.c b/src/runtime/mk_cmdscript.c
-index 65b3a80..b6644df 100644
+index 65b3a80..e683acc 100644
 --- a/src/runtime/mk_cmdscript.c
 +++ b/src/runtime/mk_cmdscript.c
 @@ -1,3 +1,4 @@
@@ -1891,7 +2279,7 @@ index 65b3a80..b6644df 100644
      unsigned int header;
      ScriptBuiltinFn builtin;
  
-@@ -161,6 +187,51 @@ static inline void dispatch_cmdscript_until_end(ScriptSlot* slot) {
+@@ -161,6 +187,59 @@ static inline void dispatch_cmdscript_until_end(ScriptSlot* slot) {
              break;
          }
  
@@ -1933,7 +2321,15 @@ index 65b3a80..b6644df 100644
 +                int own = (function_id & 0xff000000) == 0;
 +                if (own) hear_scripts();
 +                builtin();
-+                if (own) tell_scripts();
++                if (own) {
++                    extern unsigned int player_as_told(const struct PlyrInfo* p);
++                    unsigned int* result = &active_cmdscript->registers[0].u;
++                    tell_scripts();
++                    for (i = 0; i < 2; i++) {       /* a player's record is handed over in the scripts' own layout too */
++                        const struct PlyrInfo* p = i ? &g_game_info.plyr1 : &g_game_info.plyr0;
++                        if (*result == (unsigned int)(uintptr_t)p) *result = player_as_told(p);
++                    }
++                }
 +            }
 +            current_args = outer;
 +            native_raw_args = outer_raw;
@@ -1943,7 +2339,7 @@ index 65b3a80..b6644df 100644
          active_cmdscript->prev_pc = active_cmdscript->pc;
          builtin = *(ScriptBuiltinFn*)active_cmdscript->pc++;
          current_args = (ScriptRawArgs*)active_cmdscript->pc++;
-@@ -277,7 +348,11 @@ char* get_string_by_id(unsigned int id) {
+@@ -277,7 +356,11 @@ char* get_string_by_id(unsigned int id) {
      if (index >= nstrings) {
          return 0;
      }
@@ -1955,7 +2351,7 @@ index 65b3a80..b6644df 100644
  }
  
  void cmdscript_reset_stack(void) {
-@@ -296,6 +371,9 @@ void cmdscript_step_backward(void) {
+@@ -296,6 +379,9 @@ void cmdscript_step_backward(void) {
  }
  
  unsigned int get_script_stack_depth(void) {
@@ -1965,7 +2361,7 @@ index 65b3a80..b6644df 100644
      return ((unsigned int)active_cmdscript->stack_sp -
              (unsigned int)active_cmdscript->stack_mem) /
             (sizeof(CmdScriptStackFrame) / sizeof(int)) / sizeof(int);
-@@ -312,6 +390,12 @@ void push_script_stack_frame(int keep_alive) {
+@@ -312,6 +398,12 @@ void push_script_stack_frame(int keep_alive) {
  }
  
  void register_c_table(const char* name, void* table) {
@@ -1978,7 +2374,7 @@ index 65b3a80..b6644df 100644
      hashtable_store(&c_table_list, name, table);
  }
  
-@@ -341,8 +425,8 @@ void parse_args(const char* fmt, ...) {
+@@ -341,8 +433,8 @@ void parse_args(const char* fmt, ...) {
              if (val == 0) {
                  result = 0;
              } else {
@@ -1989,7 +2385,7 @@ index 65b3a80..b6644df 100644
                  if (val < (unsigned int)strings &&
                      val < active_cmdscript->mko->string_limit) {
                      result = strings - 1 + val;
-@@ -352,6 +436,13 @@ void parse_args(const char* fmt, ...) {
+@@ -352,6 +444,13 @@ void parse_args(const char* fmt, ...) {
          } else if (*fmt == 'v') {
              void** out = va_arg(ap, void**);
              *out = current_args->slots[arg_index - 1].pointer;
@@ -2003,7 +2399,7 @@ index 65b3a80..b6644df 100644
          } else if (*fmt == 'c') {
              ScriptBuiltinFn* out = va_arg(ap, ScriptBuiltinFn*);
              val = current_args->slots[arg_index - 1].u;
-@@ -361,6 +452,7 @@ void parse_args(const char* fmt, ...) {
+@@ -361,6 +460,7 @@ void parse_args(const char* fmt, ...) {
                  val = (unsigned int)script_callable_function_table[val - 1];
              }
              *out = (ScriptBuiltinFn)val;
@@ -2011,7 +2407,7 @@ index 65b3a80..b6644df 100644
          }
          fmt++;
          arg_index++;
-@@ -384,7 +476,7 @@ char* get_script_string_arg(int index) {
+@@ -384,7 +484,7 @@ char* get_script_string_arg(int index) {
              value = strings + value - 1;
          }
      }
@@ -2020,7 +2416,7 @@ index 65b3a80..b6644df 100644
  }
  
  ScriptSlot* get_cmo_by_index(int index) {
-@@ -489,7 +581,7 @@ char* get_name_of_table(ScriptSlot* slot, unsigned int index) {
+@@ -489,7 +589,7 @@ char* get_name_of_table(ScriptSlot* slot, unsigned int index) {
      name_address = (unsigned int)slot->string_reloc;
      name_address = name_offset + name_address;
      name_address -= 1;
@@ -2029,7 +2425,7 @@ index 65b3a80..b6644df 100644
  }
  
  unsigned int get_table_index_by_pointer(ScriptSlot* slot, void* table) {
-@@ -761,6 +853,9 @@ ScriptSlot* cmdscript_loadfile(int slot_index, MkFileInfo* file_info) {
+@@ -761,6 +861,9 @@ ScriptSlot* cmdscript_loadfile(int slot_index, MkFileInfo* file_info) {
  
  static void fixup_function_references(ScriptSlot* slot) {
      unsigned int* walk;
@@ -2039,7 +2435,7 @@ index 65b3a80..b6644df 100644
  
      walk = slot->bytecode;
      while (walk < slot->bytecode_end) {
-@@ -936,7 +1031,7 @@ static void fixup_data_tables(ScriptSlot* slot) {
+@@ -936,7 +1039,7 @@ static void fixup_data_tables(ScriptSlot* slot) {
          if (def->is_internal != 0) {
              unsigned int* value;
              unsigned char* schema =
@@ -2048,7 +2444,7 @@ index 65b3a80..b6644df 100644
              unsigned int column_count = schema[3];
              unsigned int row;
  
-@@ -1021,7 +1116,7 @@ static void _set_bit_field(void) {
+@@ -1021,7 +1124,7 @@ static void _set_bit_field(void) {
      args = current_args;
      cs = active_cmdscript;
      shift = args->slots[2].u;
@@ -2057,7 +2453,7 @@ index 65b3a80..b6644df 100644
      shift >>= 16;
      mask = args->slots[3].u;
      src = *cmdscript_register_slot(cs, args->slots[1].u);
-@@ -1059,8 +1154,12 @@ static void _copy_stream_to_address(void) {
+@@ -1059,8 +1162,12 @@ static void _copy_stream_to_address(void) {
  
      args = current_args;
      cs = active_cmdscript;
@@ -2072,7 +2468,7 @@ index 65b3a80..b6644df 100644
      memcpy(dst, &args->slots[2], size);
  }
  
-@@ -1075,8 +1174,12 @@ static void _call_script_function(void) {
+@@ -1075,8 +1182,12 @@ static void _call_script_function(void) {
      argument_count = (unsigned short)args->header - 1;
      func_index = args->slots[0].u;
      push_script_stack_frame(1);
@@ -2085,7 +2481,7 @@ index 65b3a80..b6644df 100644
      func_index--;
      slot = active_cmdscript->mko;
      active_cmdscript->pc =
-@@ -1453,7 +1556,7 @@ static void _copy_register_to_address(void) {
+@@ -1453,7 +1564,7 @@ static void _copy_register_to_address(void) {
      destination_index = args->slots[0].u;
      size = args->slots[2].u;
      value = *cmdscript_register_slot(script, source_index);
@@ -2094,7 +2490,7 @@ index 65b3a80..b6644df 100644
  }
  
  static void _copy_column_address_to_register(void) {
-@@ -1509,7 +1612,7 @@ static void _copy_column_to_register(void) {
+@@ -1509,7 +1620,7 @@ static void _copy_column_to_register(void) {
          unsigned int* destination_slot;
  
          table += row * stride + offset;
@@ -2103,7 +2499,7 @@ index 65b3a80..b6644df 100644
          destination_slot = cmdscript_mutable_register_slot(active_cmdscript, destination);
          *destination_slot = value;
          return;
-@@ -1523,7 +1626,7 @@ static void _copy_constant_to_variable(void) {
+@@ -1523,7 +1634,7 @@ static void _copy_constant_to_variable(void) {
  
      args = current_args;
      cs = active_cmdscript;
@@ -2112,7 +2508,7 @@ index 65b3a80..b6644df 100644
      stack_words[args->slots[0].u] = args->slots[1].u;
  }
  
-@@ -1531,7 +1634,7 @@ static void _copy_register_to_variable(void) {
+@@ -1531,7 +1642,7 @@ static void _copy_register_to_variable(void) {
      CmdScript* script = active_cmdscript;
      int variable_index = current_args->slots[0].u;
      int register_index = current_args->slots[1].u;
@@ -2121,7 +2517,7 @@ index 65b3a80..b6644df 100644
      const ScriptRawArg* source = &script->registers[register_index];
  
      variables[variable_index] = source->u;
-@@ -1539,7 +1642,7 @@ static void _copy_register_to_variable(void) {
+@@ -1539,7 +1650,7 @@ static void _copy_register_to_variable(void) {
  
  static void _copy_variable_to_register(void) {
      unsigned int* slot = &active_cmdscript->registers[current_args->slots[0].u].u;
@@ -2130,7 +2526,7 @@ index 65b3a80..b6644df 100644
  }
  
  static void _copy_register_to_register(void) {
-@@ -1566,3 +1669,17 @@ static void _copy_register_to_instruction(void) {
+@@ -1566,3 +1677,17 @@ static void _copy_register_to_instruction(void) {
      cs = active_cmdscript;
      cs->pc[args->slots[1].u] = *cmdscript_register_slot(cs, args->slots[0].u);
  }
@@ -2149,10 +2545,23 @@ index 65b3a80..b6644df 100644
 +}
 +#endif
 diff --git a/src/runtime/mk_obj.c b/src/runtime/mk_obj.c
-index f0a5710..a485d7c 100644
+index f0a5710..3f484c1 100644
 --- a/src/runtime/mk_obj.c
 +++ b/src/runtime/mk_obj.c
-@@ -2367,7 +2367,7 @@ static MkSobj* get_mksobj(RwFrame* frame, unsigned int flags) {
+@@ -478,6 +478,12 @@ void obj_set_ang(MkObj* obj, Vec* ang) {
+ }
+ 
+ void obj_get_pos(MkObj* obj, Vec* out) {
++#ifdef MKD_NATIVE
++    if (obj == 0) {      /* scripts do ask for nobody's place; a console just reads what is at address 0 */
++        out->x = out->y = out->z = 0.0f;
++        return;
++    }
++#endif
+     out->x = obj->pos.value.x;
+     out->y = obj->pos.value.y;
+     out->z = obj->pos.value.z;
+@@ -2367,7 +2373,7 @@ static MkSobj* get_mksobj(RwFrame* frame, unsigned int flags) {
      RwMatrix* frameMatrix;
  
      new_sobj = _mwMemMalloc(
@@ -2161,6 +2570,18 @@ index f0a5710..a485d7c 100644
      if (new_sobj != 0) {
          new_sobj->hdr.vtbl = MK_VTABLE_ADDRESS(vtbl_mksobj);
          mk_set_instance(&new_sobj->hdr.instance);
+@@ -3597,9 +3603,9 @@ MkObj* obj_sever_limb(
+                     "ARMCHAIN", player->plyr_num,
+                     severed_type, 0);
+                 if (chain != 0) {
+-                    int chain_bones[7] = {
++                    int chain_bones[8] = {
+                         0x16, 0x2001, 0x2002, 0x2003,
+-                        0x2004, 0x2005, 0x2006
++                        0x2004, 0x2005, 0x2006, 0
+                     };
+                     ClothInitEntry chain_cloth[6] = {
+                         {0x0C, 0.25f, 0.5f, 0.7f, 0.0f, 0.0f, 0.0f, 0.0f,
 diff --git a/src/runtime/mk_proc.c b/src/runtime/mk_proc.c
 index c442409..748c08a 100644
 --- a/src/runtime/mk_proc.c

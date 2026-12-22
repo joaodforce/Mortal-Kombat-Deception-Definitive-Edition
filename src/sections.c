@@ -171,9 +171,25 @@ void add_anim_section_async_pal(int handle, MkFileInfo* i, AnimScript** table, i
 
 void wait_for_slot_load(int handle) {}
 int get_slot_file_count(int handle) { return get_slot(handle)->count; }
+
+/* The console took a while to load something over what it had let go. Here that is instant, while a fighter may still be
+   easing out of an animation that was in there, so it is kept for two seconds more. */
+static struct { unsigned char* data; int since; } leaving[16];
+static void let_go(unsigned char* data) {
+    extern int exec_tick_ctr;
+    int room = 0;
+    for (int i = 0; i < 16; i++) {
+        int age = exec_tick_ctr - leaving[i].since;
+        if (leaving[i].data && (age < 0 || age > 120)) { game_free(leaving[i].data); leaving[i].data = 0; }
+        if (leaving[i].data == 0) room = i;
+        else if (leaving[room].data && leaving[i].since < leaving[room].since) room = i;
+    }
+    if (leaving[room].data) game_free(leaving[room].data);
+    leaving[room].data = data; leaving[room].since = exec_tick_ctr;
+}
 void unload_section_slot(int handle) {      /* pictures stay: models on screen may still use them */
     Slot* slot = get_slot(handle);
-    for (Section *s = slot->first, *next; s; s = next) { next = s->next; game_free(s->data); free(s->textures); free(s); }
+    for (Section *s = slot->first, *next; s; s = next) { next = s->next; let_go(s->data); free(s->textures); free(s); }
     slot->first = 0; slot->count = 0;
 }
 void unload_section_slot_file(int handle, int file) {      /* always the last one: file counts from 1 */
@@ -182,7 +198,7 @@ void unload_section_slot_file(int handle, int file) {      /* always the last on
     for (Section** at = &slot->first; *at; at = &(*at)->next) if (--file == 0) {
         Section* s = *at;
         *at = s->next; slot->count--;
-        game_free(s->data); free(s->textures); free(s);
+        let_go(s->data); free(s->textures); free(s);
         return;
     }
 }

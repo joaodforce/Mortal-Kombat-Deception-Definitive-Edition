@@ -36,12 +36,6 @@ MkObj* mk_chess_launch_fx_at_pos_with_obj_emit_based(unsigned int effect, float 
 void pull_clump_from_world(struct RpClump* clump) {}
 void shadow_set_new_ground_plane(struct PlyrPdata* owner, MkObj* ground, float y) {}
 
-/* mab.c: a fatality clears the bars and signs away */
-extern float p_move_pbars_off_screen(void);
-extern struct MkProc* proc_create(float (*entry)(void), int id);
-extern void kill_all_fstyle_signs(void), del_string_obj_by_id(int id);
-void setup_screen_for_fatality(void) { proc_create(p_move_pbars_off_screen, 0x2078); kill_all_fstyle_signs(); del_string_obj_by_id(0x201E); }
-
 /* specular.c: every body gets room for the places of its limbs, in case they come off */
 extern RpClump* RpClumpForAllAtomics(RpClump* clump, RpAtomic* (*each)(RpAtomic*, void*), void* data);
 static RpAtomic* make_limb_places(RpAtomic* atomic, void* unused) {
@@ -57,15 +51,23 @@ static RpAtomic* make_limb_places(RpAtomic* atomic, void* unused) {
 void specskin_initialize_clump(RpClump* clump) { RpClumpForAllAtomics(clump, make_limb_places, 0); }
 void specskin_force_clipping_clump(RpClump* clump, int value) {}    /* the PC clips everything */
 
-/* bgnd_mab.c: takes every limb off at once */
-extern MkObj* obj_sever_limb(MkObj* obj, int limb, Vec* velocities, int include_children);
-void init_plyr_severed_limb_list(PlyrInfo* player) {
-    for (int i = 0; i < 15; i++) {
-        MkObjRef* place = &player->pdata->severed_limbs[i];
-        if (place->obj && place->obj->hdr.instance == place->instance) continue;
-        MkObj* limb = obj_sever_limb(player->mirror_a, i, player->pdata->runtime_data->half_sever_velocities, 1);
-        if (limb) { place->obj = limb; place->instance = limb->hdr.instance; }
-    }
+/* mk_chess.c */
+extern void fx_reset(unsigned int handle);
+extern MkPfx* pfx_from_handle(unsigned int handle);
+extern MkObj* pfx_bind_to_new_obj(MkPfx* pfx, int type);
+MkObj* launch_fx_at_pos_with_obj(unsigned int effect, float x, float y, float z) {
+    MkPfx* particle = pfx_from_handle(effect);
+    MkObj* object;
+    fx_reset(effect);
+    if (particle == 0) return 0;
+    object = (MkObj*)pfx_get_emitter_obj(particle, 0);
+    if (object == 0) object = pfx_bind_to_new_obj(particle, 0x8227);
+    if (object == 0) return 0;
+    object->flags.airborne = 1;
+    object->pos.value.x = x; object->pos.value.y = y; object->pos.value.z = z;
+    update_mkobj(object);
+    fx_resume_emit(effect);
+    return object;
 }
-extern void init_collision_system(void);
-void reset_collision_system(void) { init_collision_system(); }      /* bgnd_mab.c */
+void mk_chess_load_chess_table(void* table) {}                          /* arenas offer it, only chess uses it */
+void set_texture_mipmap_KL_manual(void* texture, int k, float l) {}     /* how a console picks smaller pictures; the renderer does it its own way */

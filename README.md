@@ -6,9 +6,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 ## What works today
 
-This is an early version, not the whole game: fights between Scorpion and Sub-Zero in two arenas (Beetle Lair and Falling Cliffs), against the computer or another person, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music. The original's character select, arena picker, pause menu and move list work.
+This is an early version, not the whole game: one-on-one fights with all 24 fighters in all 22 arenas, against the computer or another person, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music. The original's character select, arena picker, pause menu and move list work.
 
-The other characters are dark on the select screen and can't be chosen yet. There is no main menu, opponent tower or other game mode. It runs only on Macs with Apple silicon; Windows is planned.
+There is no main menu, opponent tower or other game mode. It runs only on Macs with Apple silicon; Windows is planned.
 
 ## Which discs you need
 
@@ -35,7 +35,7 @@ The other characters are dark on the select screen and can't be chosen yet. Ther
    cd Mortal-Kombat-Deception-Definitive-Edition
    ```
 
-3. Point setup at your two games: disc images, or `.7z` or `.zip` archives with one inside. Archives need about 5 GB of free space while they are unpacked.
+3. Point setup at your two games: disc images, or `.7z` or `.zip` archives with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB.
 
    ```sh
    ./setup.py --gamecube "path/to/gamecube game" --ps2 "path/to/ps2 game"
@@ -56,7 +56,7 @@ This opens the character select against the computer. A second player joins ther
 |---|---|
 | `--versus` | Character select for two players |
 | `--skill 0` to `--skill 4` | How hard the computer fights; 2 is the original's default |
-| `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the other arena is `data/fallingcliff.ssf` |
+| `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data` |
 | `--deep-blacks` | Darker blacks than the PS2 version |
 
 ## Controls

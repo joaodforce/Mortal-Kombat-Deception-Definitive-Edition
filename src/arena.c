@@ -81,6 +81,13 @@ void number_functions_as_ps2(void) {
 }
 
 void native_script_trace(ScriptSlot* slot, const char* function, unsigned int id, ScriptRawArgs* args) {
+    if (getenv("MKD_RAN")) {     /* only the first call of each */
+        static char* seen[4096]; static int n;
+        int i = 0;
+        extern int exec_tick_ctr;
+        while (i < n && strcmp(seen[i], function)) i++;
+        if (i == n && n < 4096) { seen[n++] = strdup(function); printf("ran %d %s\n", exec_tick_ctr, function); }
+    }
     if (getenv("MKD_SCRIPT") == 0) return;
     Dl_info info = {0};
     dladdr((void*)script_callable_function_table[id], &info);
@@ -210,6 +217,22 @@ static RwFrame* list_frames(RwFrame* f, void* depth) {
     return f;
 }
 
+/* Pictures that move by themselves, as water does: the model's file says how fast. */
+static RpAtomic* start_moving(RpAtomic* atomic, void* owner) {
+    RpGeometry* g = atomic->geometry;
+    int kind = MK_ATOMIC_PLUGIN(atomic)->pipeline_type;
+    for (int i = 0; i < g->matList.numMaterials; i++) {
+        RpMaterial* m = g->matList.materials[i];
+        MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(m);
+        MkmaterialUvScroll* by = plug->vec4;
+        int own = plug->pipeline_type;
+        if (by == 0 || !(plug->flags & 0x10000000)) continue;
+        if (getenv("MKD_MOVING")) printf("moves: %s %x %x by %g %g %g %g\n", m->texture ? m->texture->name : "-", kind, own, by->u1, by->v1, by->u2, by->v2);
+        material_start_uv_scroll(owner, m, by->u1, by->v1, by->u2, by->v2);
+    }
+    return atomic;
+}
+
 MkObj* add_scene_object(RpClump* clump, int type) {
     MkObj* object;
     int first = count;
@@ -218,6 +241,7 @@ MkObj* add_scene_object(RpClump* clump, int type) {
     object = get_mkobj(type, clump);
     MK_CLUMP_PLUGIN(clump)->owner = object;
     RpClumpForAllAtomics(clump, add_atomic, 0);
+    RpClumpForAllAtomics(clump, start_moving, object);
     owners = realloc(owners, count * sizeof *owners);
     lives = realloc(lives, count * sizeof *lives);
     for (int i = first; i < count; i++) { owners[i] = object; lives[i] = object->hdr.instance; }
@@ -243,6 +267,18 @@ void obj_change_to_skinned_obj_light_list(MkObj* object, LightDef* def) {
     float d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
     memcpy(skinned_lights.dir[0], d, sizeof d); memcpy(skinned_lights.color[0], l->color, 12);
     memcpy(skinned_lights.shine_dir, d, sizeof d);
+    if (object) object->light_flags = 0x400;
+}
+
+/* A second light for them: either one that reaches them from everywhere or another direction. */
+void obj_add_to_skinned_obj_light_list_with_ambient(MkObj* object, LightDef* def) {
+    const Light* l = (const Light*)def;
+    if (l->type == 1) memcpy(skinned_lights.ambient, l->color, 12);
+    else {
+        float x = l->angles[0], y = l->angles[1], d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
+        int n = skinned_lights.color[0][0] + skinned_lights.color[0][1] + skinned_lights.color[0][2] > 0;
+        memcpy(skinned_lights.dir[n], d, sizeof d); memcpy(skinned_lights.color[n], l->color, 12);
+    }
     if (object) object->light_flags = 0x400;
 }
 
@@ -272,12 +308,29 @@ void* arena_block(const char* name, int* size) {
     return found;
 }
 
+/* Lamps that turn with the camera, so that whoever it looks at is lit from the same side (p_track_cam_ang_y_light). */
+extern float p_track_cam_ang_y_light(void);
+extern MkObj* camera_obj;
+static struct { float *to, x, y; } turning[8];
+static void turn_with_camera(float* to, const Light* l) {
+    int room = -1;
+    for (int i = 0; i < 8; i++) { if (turning[i].to == to) turning[i].to = 0; if (turning[i].to == 0 && room < 0) room = i; }
+    if (l && room >= 0 && l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light) { turning[room].to = to; turning[room].x = l->angles[0]; turning[room].y = l->angles[1]; }
+}
+static void turn_lamps(void) {
+    if (camera_obj == 0) return;
+    for (int i = 0; i < 8; i++) if (turning[i].to) {
+        float x = turning[i].x, y = turning[i].y + camera_obj->ang.y - 3.1415927f;
+        turning[i].to[0] = sinf(y) * cosf(x); turning[i].to[1] = -sinf(x); turning[i].to[2] = cosf(y) * cosf(x);
+    }
+}
+
 /* The lights of one list: ambient ones add up, directional ones keep their order. */
 static void read_lights(Ref refs, float ambient[4], float dir[2][4], float color[2][4]) {
     Ref* defs = WIDE(refs);
     int n = 0;
     memset(ambient, 0, 16);
-    if (dir) { memset(dir, 0, 32); memset(color, 0, 32); }
+    if (dir) { memset(dir, 0, 32); memset(color, 0, 32); turn_with_camera(dir[0], 0); turn_with_camera(dir[1], 0); }
     for (int i = 0; defs && i < 3; i++) {
         Light* l = WIDE(defs[i]);
         if (l == 0) continue;
@@ -285,7 +338,7 @@ static void read_lights(Ref refs, float ambient[4], float dir[2][4], float color
         else if (l->type == 3 && dir && n < 2) {
             float x = l->angles[0], y = l->angles[1];
             float d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
-            memcpy(dir[n], d, sizeof d); memcpy(color[n++], l->color, 12);
+            memcpy(dir[n], d, sizeof d); turn_with_camera(dir[n], l); memcpy(color[n++], l->color, 12);
         } else fprintf(stderr, "a light of type %d is not drawn\n", l->type);
     }
 }
@@ -295,8 +348,6 @@ static void read_lights(Ref refs, float ambient[4], float dir[2][4], float color
 typedef struct OwnLight { MkObj* object; unsigned int life; int whose, type; float color[3], reach, follows; unsigned int age; } OwnLight;
 static OwnLight own[16];
 extern MkPtr *freeze_light_list, *clone_light_list, *gore2_light_list, *point_light_list;
-extern MkObj* camera_obj;
-extern float p_track_cam_ang_y_light(void);
 static int alive(const OwnLight* l) { return l->object && l->object->hdr.instance == l->life; }
 
 /* The glow of a hit or a projectile. There are never more than two: a third puts out the oldest. */
@@ -438,7 +489,7 @@ void load_back_in_lights(LightDef** defs, MkPtr** which) {
     extern MkPtr *bgnd_light_list, *plyr_light_list;
     Ref refs = (Ref)(uintptr_t)defs;
     if (scene_lights == 0) return;
-    if (which == &bgnd_light_list) read_lights(refs, scene_lights->scenery_ambient, 0, 0);
+    if (which == &bgnd_light_list) read_lights(refs, scene_lights->scenery_ambient, scene_lights->scenery_dir, scene_lights->scenery_color);
     if (which == &plyr_light_list) {
         read_lights(refs, scene_lights->ambient, scene_lights->dir, scene_lights->color);
         memcpy(scene_lights->shine_dir, scene_lights->dir[0], sizeof scene_lights->shine_dir);
@@ -519,11 +570,12 @@ int arena_load(const char* path, SceneLights* lights) {
     if (table->sky_name && *(char*)WIDE(table->sky_name)) g_game_info.sky = load_object(WIDE(table->sky_name), 0x201F);
 
     scene_lights = lights;
-    read_lights(level->lights_bgnd, lights->scenery_ambient, 0, 0);
+    read_lights(level->lights_bgnd, lights->scenery_ambient, lights->scenery_dir, lights->scenery_color);
     /* get_bgnd_specular_light: the first lamp of the arena's own list, or a standard one */
     static const struct { float color[4], dir[4]; } standard = {{0.75f, 0.75f, 0.75f}, {0.2654f, -0.0998f, 0.959f}};
     float none[4], dirs[2][4], colors[2][4];
     read_lights(level->lights_spec, none, dirs, colors);
+    for (int i = 0; i < 8; i++) if (turning[i].to == dirs[0]) turning[i].to = lights->scenery_shine_dir; else if (turning[i].to == dirs[1]) turning[i].to = 0;
     int given = dirs[0][0] != 0 || dirs[0][1] != 0 || dirs[0][2] != 0;
     memcpy(lights->scenery_shine_dir, given ? dirs[0] : standard.dir, 16); memcpy(lights->scenery_shine_color, given ? colors[0] : standard.color, 16);
     read_lights(level->lights_plyr, lights->ambient, lights->dir, lights->color);
@@ -605,6 +657,8 @@ void arena_update(const float eye[4][4]) {
     scene_lights->fog[3] = fog_on != 0 && Camera != 0; scene_lights->fog_from = fog_distance; if (Camera) scene_lights->fog_to = Camera->farPlane;
     forget_dead();
     update_objects();
+    turn_lamps();
+    memcpy(scene_lights->shine_dir, scene_lights->dir[0], sizeof scene_lights->shine_dir);
     for (int i = 0; i < count; i++) {
         SceneModel* m = &list[i];
         RpAtomic* atomic = atomics[i];
@@ -669,9 +723,9 @@ void arena_update(const float eye[4][4]) {
                 m->materials[k].color[1] = material->color.green / 255.0f;
                 m->materials[k].color[2] = material->color.blue / 255.0f;
             } else if (!m->scenery) {
-                m->materials[k].color[0] = material->color.red / 255.0f * material->surface.diffuse;
-                m->materials[k].color[1] = material->color.green / 255.0f * material->surface.diffuse;
-                m->materials[k].color[2] = material->color.blue / 255.0f * material->surface.diffuse;
+                m->materials[k].color[0] = material->color.red / 255.0f * fminf(material->surface.diffuse, 1);
+                m->materials[k].color[1] = material->color.green / 255.0f * fminf(material->surface.diffuse, 1);
+                m->materials[k].color[2] = material->color.blue / 255.0f * fminf(material->surface.diffuse, 1);
             }
             if (!m->scenery) refresh_material(&m->materials[k], material);
             if (owners[i]->light_flags & 0x2000) memset(m->materials[k].shine, 0, 12);      /* the ice clones have no highlight */

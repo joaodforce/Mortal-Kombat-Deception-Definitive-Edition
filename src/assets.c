@@ -192,13 +192,16 @@ void refresh_material(SceneMaterial* s, RpMaterial* m) {
     MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(m);
     SpecularMaterialPluginData* extra = mk_get_specular_material_plugin(m);
     unsigned char* tint = (unsigned char*)&plug->tint;
-    float shine = plug->field_04 > 0.0f ? fminf(2.0f * m->surface.specular, 1.0f) : 0.0f;
+    /* the console's 128 is full strength, so a bright tint reaches twice that; only the picture itself has a limit */
+    float shine = plug->field_04 > 0.0f ? 2.0f * fminf(m->surface.specular, 1.0f) : 0.0f;
+    s->shine_limit = shine > 1.0f ? 1.0f / shine : 1.0f;
     RwTexture* mirror = extra->saved_texture ? extra->saved_texture : extra->texture;
     /* the game keeps three highlight pictures and takes the nearest */
     for (int c = 0; c < 3; c++) s->shine[c] = (tint[c] < 0x40 ? 0x40 : tint[c]) / 255.0f * shine;
     s->shine[3] = plug->field_04 >= 32.5f ? 40.0f : plug->field_04 >= 17.5f ? 25.0f : 10.0f;
     s->iced = extra->saved_texture != 0;
     s->mirror = mirror && mirror->raster ? mirror->raster->unk04 : 0;
+    if (getenv("MKD_SHINE")) printf("shine %s %08x power %.1f: %.2f %.2f %.2f %.0f iced %d mirror %s tint %02x%02x%02x spec %.2f raster %p %dx%d\n", m->texture ? m->texture->name : "-", plug->flags, plug->field_04, s->shine[0], s->shine[1], s->shine[2], s->shine[3], s->iced, mirror ? mirror->name : "-", tint[0], tint[1], tint[2], m->surface.specular, m->texture ? (void*)m->texture->raster : 0, m->texture && m->texture->raster ? m->texture->raster->unk0C : 0, m->texture && m->texture->raster ? m->texture->raster->unk10 : 0);
     s->mirror_width = s->mirror ? mirror->raster->unk0C : 0;
     s->mirror_height = s->mirror ? mirror->raster->unk10 : 0;
 }
@@ -222,16 +225,18 @@ SceneMaterial* read_materials(RpGeometry* geometry, int* count_out) {
             int from = 0, to = 0;
             RwTexture* second = RpMatFXMaterialGetDualTexture(m);
             RpMatFXMaterialGetDualBlendModes(m, &from, &to);
-            if (second && from == 1 && to == 5) {   /* zero, source alpha: only ever darkens */
+            if (second && (from == 1 || from == 5 && to == 6)) {   /* zero, source alpha: only ever darkens; or an ordinary see-through layer */
+                s->shadow_covers = from == 5;
                 s->shadow = second->raster->unk04;
                 s->shadow_width = second->raster->unk0C;
                 s->shadow_height = second->raster->unk10;
                 s->shadow_sampling = second->filter_flags;
             } else fprintf(stderr, "a second texture with blend %d %d is not drawn\n", from, to);
         }
-        s->color[0] = m->color.red / 255.0f * m->surface.diffuse;
-        s->color[1] = m->color.green / 255.0f * m->surface.diffuse;
-        s->color[2] = m->color.blue / 255.0f * m->surface.diffuse;
+        s->color[0] = m->color.red / 255.0f * fminf(m->surface.diffuse, 1);
+        s->color[1] = m->color.green / 255.0f * fminf(m->surface.diffuse, 1);
+        s->color[2] = m->color.blue / 255.0f * fminf(m->surface.diffuse, 1);
+        s->boost = fmaxf(m->surface.diffuse, 1);     /* 100 on some clothes: always fully lit */
         s->color[3] = m->color.alpha / 255.0f;
         for (int c = 0; c < 3; c++) s->ambient[c] = (m->surface.ambient > 1.0f ? 1.0f : m->surface.ambient);
         refresh_material(s, m);

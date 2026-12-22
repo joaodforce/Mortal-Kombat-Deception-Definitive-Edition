@@ -344,7 +344,7 @@ int main(int argc, char** argv) {
     if (!shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
         fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
     }
-    if (one == 0 && !file && !second) select = 1;      /* just the game */
+    if (one == 0 && !file && !second && !select) select = 1;      /* just the game */
     if (!file) file = "data/scorpion.ssf";
     fighting = one != 0 || select;
     if (fighting) { if (!engine_start()) return 1; screen_shape(window_shape = (float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
@@ -371,6 +371,13 @@ int main(int argc, char** argv) {
             models = scene(&model_count);
             sprites_gather();
             renderer_draw(models, model_count, lights, vp);
+            if (shot && getenv("MKD_SHOTS")) {      /* pictures of a finishing move, that many ticks apart */
+                extern int finishing_since, exec_tick_ctr;
+                int since = exec_tick_ctr - finishing_since, every = atoi(getenv("MKD_SHOTS"));
+                char name[512];
+                snprintf(name, sizeof name, "%.*s-%04d.png", (int)strlen(shot) - 4, shot, since);
+                if (finishing_since && since % every == 0) renderer_save(name);
+            }
         }
     }
     sound_tick(1);

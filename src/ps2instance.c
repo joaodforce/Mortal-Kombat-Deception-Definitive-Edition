@@ -20,11 +20,21 @@ static void discard(RWbaresourUnk03* entry) {
     free(mesh->vertices); free(mesh->indices); free(mesh->subs); free(mesh);
 }
 
+static RWbaresourUnk03* keep_mesh(RpGeometry* geometry, NativeMesh* mesh) {
+    RWbaresourUnk03* entry = rwEngineRecord()->unk134.unk00.unk00(sizeof *entry + sizeof mesh, 0x3050d);
+    memset(entry, 0, sizeof *entry);
+    *(NativeMesh**)(entry + 1) = mesh;
+    entry->unk0C = geometry;
+    entry->unk08 = sizeof mesh;
+    entry->unk10 = &geometry->repEntry;
+    entry->unk14 = discard;
+    return geometry->repEntry = entry;
+}
+
 RpGeometry* inplaceGeometryNativeRead(RWbastreamUnk02* stream, RpGeometry* geometry) {
     struct Mesh { unsigned short* indices; unsigned int count; RpMaterial* material; }* meshes =
         (void*)(geometry->meshHeader + 1);
     NativeMesh* mesh = calloc(1, sizeof *mesh);
-    RWbaresourUnk03* entry;
     for (int i = 0; i < geometry->meshHeader->numMeshes; i++) {
         unsigned int head[2]; int m;
         if (RwStreamRead(stream, head, 8) != 8) return 0;
@@ -38,18 +48,46 @@ RpGeometry* inplaceGeometryNativeRead(RWbastreamUnk02* stream, RpGeometry* geome
         }
         RwStreamSkip(stream, head[0]);
     }
-    entry = rwEngineRecord()->unk134.unk00.unk00(sizeof *entry + sizeof mesh, 0x3050d);
-    memset(entry, 0, sizeof *entry);
-    *(NativeMesh**)(entry + 1) = mesh;
-    entry->unk0C = geometry;
-    entry->unk08 = sizeof mesh;
-    entry->unk10 = &geometry->repEntry;
-    entry->unk14 = discard;
-    geometry->repEntry = entry;
+    if (getenv("MKD_NORMALS")) for (int k = 0; k < mesh->sub_count; k++) {
+        int none = 0; RpMaterial* m = geometry->matList.materials[mesh->subs[k].material];
+        for (unsigned int i = 0; i < mesh->subs[k].index_count; i++) { const float* n = mesh->vertices[mesh->indices[mesh->subs[k].first_index + i]].normal; none += n[0] == 0 && n[1] == 0 && n[2] == 0; }
+        if (none) printf("%s: %d of %u corners have no normal\n", m->texture ? m->texture->name : "-", none, mesh->subs[k].index_count);
+    }
+    keep_mesh(geometry, mesh);
     return geometry;
 }
 
-NativeMesh* native_mesh(RpGeometry* geometry) { return *(NativeMesh**)(geometry->repEntry + 1); }
+/* A few models on the disc are plain lists of corners and triangles instead of packets for the PS2's drawing chip. */
+static NativeMesh* plain_mesh(RpGeometry* g) {
+    NativeMesh* mesh = calloc(1, sizeof *mesh);
+    const float *place = g->morphTarget->verts, *normal = g->morphTarget->normals;
+    const unsigned char* color = g->preLitLum;
+    mesh->vertex_count = g->numVertices;
+    mesh->vertices = calloc(g->numVertices, sizeof *mesh->vertices);
+    for (int i = 0; i < g->numVertices; i++) {
+        NativeVertex* v = &mesh->vertices[i];
+        memcpy(v->pos, place + i * 3, 12);
+        if (normal) memcpy(v->normal, normal + i * 3, 12);
+        if (g->texCoords[0]) memcpy(v->uv, (float*)g->texCoords[0] + i * 2, 8);
+        memcpy(v->uv2, g->texCoords[1] ? (float*)g->texCoords[1] + i * 2 : v->uv, 8);
+        for (int c = 0; c < 4; c++) v->color[c] = color ? (color[i * 4 + c] + 1) / 2 : c == 3 ? 128 : 0;     /* 128 is full in packets */
+        v->weight[0] = 1;
+    }
+    mesh->indices = calloc(g->numTriangles * 3, sizeof *mesh->indices);
+    mesh->subs = calloc(g->matList.numMaterials, sizeof *mesh->subs);
+    for (int m = 0; m < g->matList.numMaterials; m++) {
+        NativeSubMesh* sub = &mesh->subs[mesh->sub_count++];
+        sub->first_index = mesh->index_count; sub->material = m;
+        for (int i = 0; i < g->numTriangles; i++) if (g->triangles[i].matIndex == m) for (int k = 0; k < 3; k++) mesh->indices[mesh->index_count++] = g->triangles[i].vertIndex[k];
+        sub->index_count = mesh->index_count - sub->first_index;
+    }
+    return mesh;
+}
+
+NativeMesh* native_mesh(RpGeometry* geometry) {
+    if (geometry->repEntry == 0) keep_mesh(geometry, plain_mesh(geometry));
+    return *(NativeMesh**)(geometry->repEntry + 1);
+}
 
 RWbastreamUnk02* inplaceSkinGeometryNativeRead(RWbastreamUnk02* stream, RpGeometry* geometry) {
     unsigned int head[5], bytes;   /* the PS2 exporter writes a meaningless size here */

@@ -30,10 +30,16 @@ extern void set_process_as_scriptable(MkProc* p), set_game_speed(float speed);
 
 /* ---- what the port has so far ---- */
 
-static const struct { int number; const char *name, *file; } arenas[] = {{0, "Beetle Lair", "data/beetlelair.ssf"}, {6, "Falling Cliffs", "data/fallingcliff.ssf"}};
+/* The disc's file for each arena, by the game's own number. */
+static const char* const arenas[] = {
+    "data/beetlelair.ssf", "data/courtyard.ssf", "data/darkprison.ssf", "data/deadpool.ssf",
+    "data/dka.ssf", "data/dragonmountain.ssf", "data/fallingcliff.ssf", "data/fortress.ssf",
+    "data/hellsfoundry.ssf", "data/kangtomb.ssf", "data/kuatanpalace.ssf", "data/livingforest.ssf",
+    "data/lostwarriors.ssf", "data/lower_mines.ssf", "data/netherbelly.ssf", "data/nexus_arena.ssf",
+    "data/portal.ssf", "data/reddragon.ssf", "data/skytemple.ssf", "data/slaughterhouse.ssf",
+    "data/thepit.ssf", "data/yinyang.ssf",
+};
 enum { ARENAS = sizeof arenas / sizeof *arenas };
-enum { FIGHTERS = 2 };
-static const int fighters[FIGHTERS] = {0, 3};       /* Scorpion, Sub-Zero */
 
 /* The PS2's 24 fighters in its own order (the source has the GameCube's 27), and the number of the voice that says each name. */
 static const struct { signed char number; unsigned char voice; } roster[] = {
@@ -81,8 +87,9 @@ void menu_start(int against_computer) {
     reset_game_state();
     memset(&gp_data, 0, sizeof gp_data);
     default_char_bits.value = default_alt_char_bits.value = default_bgnd_bits.value = 0;
-    for (size_t i = 0; i < sizeof fighters / sizeof *fighters; i++) { default_char_bits.value |= 1ull << fighters[i]; default_alt_char_bits.value |= 1ull << fighters[i]; }
-    for (int i = 0; i < ARENAS; i++) default_bgnd_bits.value |= 1ull << arenas[i].number;
+    for (int i = 0; i < ROSTER; i++) default_char_bits.value |= 1ull << roster[i].number;     /* the console has some to be won in Konquest */
+    default_alt_char_bits = default_char_bits;
+    default_bgnd_bits.value = (1ull << ARENAS) - 1;
     mode_of_play = against_computer ? 0 : 1;
     menu_player = 0;
     set_game_speed(1.0f);
@@ -104,16 +111,15 @@ void menu_start(int against_computer) {
 }
 
 /* The game leaves the select screen: note what was chosen. */
-static int another_fighter(int than) { int f = fighters[randu0(FIGHTERS - 1)]; return f == than ? fighters[FIGHTERS - 1] : f; }
+static int another_fighter(int than) { int f; do f = roster[randu0(ROSTER) % ROSTER].number; while (f == than); return f; }
 
 void menu_next_opponent(MenuChoice* now) {
     for (int i = 0; i < 2; i++) if (now->computer[i]) { now->fighter[i] = another_fighter(now->fighter[!i]); now->look[i] = 0; }
-    now->arena = arenas[randu0(ARENAS)].file;
+    now->arena = arenas[randu0(ARENAS) % ARENAS];
 }
 
 void menu_done(int chosen) {
     PlyrInfo* players[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
-    int arena = -1;
     choosing = 0;
     if (!chosen) { made.ready = 2; return; }
     for (int i = 0; i < 2; i++) {
@@ -121,9 +127,7 @@ void menu_done(int chosen) {
         made.look[i] = players[i]->flags_14_bits.alternate_costume << 1 | players[i]->flags_14_bits.alternate_palette;
         made.computer[i] = players[i]->player_state == 0;
     }
-    for (int i = 0; i < ARENAS; i++) if (arenas[i].number == force_bgnd_num) arena = i;
-    if (arena < 0) arena = randu0(ARENAS);
-    made.arena = arenas[arena].file;
+    made.arena = arenas[force_bgnd_num >= 0 && force_bgnd_num < ARENAS ? force_bgnd_num : randu0(ARENAS) % ARENAS];
     for (int i = 0; i < 2; i++) if (made.computer[i]) { made.fighter[i] = another_fighter(made.fighter[!i]); made.look[i] = 0; }
     made.ready = 1;
 }
@@ -156,3 +160,7 @@ void movie_player_reset(void) {}
 void* scan_storage_for_code(void) { return 0; }
 void update_storage_status(void) {}
 void turn_rumble_off(void) {}       /* nor any rumble */
+/* Shujinko learns his special moves in Konquest. While the port lacks that mode, he knows them all. */
+struct PlayerProfile;
+int is_mark_as_unlocked(struct PlayerProfile* profile, int category, int character) { return 1; }
+int get_kombat_difficulty(void) { return game_settings.kombat_difficulty; }

@@ -79,7 +79,8 @@ void fight_prepare(unsigned int seed) {
     objects_update_themselves = 1;
     init_camera();
     init_collision_system();
-    pfxsystem_init(); mkpfx_init(); init_mk_render(); pfxscript_initialize();
+    { extern void pfxsystem_set_frame_info(int, int, const float*, RwCamera*); static const float straight[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1}; pfxsystem_init(); pfxsystem_set_frame_info(0, 0, straight, Camera); }      /* arenas start effects while they load */
+    mkpfx_init(); init_mk_render(); pfxscript_initialize();
     _rwFrameSyncDirty();
     set_game_speed(1.0f);
     match_art();        /* before the arena, whose flames use its pictures */
@@ -140,6 +141,8 @@ extern void particles_tick(void), match_restart_if_asked(void);
 
 /* One tick, a 60th of a second, in the order of the game's main loop. */
 static void finish_for_tests(void);
+static void push_for_tests(void);
+int finishing_since;     /* the tick a finishing move began, for tests */
 
 void fight_step(void) {
     match_restart_if_asked();
@@ -153,6 +156,7 @@ void fight_step(void) {
     }
     particles_tick();
     if (getenv("MKD_FINISH")) finish_for_tests();
+    if (getenv("MKD_PUSH")) push_for_tests();
     tell_scripts();
     unstack_switches();
     mkproc_dispatch();
@@ -176,9 +180,18 @@ static void finish_for_tests(void) {
         printf("finish now: tick %d, %.2f apart\n", exec_tick_ctr, sqrtf(xz_distance_between_players())); return; }
     int by = kind == 3 ? !who : who;
     if (p[!who]->pdata->state != 0x4203) return;
-    printf("finish move %d by %d\n", kind, by);
+    printf("finish move %d by %d\n", kind, by); finishing_since = exec_tick_ctr;
     f_fatality_was_done = 1;
     xfer_proc(p[by]->idle_proc, kind == 1 ? start_fatality : kind == 2 ? start_2nd_fatality : start_suicide);
+}
+
+/* For tests: MKD_PUSH=degrees moves the second fighter that way until the arena's walls stop them. */
+static void push_for_tests(void) {
+    static float x, z; static int ready;
+    if (!ready++) { float a = atof(getenv("MKD_PUSH")) * 0.0174533f; x = sinf(a) * 0.04f; z = cosf(a) * 0.04f; }
+    PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    if (g_game_info.flag_bits.controllers_disabled) return;
+    for (int i = 0; i < 2; i++) { if (p[i]->life < 0.5f && getenv("MKD_LONG")) p[i]->life = 0.5f; if (i) p[i]->mirror_a->pos.value.x += x, p[i]->mirror_a->pos.value.z += z; }
 }
 
 /* One line on each fighter, for tests. */

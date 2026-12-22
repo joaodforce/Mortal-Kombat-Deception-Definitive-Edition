@@ -8,12 +8,13 @@ typedef struct SceneMaterial {
     int width, height;
     float color[4];                 /* material colour times its diffuse strength */
     float ambient[4];               /* light that reaches it from everywhere */
-    float shine[4];                 /* highlight colour; w is the sharpness */
+    float boost;                    /* makes the light that reaches it stronger, up to full */
+    float shine[4]; float shine_limit;     /* what scenery takes of it */                 /* highlight colour; w is the sharpness */
     int hidden, two_sided, blended, order;
     int limb;                       /* which of a fighter's 15 limbs it belongs to, or -1 */
     int sampling;                   /* the engine's filter and wrap flags */
     const unsigned char* shadow;    /* scenery: a second picture whose alpha darkens the first */
-    int shadow_width, shadow_height, shadow_sampling;
+    int shadow_width, shadow_height, shadow_sampling, shadow_covers;    /* or it lies over the first, where its alpha says */
     const unsigned char* mirror;    /* a picture reflected instead of the round highlight, such as ice */
     int mirror_width, mirror_height, iced;     /* iced: all over, not only where the picture is glossy */
     float slide[4];                 /* how far moving textures have scrolled */
@@ -25,6 +26,7 @@ typedef struct SceneLights {
     float ambient[4];
     float shine_dir[4], shine_color[4];     /* the light the highlights come from */
     float scenery_shine_dir[4], scenery_shine_color[4];
+    float scenery_dir[2][4], scenery_color[2][4];       /* most arenas have none: their light is painted on */
     float scenery_ambient[4], back[4], near_clip, far_clip;
     float point_at[2][4], point_color[2][4];    /* glows from hits and projectiles: w of the place is how far they reach, 0 for none */
     float fog[4], fog_from, fog_to;         /* scenery fades to this colour with distance; w is 1 when it does */

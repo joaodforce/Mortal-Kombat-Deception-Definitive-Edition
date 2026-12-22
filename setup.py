@@ -17,10 +17,36 @@ SOURCES = [   # folder, address, version
     ('game/extern/sdk', 'https://github.com/PrimeDecomp/sdk.git', '47b4f664402c8fce520bacbc60d49ce682317307')]
 GC_DOL = 'ef001212c6cd4da3194c041d24956a61bc5e9fcd'
 PS2_ELF = '7657eff03bbfd816c541693812ab6bea076f0cf9'
-PS2_FILES = '''beetlelair fallingcliff scorpion scorpion_alt subzero subzero_alt
-    gameart fatalityanims misc_anims_list permanent_strings pselect screen_engine'''.split()
-PS2_SOUNDS = '''permanent fightfx1 announcr announcr_names bg_beetle_lair bg_kollapsing_kliffs c_scorpion c_subzero
-    fighter_scorp fighter_sz fs_concrete fs_dirt fs_marble fs_wood shell music_fatality music_tune_3 music_tune_7'''.split()
+PS2_FILES = '''ashrah ashrah_alt baraka baraka_alt beetlelair boraicho boraicho_alt cassius cassius_alt courtyard dairou
+    dairou_alt darkprison deadpool dka dragonking dragonmountain ermac ermac_alt fallingcliff fatalityanims
+    fortress freak gameart hellsfoundry hotaru hotaru_alt jade jade_alt kabal kabal_alt kangtomb katakombs kenshi
+    kenshi_alt kira kira_alt kobra kobra_alt kuatanpalace ladder limei limei_alt liukang liukang_alt livingforest
+    lostwarriors lower_mines mileena mileena_alt misc_anims_list netherbelly nexus_arena nightwolf nightwolf_alt
+    noob noob_alt noobsmoke noobsmoke_alt permanent_strings pfx_debug portal pselect raiden raiden_alt reddragon
+    scorpion scorpion_alt screen_engine shujinko shujinko_alt sindel sindel_alt skab skab_alt skytemple
+    slaughterhouse smoke smoke_alt subzero subzero_alt tanya tanya_alt thepit yinyang'''.split()
+PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_prison_vo bg_dking_temple bg_dragon_mountain
+    bg_hell_foundry bg_kollapsing_kliffs bg_kuatan_palace bg_liukang_tomb bg_lost_warriors bg_lower_mines
+    bg_nether_belly bg_nexus bg_qc_fortress bg_red_dragon bg_sky_temple bg_slaughterhouse bg_yinyang c_ashrah
+    c_baraka c_boraicho c_dairu c_darrius c_dragon_king c_ermac c_havik c_hutaro c_jade c_jax c_kabal c_kenshi
+    c_kira c_kobra c_limai c_liukang c_mileena c_nightwolf c_raiden c_scorpion c_shujinko c_sindel c_smoke_noob
+    c_subzero c_tanya chess chess_bg_courtyard chess_bg_deadpool chess_bg_living_forest chess_bg_portal
+    chess_bg_the_pit chess_music chess_trans crypt fighter_ashrah fighter_baraka fighter_brc fighter_dairu
+    fighter_dking fighter_ermac fighter_hotaru fighter_jade fighter_jkelly fighter_kabal fighter_kenshi
+    fighter_kira fighter_kobra fighter_limei fighter_lk fighter_mlna fighter_nwolf fighter_raiden fighter_scorp
+    fighter_sebek fighter_shuj fighter_shuj_k fighter_sindel fighter_smnoob fighter_sz fighter_tanya fightfx1
+    fs_concrete fs_dirt fs_marble fs_wood konq_ed1_map konq_ed1_map_vo konq_ed1_mission konq_er1_map
+    konq_er1_map_vo konq_er1_mission konq_er1_mission_vo konq_er2_map konq_er2_map_vo konq_er2_mission
+    konq_kr1_map konq_kr1_map_vo konq_kr1_mission konq_map_general konq_mission_general konq_nis_intro
+    konq_nr1_map konq_nr1_map_vo konq_nr1_mission konq_nx1_map konq_nx1_map_vo konq_nx1_mission konq_or1_map
+    konq_or1_map_vo konq_or1_mission konq_ow1_map konq_ow1_map_vo konq_ow1_mission music_boss_fight music_endings
+    music_fatality music_one_player_path music_tune_1 music_tune_10 music_tune_11 music_tune_12 music_tune_2
+    music_tune_3 music_tune_4 music_tune_5 music_tune_6 music_tune_7 music_tune_8 music_tune_9
+    music_tune_courtyard music_tune_deadpool music_tune_forest music_tune_pit music_tune_portal
+    music_tune_yin_yang permanent pf_fat_crusher pf_fat_fire pf_fat_grinder pf_fat_lightning pf_fat_snake
+    pf_fat_stomper pf_fat_weight pf_fightfx1 pf_jax pf_scorpion pf_super_arrange pf_super_breaker_buster
+    pf_super_doublebomb pf_super_drill pf_super_edger pf_super_freeze pf_super_inviso pf_super_jumble
+    pf_super_kollapse pf_super_levitate pf_super_stack pf_super_storm puzzle shell shell_jukebox'''.split()
 
 def say(text): print('==', text, flush=True)
 def stop(text): sys.exit('setup: ' + text)
