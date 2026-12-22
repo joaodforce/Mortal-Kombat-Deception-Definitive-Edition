@@ -23,7 +23,7 @@ typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4]
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
 
-typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; SDL_GPUTexture **textures, **shadows; } ModelBuffers;
+typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; SDL_GPUTexture **textures, **shadows; const unsigned char** pictures; } ModelBuffers;
 
 static SDL_Window* window;
 static SDL_GPUDevice* gpu;
@@ -437,6 +437,17 @@ static SDL_GPUTexture* shared_texture(const unsigned char* pixels, int w, int h)
     return known[known_count++].texture = make_texture(pixels, w, h);
 }
 
+/* A material can change its picture while the game runs, as flames do. */
+static void follow_pictures(SceneModel* model) {
+    ModelBuffers* b = model->mesh->gpu;
+    for (int i = 0; i < model->material_count; i++) {
+        SceneMaterial* m = &model->materials[i];
+        if (b->pictures[i] == m->pixels) continue;
+        b->pictures[i] = m->pixels;
+        b->textures[i] = shared_texture(m->pixels, m->width, m->height);
+    }
+}
+
 static ModelBuffers* upload(SceneModel* model) {
     ModelBuffers* b = calloc(1, sizeof *b);
     sent = realloc(sent, (sent_count + 1) * sizeof *sent);
@@ -445,8 +456,10 @@ static ModelBuffers* upload(SceneModel* model) {
     b->indices = make_buffer(SDL_GPU_BUFFERUSAGE_INDEX, model->mesh->indices, model->mesh->index_count * 4);
     b->textures = calloc(model->material_count, sizeof *b->textures);
     b->shadows = calloc(model->material_count, sizeof *b->shadows);
+    b->pictures = calloc(model->material_count, sizeof *b->pictures);
     for (int i = 0; i < model->material_count; i++) {
         SceneMaterial* m = &model->materials[i];
+        b->pictures[i] = m->pixels;
         b->textures[i] = shared_texture(m->pixels, m->width, m->height);
         b->shadows[i] = shared_texture(m->shadow, m->shadow_width, m->shadow_height);
     }
@@ -745,7 +758,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     SDL_GPUDepthStencilTargetInfo z = {0};
     scene = lights;
     if (count > room) sorted = realloc(sorted, (room = count) * sizeof *sorted);
-    for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]);
+    for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]); else follow_pictures(models[i]);
 
     send_sprites(c, 0); send_sprites(c, 1);
     SceneModel* casters[2];

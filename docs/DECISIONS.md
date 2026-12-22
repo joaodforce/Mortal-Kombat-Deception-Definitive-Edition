@@ -125,8 +125,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **Setup:** GameCube only.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
 - **Game:** the computer opponent, menus, other characters and arenas, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
-- **Picture:** cloth that moves, swaying flags, animated flames and glass shards.
-- **Not compared with the original yet:** sound by ear, reflections on weapons, and the timing of the falling cliff.
+- **Not compared with the original yet:** sound by ear, reflections on weapons, smoke and other particles side by side, and the timing of the falling cliff.
 
 ## Working on it
 

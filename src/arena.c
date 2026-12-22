@@ -594,7 +594,7 @@ void arena_update(const float eye[4][4]) {
         RpAtomic* atomic = atomics[i];
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
-        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden;
+        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D;     /* that one only carries the moving camera */
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
         m->copy_count = 0;
         if (s && s->flags.has_pebbles) {        /* one small model in many places: beetles, flying debris */
@@ -638,6 +638,11 @@ void arena_update(const float eye[4][4]) {
             int effects = RpMatFXMaterialGetEffects(material);
             RwMatrix *first = 0, *second = 0;
             m->materials[k].color[3] = material->color.alpha / 255.0f;
+            if (material->texture && material->texture->raster) {       /* flames go through a row of pictures */
+                RwRaster* picture = material->texture->raster;
+                m->materials[k].pixels = picture->unk04; m->materials[k].width = picture->unk0C; m->materials[k].height = picture->unk10;
+                m->materials[k].sampling = material->texture->filter_flags;
+            }
             if (!m->scenery && m->blend_from == 2) {        /* trails fade by their colour */
                 m->materials[k].color[0] = material->color.red / 255.0f;
                 m->materials[k].color[1] = material->color.green / 255.0f;

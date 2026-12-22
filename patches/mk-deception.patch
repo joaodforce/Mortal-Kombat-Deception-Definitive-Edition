@@ -903,6 +903,24 @@ index 63bd00e..8562db9 100644
          get_row_count_for_table_by_pointer(plyr_pdata->cmo, definitions);
          if (definitions[0] != 0) {
              light = load_light(definitions[0], &clone_light_list, 0);
+diff --git a/src/game/jdn.c b/src/game/jdn.c
+index 2e581f8..8a08e52 100644
+--- a/src/game/jdn.c
++++ b/src/game/jdn.c
+@@ -17,11 +17,11 @@
+ #include "runtime/utils.h"
+ #include "runtime/cstring.h"
+ 
+-#ifdef VERSION_GQNE5D
++#if defined(VERSION_GQNE5D) && !defined(MKD_NATIVE)
+ #define GLASS_ART_BASE 0x013D0000
+ #endif
+ 
+-#ifdef VERSION_SLUS_208_81
++#if defined(VERSION_SLUS_208_81) || defined(MKD_NATIVE)      /* the discs number their picture files differently */
+ #define GLASS_ART_BASE 0x00FF0000
+ #endif
+ 
 diff --git a/src/game/moves.c b/src/game/moves.c
 index 678b5d2..3e401a8 100644
 --- a/src/game/moves.c

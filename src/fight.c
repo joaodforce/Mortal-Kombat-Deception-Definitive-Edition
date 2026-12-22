@@ -59,10 +59,11 @@ static int character(const char* name) {
 /* A real game gets a different number every time; tests keep the same one. */
 void fight_prepare(unsigned int seed) {
     sgenrand(seed); reload_rnd_tbl();
-    extern void init_global_vars(void), init_mkproc(void), init_weapon_trails(void), start_obj_proc(void), start_cloth_proc(void), start_morph_proc(void);
+    extern void init_global_vars(void), init_mkproc(void), init_weapon_trails(void), start_ani_texture_control(void), start_obj_proc(void), start_cloth_proc(void), start_morph_proc(void);
     extern void pfxsystem_init(void), init_mk_render(void), pfxscript_initialize(void);
     extern int mkpfx_init(void);
     extern int objects_update_themselves;
+    extern void match_art(void);
     native_missing_ok = 1;
     scripts_start();
     init_global_vars();
@@ -70,6 +71,7 @@ void fight_prepare(unsigned int seed) {
     init_weapon_trails();
     start_obj_proc();
     start_bone_hierarchy_proc();
+    start_ani_texture_control();
     start_cloth_proc();
     start_morph_proc();
     objects_update_themselves = 1;
@@ -78,9 +80,10 @@ void fight_prepare(unsigned int seed) {
     pfxsystem_init(); mkpfx_init(); init_mk_render(); pfxscript_initialize();
     _rwFrameSyncDirty();
     set_game_speed(1.0f);
+    match_art();        /* before the arena, whose flames use its pictures */
 }
 
-extern void match_art(void), match_start(void);
+extern void match_start(void);
 
 int fight_start(const char* first, const char* second, int first_look, int second_look, int practice) {
     const char* names[2] = {first, second};
@@ -109,7 +112,6 @@ int fight_start(const char* first, const char* second, int first_look, int secon
         g_game_info.pads[i].flag_bits.connected = 1;
         bind_player_to_port(p, i);
     }
-    match_art();
     active_cmdscript = alloc_cmdscript();       /* the effects' scripts are loaded through one */
     for (int i = 0; i < 2; i++) {
         create_player(i, players[i]);

@@ -204,14 +204,16 @@ static int look(int handle, const char* name, Section** in) {
     return -1;
 }
 
-static int section_number(int handle, Section* s) { int n = 1; for (Section* k = get_slot(handle)->first; k != s; k = k->next) n++; return n; }
+/* The number the disc gives a picture file. */
+static int section_number(Section* s) { return ((unsigned int*)s->data)[3]; }
 unsigned int get_artid_of_named_item_in_slot(int handle, const char* name, int unused) {
     Section* s; int i = look(handle, name, &s);
-    return i < 0 ? 0 : (unsigned int)section_number(handle, s) << 16 | (i & 0xFFFF);
+    return i < 0 ? 0 : (unsigned int)section_number(s) << 16 | (i & 0xFFFF);
 }
-/* An id's upper half numbers the section; one that is out of range means the last, as fightingart's font does. */
+/* An id's upper half is the file's number on the disc; without such a file here, its place in the slot, or else the last. */
 static Section* by_id(int handle, unsigned int id) {
     int n = get_slot(handle)->count, file = id >> 16;
+    for (Section* k = get_slot(handle)->first; k; k = k->next) if (section_number(k) == file && (int)(id & 0xFFFF) < k->count) return k;
     Section* s = nth(handle, file < 1 || file > n ? n : file);
     return s && (int)(id & 0xFFFF) < s->count ? s : 0;
 }
