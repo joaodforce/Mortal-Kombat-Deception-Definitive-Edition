@@ -260,13 +260,14 @@ int main(int argc, char** argv) {
     int looks[2] = {0, 0}, report = 0, practice = 0;
     int dump_which = 0, palette = 0, second_palette = 0;
     float second_frame = -1;
-    int w = 1920, h = 1080, bench = 0, before = 0;
+    int w = 1920, h = 1080, bench = 0, before = 0, draw_from = 0;
     float frame = -1, vp[4][4];
     for (int i = 1; i < argc; i++) {
     setvbuf(stdout, 0, _IOLBF, 0);
         const char* v = i + 1 < argc ? argv[i + 1] : "0";
         if (!strcmp(argv[i], "--fight") && i + 2 < argc) { one = argv[++i]; two = argv[++i]; continue; }
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
+        else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(); continue; }
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;
         else if (!strcmp(argv[i], "--input2")) input[1] = v;
@@ -293,6 +294,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--dump-second")) dump = v, dump_which = 1;
         else if (!strcmp(argv[i], "--dump")) dump = v;
         else if (!strcmp(argv[i], "--run")) before = atoi(v);
+        else if (!strcmp(argv[i], "--draw-from")) draw_from = atoi(v);
         else if (!strcmp(argv[i], "--bench")) bench = atoi(v);
         else { file = argv[i]; continue; }
         i++;
@@ -311,11 +313,20 @@ int main(int argc, char** argv) {
     if (view && !load_view(view, vp, lights)) { fprintf(stderr, "cannot read %s\n", view); return 1; }
     int model_count;
     SceneModel** models = scene(&model_count);
+    if (draw_from && !renderer_start(w, h, 0)) return 1;
     for (int i = 0; fighting && i < before; i++) {
         fight_buttons(0, scripted(input[0], i)); fight_buttons(1, scripted(input[1], i));
-        fight_step(); fight_restarted(); sound_tick(0);
+        fight_step(); if (fight_restarted() && draw_from) renderer_forget(); sound_tick(0);
         arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
+        if (draw_from && i >= draw_from && i + 1 < before) {       /* as in play: a picture for every tick */
+            game_view(vp, lights, (float)w / h);
+            if (arena) arena_camera(eye_matrix);
+            arena_update(eye_matrix);
+            models = scene(&model_count);
+            sprites_gather();
+            renderer_draw(models, model_count, lights, vp);
+        }
     }
     sound_tick(1);
     if (fighting && getenv("MKD_WALLS")) fight_walls();
@@ -324,7 +335,7 @@ int main(int argc, char** argv) {
     if (getenv("MKD_LIGHTS")) for (int i = 0; i < 2; i++) printf("light %g %g %g from %g %g %g, all round %g %g %g\n", lights->color[i][0], lights->color[i][1], lights->color[i][2], lights->dir[i][0], lights->dir[i][1], lights->dir[i][2], lights->ambient[0], lights->ambient[1], lights->ambient[2]);
     if (dump) return !stage_dump(dump_which, dump);
     if (window_test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a hidden window never has the focus */
-    if (!renderer_start(w, h, window_test ? 2 : !shot && !bench)) return 1;
+    if (!draw_from && !renderer_start(w, h, window_test ? 2 : !shot && !bench)) return 1;
     if (fighting) game_view(vp, lights, (float)w / h); else if (!view) camera(vp, lights);
     if (arena) arena_camera(eye_matrix);
     if (frame >= 0) stage_play(2, frame, second_frame);

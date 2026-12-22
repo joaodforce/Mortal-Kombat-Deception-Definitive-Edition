@@ -511,6 +511,12 @@ int arena_load(const char* path, SceneLights* lights) {
 
     scene_lights = lights;
     read_lights(level->lights_bgnd, lights->scenery_ambient, 0, 0);
+    /* get_bgnd_specular_light: the first lamp of the arena's own list, or a standard one */
+    static const struct { float color[4], dir[4]; } standard = {{0.75f, 0.75f, 0.75f}, {0.2654f, -0.0998f, 0.959f}};
+    float none[4], dirs[2][4], colors[2][4];
+    read_lights(level->lights_spec, none, dirs, colors);
+    int given = dirs[0][0] != 0 || dirs[0][1] != 0 || dirs[0][2] != 0;
+    memcpy(lights->scenery_shine_dir, given ? dirs[0] : standard.dir, 16); memcpy(lights->scenery_shine_color, given ? colors[0] : standard.color, 16);
     read_lights(level->lights_plyr, lights->ambient, lights->dir, lights->color);
     memcpy(lights->shine_dir, lights->dir[0], sizeof lights->shine_dir);
     memcpy(lights->shine_color, lights->color[0], sizeof lights->shine_color);

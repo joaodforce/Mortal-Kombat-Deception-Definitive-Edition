@@ -24,6 +24,7 @@ typedef struct SceneLights {
     float eye_at[4];                /* direction the camera looks */
     float ambient[4];
     float shine_dir[4], shine_color[4];     /* the light the highlights come from */
+    float scenery_shine_dir[4], scenery_shine_color[4];
     float scenery_ambient[4], back[4], near_clip, far_clip;
     float point_at[2][4], point_color[2][4];    /* glows from hits and projectiles: w of the place is how far they reach, 0 for none */
     float fog[4], fog_from, fog_to;         /* scenery fades to this colour with distance; w is 1 when it does */
@@ -104,6 +105,7 @@ int renderer_start(int width, int height, int show_window);
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 void renderer_forget(void);          /* every picture and model is sent again when it is next drawn */
 int renderer_save(const char* path);
+void renderer_deep_blacks(void);       /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);
 int renderer_height(void);

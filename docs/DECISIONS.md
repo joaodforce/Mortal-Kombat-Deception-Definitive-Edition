@@ -112,6 +112,10 @@ There are at most two at a time, as in the original; a third puts out the oldest
 
 When an arena goes dark for a finishing move, only the first few brightness steps of an 8-bit picture are left. Red, green and blue round to whole steps at different places, so a brown wall broke up into red, green and purple patches. The picture is now drawn with 10 bits per colour, and the last step to 8 bits varies the rounding from dot to dot. No dot moves by more than a few steps out of 255.
 
+## The PS2's lighter picture
+
+The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Start the game with `--deep-blacks` to leave it out.
+
 ## Controls
 
 Moves and their timing are the original's. A fatality has to be entered within 50 ticks, or 0.83 seconds. We tested all four fatalities with scripted button presses. Making the timing easier would be a change to the game, so it could only be an option.
@@ -121,7 +125,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **Setup:** GameCube only.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
 - **Game:** the computer opponent, menus, other characters and arenas, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
-- **Picture:** cloth that moves, swaying flags, highlights on scenery, animated flames and glass shards.
+- **Picture:** cloth that moves, swaying flags, animated flames and glass shards.
 - **Not compared with the original yet:** sound by ear, reflections on weapons, and the timing of the falling cliff.
 
 ## Working on it
@@ -136,4 +140,5 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
   `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri.
+- `--draw-from N` draws every tick from N on, as in play. Use it for anything that changes over time: a test that draws only its last picture missed a fog colour that was never sent to the shader.
 - `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.
