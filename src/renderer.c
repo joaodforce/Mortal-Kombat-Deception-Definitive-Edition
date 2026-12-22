@@ -29,6 +29,7 @@ static SDL_Window* window;
 static SDL_GPUDevice* gpu;
 static SDL_GPUGraphicsPipeline* skin_pipeline;
 static SDL_GPUTexture *target, *resolved, *depth;
+#define FINE SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM     /* with 8 bits, a dark arena shows coloured bands; the screen gets it with the last step mixed */
 static SDL_GPUSampler* sampler;
 static SDL_GPUSampler* samplers[16];    /* by wrap mode */
 static SDL_GPUGraphicsPipeline* glow_pipeline;
@@ -116,6 +117,10 @@ static const char shadow_source[] =
 /* softened once, small, so that it costs the same at any window size */
 "vertex FOut soft_vertex(uint i [[vertex_id]]) {\n"
 "  FOut o; float2 p = float2((i << 1) & 2, i & 2); o.pos = float4(p * 2 - 1, 0, 1); o.uv = float2(p.x, 1 - p.y); return o; }\n"
+/* the finished picture for a screen with 8 bits: rounding falls differently on neighbouring dots */
+"fragment float4 finish_fragment(FOut in [[stage_in]], texture2d<float> picture [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
+"  float mix = fract(52.9829189 * fract(dot(floor(in.pos.xy), float2(0.06711056, 0.00583715)))) - 0.5;\n"
+"  return float4(picture.sample(smp, in.uv).rgb + mix / 255.0, 1); }\n"
 "fragment float4 soft_fragment(FOut in [[stage_in]], texture2d<float> outline [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
 "  float sum = 0, all = 0;\n"
 "  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {\n"
@@ -190,7 +195,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m) {
     p.rasterizer_state.enable_depth_clip = true;
     p.rasterizer_state.cull_mode = m->two_sided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
     p.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
-    color.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    color.format = FINE;
     color.blend_state.enable_blend = true;
     color.blend_state.src_color_blendfactor = blend_factor(from);
     color.blend_state.dst_color_blendfactor = blend_factor(to);
@@ -268,7 +273,7 @@ static int start_shadows(const SDL_GPUGraphicsPipelineCreateInfo* fighter) {
     if (!p.vertex_shader || !p.fragment_shader) return 0;
     p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP;
     p.depth_stencil_state.enable_depth_write = false;
-    color.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    color.format = FINE;
     color.blend_state.enable_blend = true;
     color.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
     color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
@@ -311,8 +316,8 @@ int renderer_start(int w, int h, int show_window) {
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (show_window == 2 ? SDL_WINDOW_HIDDEN : 0));
         if (window == 0 || !SDL_ClaimWindowForGPUDevice(gpu, window)) return fail("window");
     }
-    target = surface(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 4);
-    resolved = surface(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, 1);
+    target = surface(FINE, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 4);
+    resolved = surface(FINE, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, 1);
     depth = surface(SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, 4);
     if (!target || !resolved || !depth) return fail("render surfaces");
 
@@ -333,7 +338,7 @@ int renderer_start(int w, int h, int show_window) {
     p.depth_stencil_state.enable_depth_test = true;
     p.depth_stencil_state.enable_depth_write = true;
     p.rasterizer_state.enable_depth_clip = true;
-    color.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    color.format = FINE;
     p.target_info.color_target_descriptions = &color;
     p.target_info.num_color_targets = 1;
     p.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
@@ -660,7 +665,7 @@ static SDL_GPUGraphicsPipeline* sprite_pipeline(int on_top, int from, int to) {
     p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     p.depth_stencil_state.enable_depth_test = !on_top;
     p.rasterizer_state.enable_depth_clip = !on_top;
-    color.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
+    color.format = FINE;
     color.blend_state.enable_blend = true;
     color.blend_state.src_color_blendfactor = blend_factor(from); color.blend_state.dst_color_blendfactor = blend_factor(to);
     color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO; color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
@@ -778,6 +783,40 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     }
 }
 
+/* Puts the picture on a screen or into a file, as large as fits. */
+static void finish(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFormat format, Uint32 w, Uint32 h) {
+    static SDL_GPUGraphicsPipeline* made[2];
+    static SDL_GPUTextureFormat made_for[2];
+    static SDL_GPUSampler* edge;
+    int which = made_for[0] == format || made[0] == 0 ? 0 : 1;
+    if (made[which] == 0 || made_for[which] != format) {
+        SDL_GPUGraphicsPipelineCreateInfo p = {0};
+        SDL_GPUColorTargetDescription color = {format};
+        SDL_GPUSamplerCreateInfo s = {0};
+        p.vertex_shader = shader_from(shadow_source, sizeof shadow_source, "soft_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+        p.fragment_shader = shader_from(shadow_source, sizeof shadow_source, "finish_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+        p.target_info.color_target_descriptions = &color; p.target_info.num_color_targets = 1;
+        made[which] = SDL_CreateGPUGraphicsPipeline(gpu, &p); made_for[which] = format;
+        SDL_ReleaseGPUShader(gpu, p.vertex_shader); SDL_ReleaseGPUShader(gpu, p.fragment_shader);
+        s.min_filter = s.mag_filter = SDL_GPU_FILTER_LINEAR;
+        s.address_mode_u = s.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        if (edge == 0) edge = SDL_CreateGPUSampler(gpu, &s);
+        if (made[which] == 0) { fail("the last step"); return; }
+    }
+    SDL_GPUColorTargetInfo target_info = {0};
+    float k = SDL_min((float)w / width, (float)h / height);
+    SDL_GPUViewport view = {(w - width * k) / 2, (h - height * k) / 2, width * k, height * k, 0, 1};
+    SDL_GPUTextureSamplerBinding t = {resolved, edge};
+    target_info.texture = to; target_info.load_op = SDL_GPU_LOADOP_CLEAR; target_info.store_op = SDL_GPU_STOREOP_STORE;
+    target_info.clear_color.a = 1;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(c, &target_info, 1, 0);
+    SDL_SetGPUViewport(pass, &view);
+    SDL_BindGPUGraphicsPipeline(pass, made[which]);
+    SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {
     extern int display_off;
     SDL_GPUCommandBuffer* c = SDL_AcquireGPUCommandBuffer(gpu);
@@ -789,15 +828,8 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
     draw_scene(c, models, count, lights, vp);
     if (window) {
         SDL_GPUTexture* screen; Uint32 w, h;
-        if (SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen) {
-            SDL_GPUBlitInfo b = {0};
-            float k = SDL_min((float)w / width, (float)h / height);
-            b.source.texture = resolved; b.source.w = width; b.source.h = height;
-            b.destination.texture = screen; b.destination.w = width * k; b.destination.h = height * k;
-            b.destination.x = (w - b.destination.w) / 2; b.destination.y = (h - b.destination.h) / 2;
-            b.load_op = SDL_GPU_LOADOP_CLEAR; b.filter = SDL_GPU_FILTER_LINEAR;
-            SDL_BlitGPUTexture(c, &b);
-        }
+        if (SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen)
+            finish(c, screen, SDL_GetGPUSwapchainTextureFormat(gpu, window), w, h);
     }
     SDL_SubmitGPUCommandBuffer(c);
 }
@@ -821,10 +853,12 @@ int renderer_save(const char* path) {
     SDL_GPUTransferBufferCreateInfo t = {SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, width * height * 4, 0};
     SDL_GPUTransferBuffer* down = SDL_CreateGPUTransferBuffer(gpu, &t);
     SDL_GPUCommandBuffer* c = SDL_AcquireGPUCommandBuffer(gpu);
+    SDL_GPUTexture* finished = surface(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 1);
+    finish(c, finished, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM, width, height);
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(c);
     SDL_GPUTextureRegion from = {0};
     SDL_GPUTextureTransferInfo to = {0};
-    from.texture = resolved; from.w = width; from.h = height; from.d = 1;
+    from.texture = finished; from.w = width; from.h = height; from.d = 1;
     to.transfer_buffer = down;
     SDL_DownloadFromGPUTexture(pass, &from, &to);
     SDL_EndGPUCopyPass(pass);
@@ -837,6 +871,7 @@ int renderer_save(const char* path) {
     SDL_DestroySurface(s);
     SDL_UnmapGPUTransferBuffer(gpu, down);
     SDL_ReleaseGPUTransferBuffer(gpu, down);
+    SDL_ReleaseGPUTexture(gpu, finished);
     return good ? 1 : fail("saving the picture");
 }
 

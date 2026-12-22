@@ -108,6 +108,10 @@ Two more pieces depend on the machine:
 
 There are at most two at a time, as in the original; a third puts out the oldest. Colour, reach and place come from the fighter's script. On scenery the light weakens with distance from each vertex. On a fighter it has one strength for the whole body, and the arena's own lamps are dimmed by up to half while it lasts. That rule is in the GameCube source, and pictures of an ice ball arriving on the PS2 version fit it. The ice ball itself is lit by nothing: only its painted colours count.
 
+## Dark scenes without coloured bands
+
+When an arena goes dark for a finishing move, only the first few brightness steps of an 8-bit picture are left. Red, green and blue round to whole steps at different places, so a brown wall broke up into red, green and purple patches. The picture is now drawn with 10 bits per colour, and the last step to 8 bits varies the rounding from dot to dot. No dot moves by more than a few steps out of 255.
+
 ## Controls
 
 Moves and their timing are the original's. A fatality has to be entered within 50 ticks, or 0.83 seconds. We tested all four fatalities with scripted button presses. Making the timing easier would be a change to the game, so it could only be an option.
