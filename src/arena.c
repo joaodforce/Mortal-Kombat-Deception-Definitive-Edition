@@ -569,6 +569,13 @@ void arena_camera(const float eye[4][4]) {
     camera->ang.x = -asinf(eye[2][1]);
 }
 
+/* A corridor behind the Beetle Lair's door runs behind its left windows, where the PS2 shows it as a dark slab outside. Up close that looks
+   wrong, so it is drawn only where the doorway lets one see it. */
+static int doorway(RpAtomic* a) {
+    RwTexture* t = a->geometry->matList.numMaterials ? a->geometry->matList.materials[0]->texture : 0;
+    return t && !strcmp(t->name, "BL_Doorway");
+}
+
 /* Carries what the game's code did to each part over to the renderer. */
 void arena_update(const float eye[4][4]) {
     static int listed, hide_from = -1, hide_to;
@@ -609,6 +616,11 @@ void arena_update(const float eye[4][4]) {
                     to_columns(m->copies[k], &at);
                 }
             }
+        }
+        if (eye && doorway(atomic)) {
+            static const float opening[4] = {-3.5f, 1.51f, -13.1f, 1};
+            memcpy(m->opening, opening, sizeof opening); memcpy(m->seen_from, eye[3], 12);
+            m->opening[3] = eye[3][2] > opening[2];
         }
         m->order = s ? s->priority : plug->flags & 0x80000000 ? 0x12 : 0x10;
         m->depth_bias = s ? s->z_offset : 0;

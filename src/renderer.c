@@ -19,7 +19,7 @@ typedef struct VertexFrame {
     float bones[160][4][4];
 } VertexFrame;
 
-typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4], point_at[2][4], point_color[2][4], lamp_dir[4], lamp_color[4], half_right[4], half_up[4], shine[4]; } SceneryFrame;
+typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4], point_at[2][4], point_color[2][4], lamp_dir[4], lamp_color[4], half_right[4], half_up[4], shine[4], opening[4], seen_from[4]; } SceneryFrame;
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
 
@@ -77,12 +77,12 @@ static const char shader_source[] =
 "  if (t.a * s.color.a <= 0.0) discard_fragment();\n"
 "  return float4(t.rgb * in.light + s.shine.rgb * (t.a * spot), t.a * s.color.a); }\n"
 /* scenery: colours baked into the vertices, plus the arena's ambient light */
-"struct SceneryFrame { float4x4 vp, world; float4 color, ambient, slide, fog, fog_range, point_at[2], point_color[2], lamp_dir, lamp_color, half_right, half_up, shine; };\n"
+"struct SceneryFrame { float4x4 vp, world; float4 color, ambient, slide, fog, fog_range, point_at[2], point_color[2], lamp_dir, lamp_color, half_right, half_up, shine, opening, seen_from; };\n"
 "struct SIn { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float2 uv2 [[attribute(2)]]; float4 color [[attribute(3)]]; float3 normal [[attribute(4)]]; };\n"
-"struct SOut { float4 pos [[position]]; float2 uv, uv2; float4 color; float clear; float2 spot; };\n"
+"struct SOut { float4 pos [[position]]; float2 uv, uv2; float4 color; float clear; float2 spot; float3 at; };\n"
 "vertex SOut scenery_vertex(SIn v [[stage_in]], constant SceneryFrame& f [[buffer(0)]]) {\n"
 "  float4 p = f.world * float4(v.pos, 1);\n"
-"  SOut o; o.pos = f.vp * p; o.uv = v.uv + f.slide.xy; o.uv2 = v.uv2 + f.slide.zw;\n"
+"  SOut o; o.pos = f.vp * p; o.at = p.xyz; o.uv = v.uv + f.slide.xy; o.uv2 = v.uv2 + f.slide.zw;\n"
 /* a baked 128 is full strength, so colours can go to twice the picture's own */
 "  float4 baked = v.color * (255.0 / 128.0);\n"
 "  float3 n = (f.world * float4(v.normal, 0)).xyz; n = dot(n, n) > 0 ? normalize(n) : n;\n"
@@ -95,6 +95,9 @@ static const char shader_source[] =
 "    texture2d<float> shadow [[texture(1)]], sampler shadow_smp [[sampler(1)]], constant SceneryFrame& f [[buffer(0)]]) {\n"
 "  float4 t = base.sample(smp, in.uv), c = t * in.color;\n"
 "  if (c.a <= 0.0) discard_fragment();\n"
+"  if (f.opening.w > 0 && in.at.z < f.opening.z) {\n"
+"    float x = mix(f.seen_from.x, in.at.x, (f.opening.z - f.seen_from.z) / (in.at.z - f.seen_from.z));\n"
+"    if (x < f.opening.x || x > f.opening.y) discard_fragment(); }\n"
 "  if (f.shine.w > 0) c.rgb += f.shine.rgb * (t.a * pow(max(0.0, 1.0 - dot(in.spot, in.spot)), 0.5 * (2.0 + f.shine.w)));\n"
 "  return float4(mix(f.fog.rgb, c.rgb * shadow.sample(shadow_smp, in.uv2).a, saturate(in.clear)), c.a); }\n";
 
@@ -622,6 +625,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     memcpy(frame.view_projection, vp, sizeof frame.view_projection);
     memcpy(frame.world, model->world, sizeof frame.world);
     memcpy(frame.fog, lights->fog, sizeof frame.fog);
+    memcpy(frame.opening, model->opening, sizeof frame.opening); memcpy(frame.seen_from, model->seen_from, sizeof frame.seen_from);
     float depth = lights->fog_to - lights->fog_from;
     frame.fog_range[0] = depth > 0 ? 1 / depth : 1; frame.fog_range[1] = lights->fog_to;
     place_glows(model, frame.point_at, frame.point_color);
