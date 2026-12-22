@@ -292,11 +292,55 @@ static void read_lights(Ref refs, float ambient[4], float dir[2][4], float color
 
 /* Lamps that shine on some models only: on whoever is frozen, and on the ice clones. The game's lists say whose
    they are by the same bits as a model's light_flags. */
-typedef struct OwnLight { MkObj* object; unsigned int life; int whose, type; float color[3]; } OwnLight;
+typedef struct OwnLight { MkObj* object; unsigned int life; int whose, type; float color[3], reach, follows; unsigned int age; } OwnLight;
 static OwnLight own[16];
-extern MkPtr *freeze_light_list, *clone_light_list;
+extern MkPtr *freeze_light_list, *clone_light_list, *gore2_light_list, *point_light_list;
+extern MkObj* camera_obj;
+extern float p_track_cam_ang_y_light(void);
+static int alive(const OwnLight* l) { return l->object && l->object->hdr.instance == l->life; }
+
+/* The glow of a hit or a projectile. There are never more than two: a third puts out the oldest. */
+static MkObj* add_glow(const struct LightDefPoint* def, MkPtr** which) {
+    static unsigned int age;
+    OwnLight *oldest = 0, *room = 0;
+    int lit = 0;
+    for (int i = 0; i < 16; i++) {
+        if (!alive(&own[i])) { if (room == 0) room = &own[i]; continue; }
+        if (own[i].type == 2) { lit++; if (oldest == 0 || own[i].age < oldest->age) oldest = &own[i]; }
+    }
+    if (lit > 1) { oldest->object->hdr.typed_vtbl->destroy(&oldest->object->hdr); oldest->object = 0; if (room == 0) room = oldest; }
+    MkObj* object = room ? get_mkobj_frame(0x2001, RwFrameCreate()) : 0;
+    if (object == 0) return 0;
+    object->light_flags = def->def.flags;
+    object->flags.airborne = 1;
+    object->pos.value.x = def->position.x; object->pos.value.y = def->position.y; object->pos.value.z = def->position.z;
+    insert_fgnd_mkobj(object);
+    mk_insert(&object->hdr, which);
+    update_mkobj(object);
+    *room = (OwnLight){object, object->hdr.instance, 0x1000, 2, {def->def.color.red, def->def.color.green, def->def.color.blue}, def->radius, 0, ++age};
+    return object;
+}
+
+/* Returns 1 when the glow has shrunk to nothing. */
+int adjust_point_light_associated_with_obj_radius(MkObj* object, float by) {
+    for (int i = 0; i < 16; i++) if (own[i].object == object && own[i].type == 2 && alive(&own[i])) {
+        own[i].reach = own[i].reach + by < 0 ? 0.01f : own[i].reach + by;
+        return own[i].reach < 0.05f;
+    }
+    return 1;
+}
+
+static void show_glows(void) {
+    int n = 0;
+    memset(scene_lights->point_at, 0, sizeof scene_lights->point_at);
+    for (int i = 0; i < 16 && n < 2; i++) if (own[i].type == 2 && alive(&own[i])) {
+        memcpy(scene_lights->point_at[n], &own[i].object->pos.value, 12); scene_lights->point_at[n][3] = own[i].reach;
+        memcpy(scene_lights->point_color[n++], own[i].color, 12);
+    }
+}
+
 static MkObj* add_own_light(int type, const float color[3], const float angles[3], MkPtr** which) {
-    int whose = which == &freeze_light_list ? 0x20 : which == &clone_light_list ? 0x2000 : 0;
+    int whose = which == &freeze_light_list ? 0x20 : which == &clone_light_list ? 0x2000 : which == &gore2_light_list ? 0x800 : 0;
     MkObj* object;
     if (whose == 0 || (type != 1 && type != 3)) {
         static int told;
@@ -317,7 +361,12 @@ static MkObj* add_own_light(int type, const float color[3], const float angles[3
     return 0;
 }
 
-MkObj* load_light(LightDef* def, MkPtr** which, MkObj* parent) { return add_own_light(def->type, &def->color.red, &((struct LightDefDirectional*)def)->angles.x, which); }
+MkObj* load_light(LightDef* def, MkPtr** which, MkObj* parent) {
+    if (def->type == 2) return add_glow((const struct LightDefPoint*)def, which);
+    MkObj* object = add_own_light(def->type, &def->color.red, &((struct LightDefDirectional*)def)->angles.x, which);
+    for (int i = 0; object && i < 16; i++) if (own[i].object == object) own[i].follows = def->procFn == p_track_cam_ang_y_light;
+    return object;
+}
 /* The same from a table on the disc, whose pointers are shorter. */
 MkObj* load_disc_light(void* defs, int i, MkPtr** which) {
     Light* l = WIDE(((Ref*)defs)[i]);
@@ -326,9 +375,9 @@ MkObj* load_disc_light(void* defs, int i, MkPtr** which) {
 
 /* The scene's lights as this object sees them, or the usual ones. */
 SceneLights* own_lights(MkObj* object, SceneLights* usual) {
-    static SceneLights seen[2];
-    int kind = object->light_flags & 0x20 ? 0x20 : object->light_flags & 0x2000 ? 0x2000 : 0, n = 0;
-    SceneLights* l = &seen[kind == 0x2000];
+    static SceneLights seen[3];
+    int kind = object->light_flags & 0x20 ? 0x20 : object->light_flags & 0x2000 ? 0x2000 : object->light_flags & 0x800 ? 0x800 : 0, n = 0;
+    SceneLights* l = &seen[kind == 0x2000 ? 1 : kind == 0x800 ? 2 : 0];
     if (kind == 0 || scene_lights == 0) return usual;
     *l = *scene_lights;             /* highlights still come from the arena's lamp */
     memset(l->ambient, 0, sizeof l->ambient); memset(l->dir, 0, sizeof l->dir); memset(l->color, 0, sizeof l->color);
@@ -337,7 +386,8 @@ SceneLights* own_lights(MkObj* object, SceneLights* usual) {
         if (o == 0 || o->hdr.instance != own[i].life || own[i].whose != kind) continue;
         if (own[i].type == 1) for (int c = 0; c < 3; c++) l->ambient[c] += own[i].color[c];
         else if (n < 2) {
-            float d[3] = {sinf(o->ang.y) * cosf(o->ang.x), -sinf(o->ang.x), cosf(o->ang.y) * cosf(o->ang.x)};
+            float y = o->ang.y + (own[i].follows && camera_obj ? camera_obj->ang.y - 3.1415927f : 0);     /* some turn with the camera */
+            float d[3] = {sinf(y) * cosf(o->ang.x), -sinf(o->ang.x), cosf(y) * cosf(o->ang.x)};
             memcpy(l->dir[n], d, sizeof d); memcpy(l->color[n++], own[i].color, 12);
         }
     }
@@ -571,7 +621,12 @@ void arena_update(const float eye[4][4]) {
                 to_columns(m->bones[b], &bone);
             }
         }
-        if (!m->scenery) m->lights = own_lights(owners[i], m->usual_lights);
+        if (!m->scenery || owners[i]->light_flags & 0x800) m->lights = own_lights(owners[i], m->usual_lights);
+        m->glowed_on = (owners[i]->light_flags & 0x1000) != 0;
+        if (owners[i]->light_flags == 0 && atomic->geometry->flags & 8 && !RpSkinGeometryGetSkin(atomic->geometry)) {
+            static SceneLights none;        /* no lamp reaches it: only the colours painted on it, such as the ice ball's */
+            m->scenery = 1; m->lights = &none;
+        }
         for (int k = 0; k < m->material_count; k++) {
             RpMaterial* material = atomic->geometry->matList.materials[k];
             int effects = RpMatFXMaterialGetEffects(material);
@@ -597,6 +652,7 @@ void arena_update(const float eye[4][4]) {
     memcpy(scene_lights->shadow_axes[1], &ShadowDirectionMatrix.up, 12);
     memcpy(scene_lights->shadow_axes[2], &ShadowDirectionMatrix.at, 12);
     scene_lights->shadow_strength = ShadowStrength;
+    show_glows();
     if (table->flags70 & 1) scene_lights->shadow_floor = level->ground;
     if (getenv("MKD_STATE") && listed++ == 0) list_state();
 }

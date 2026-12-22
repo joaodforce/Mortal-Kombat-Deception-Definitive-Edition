@@ -125,6 +125,31 @@ index 9da116b..db27ab6 100644
 -
 -#endif
 +#include_next <math.h>
+diff --git a/include/runtime/light.h b/include/runtime/light.h
+index 4ec02ed..1f8228a 100644
+--- a/include/runtime/light.h
++++ b/include/runtime/light.h
+@@ -23,11 +23,20 @@ struct LightDefDirectional {
+     Vec angles;
+ };
+ 
++#ifdef MKD_NATIVE   /* always from a script's tables, whose pointers are shorter */
++typedef struct DiscLightDef { int type; unsigned int procFn; int flags; RwRGBAReal color; } DiscLightDef;
++struct LightDefPoint {
++    DiscLightDef def;
++    float radius;
++    Vec position;
++};
++#else
+ struct LightDefPoint {
+     LightDef def;
+     float radius;
+     Vec position;
+ };
++#endif
+ 
+ struct LightDefSpot {
+     LightDef def;
 diff --git a/include/runtime/limb.h b/include/runtime/limb.h
 index 1c41b1b..d095ade 100644
 --- a/include/runtime/limb.h

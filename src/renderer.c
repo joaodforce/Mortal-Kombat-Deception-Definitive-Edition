@@ -15,11 +15,11 @@
 typedef struct VertexFrame {
     float view_projection[4][4], world[4][4];
     float light_dir[2][4], light_color[2][4];
-    float half_right[4], half_up[4], ambient[4];
+    float half_right[4], half_up[4], ambient[4], point_at[2][4], point_color[2][4];
     float bones[160][4][4];
 } VertexFrame;
 
-typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4]; } SceneryFrame;
+typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4], point_at[2][4], point_color[2][4], lamp_dir[4], lamp_color[4]; } SceneryFrame;
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
 
@@ -38,7 +38,14 @@ static int width, height;
 
 static const char shader_source[] =
 "#include <metal_stdlib>\n using namespace metal;\n"
-"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient; float4x4 bones[160]; };\n"
+"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2]; float4x4 bones[160]; };\n"
+/* the glow of hits and projectiles, weaker with distance */
+"float3 glow(float3 p, float3 n, constant float4* at, constant float4* color) {\n"
+"  float3 sum = 0;\n"
+"  for (int i = 0; i < 2; i++) if (at[i].w < 0) sum += max(0.0, dot(n, at[i].xyz)) * color[i].rgb;\n"      /* the same all over */
+"  else if (at[i].w > 0) { float3 to = at[i].xyz - p; float d = length(to);\n"
+"    sum += max(0.0, dot(n, to) / max(d, 1e-4)) * max(0.0, 1.0 - d / at[i].w) * color[i].rgb; }\n"
+"  return sum; }\n"
 "struct Surface { float4 color, ambient, shine, mirrors; };\n"
 "struct In { float3 pos [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];\n"
 "  float4 color [[attribute(3)]]; uint4 bone [[attribute(4)]]; float3 weight [[attribute(5)]]; };\n"
@@ -53,6 +60,7 @@ static const char shader_source[] =
 "  float3 n = normalize((f.world * float4((m * float4(v.normal, 0)).xyz, 0)).xyz);\n"
 "  float3 lit = s.ambient.rgb * f.ambient.rgb;\n"
 "  for (int i = 0; i < 2; i++) lit += max(0.0, -dot(n, f.dir[i].xyz)) * f.light[i].rgb;\n"
+"  lit += glow(p.xyz, n, f.point_at, f.point_color);\n"
 "  Out o; o.pos = f.vp * p; o.uv = v.uv; o.light = min(lit, 1.0) * s.color.rgb;\n"
 "  o.spot = float2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz)); return o; }\n"
 "fragment float4 skin_fragment(Out in [[stage_in]], constant Surface& s [[buffer(0)]],\n"
@@ -68,14 +76,17 @@ static const char shader_source[] =
 "  if (t.a * s.color.a <= 0.0) discard_fragment();\n"
 "  return float4(t.rgb * in.light + s.shine.rgb * (t.a * spot), t.a * s.color.a); }\n"
 /* scenery: colours baked into the vertices, plus the arena's ambient light */
-"struct SceneryFrame { float4x4 vp, world; float4 color, ambient, slide, fog, fog_range; };\n"
-"struct SIn { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float2 uv2 [[attribute(2)]]; float4 color [[attribute(3)]]; };\n"
+"struct SceneryFrame { float4x4 vp, world; float4 color, ambient, slide, fog, fog_range, point_at[2], point_color[2], lamp_dir, lamp_color; };\n"
+"struct SIn { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float2 uv2 [[attribute(2)]]; float4 color [[attribute(3)]]; float3 normal [[attribute(4)]]; };\n"
 "struct SOut { float4 pos [[position]]; float2 uv, uv2; float4 color; float clear; };\n"
 "vertex SOut scenery_vertex(SIn v [[stage_in]], constant SceneryFrame& f [[buffer(0)]]) {\n"
-"  SOut o; o.pos = f.vp * (f.world * float4(v.pos, 1)); o.uv = v.uv + f.slide.xy; o.uv2 = v.uv2 + f.slide.zw;\n"
+"  float4 p = f.world * float4(v.pos, 1);\n"
+"  SOut o; o.pos = f.vp * p; o.uv = v.uv + f.slide.xy; o.uv2 = v.uv2 + f.slide.zw;\n"
 /* a baked 128 is full strength, so colours can go to twice the picture's own */
 "  float4 baked = v.color * (255.0 / 128.0);\n"
-"  o.color = float4(min(baked.rgb * f.ambient.a + f.ambient.rgb, 255.0 / 128.0), min(baked.a, 1.0)) * f.color;\n"
+"  float3 n = (f.world * float4(v.normal, 0)).xyz; n = dot(n, n) > 0 ? normalize(n) : n;\n"
+"  float3 lit = glow(p.xyz, n, f.point_at, f.point_color) + max(0.0, -dot(n, f.lamp_dir.xyz)) * f.lamp_color.rgb;\n"
+"  o.color = float4(min(baked.rgb * f.ambient.a + f.ambient.rgb + lit, 255.0 / 128.0), min(baked.a, 1.0)) * f.color;\n"
 /* distance fog; fighters, blood and pools do not get it, as on the PS2 */
 "  o.clear = f.fog.w > 0 ? (f.fog_range.y - o.pos.w) * f.fog_range.x : 1.0; return o; }\n"
 "fragment float4 scenery_fragment(SOut in [[stage_in]], texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]],\n"
@@ -86,7 +97,7 @@ static const char shader_source[] =
 
 static const char shadow_source[] =
 "#include <metal_stdlib>\n using namespace metal;\n"
-"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient; float4x4 bones[160]; };\n"
+"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2]; float4x4 bones[160]; };\n"
 "struct In { float3 pos [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];\n"
 "  float4 color [[attribute(3)]]; uint4 bone [[attribute(4)]]; float3 weight [[attribute(5)]]; };\n"
 /* the fighter's outline as the lamp sees it */
@@ -163,6 +174,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m) {
         {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(NativeVertex, uv)},
         {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(NativeVertex, uv2)},
         {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(NativeVertex, color)},
+        {4, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(NativeVertex, normal)},
     };
     for (int i = 0; i < count; i++) if (made[i].key == key) return made[i].pipeline;
     if (count == 64) return made[0].pipeline;
@@ -170,7 +182,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m) {
     p.vertex_input_state.vertex_buffer_descriptions = &buffer;
     p.vertex_input_state.num_vertex_buffers = 1;
     p.vertex_input_state.vertex_attributes = attributes;
-    p.vertex_input_state.num_vertex_attributes = 4;
+    p.vertex_input_state.num_vertex_attributes = 5;
     p.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_4;
     p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     p.depth_stencil_state.enable_depth_test = !m->no_depth_test;
@@ -464,6 +476,12 @@ static void use_limb(SDL_GPUCommandBuffer* c, VertexFrame* frame, const SceneMod
     SDL_PushGPUVertexUniformData(c, 0, frame, sizeof *frame - (160 - model->bone_count) * sizeof frame->bones[0]);
 }
 
+static SceneLights* scene;      /* the glows are the same for everyone they reach */
+static void place_glows(const SceneModel* model, float at[2][4], float color[2][4]) {
+    memcpy(at, scene->point_at, sizeof scene->point_at); memcpy(color, scene->point_color, sizeof scene->point_color);
+    if (!model->glowed_on) at[0][3] = at[1][3] = 0;
+}
+
 static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, SceneModel* model, SceneLights* lights, const float vp[4][4]) {
     static VertexFrame frame;
     float half[3], look[3], dot, up[3] = {0, 1, 0};
@@ -475,7 +493,20 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     memcpy(frame.light_dir, lights->dir, sizeof frame.light_dir);
     memcpy(frame.light_color, lights->color, sizeof frame.light_color);
     memcpy(frame.ambient, lights->ambient, sizeof frame.ambient);
-    if (glows) { memset(frame.light_color, 0, sizeof frame.light_color); for (int i = 0; i < 4; i++) frame.ambient[i] = 1; }
+    place_glows(model, frame.point_at, frame.point_color);
+    /* GCSpecSkinLighting: a glow has one strength for the whole fighter, and the arena's lamps give way to it by up to half */
+    float most = 0;
+    for (int i = 0; i < 2; i++) if (frame.point_at[i][3] > 0) {
+        float to[3], far = 0;
+        for (int k = 0; k < 3; k++) { to[k] = frame.point_at[i][k] - frame.world[3][k]; far += to[k] * to[k]; }
+        far = sqrtf(far);
+        float strength = fmaxf(0, 1 - far / frame.point_at[i][3]);
+        for (int k = 0; k < 3; k++) { frame.point_at[i][k] = to[k] / fmaxf(far, 1e-4f); frame.point_color[i][k] *= strength; }
+        frame.point_at[i][3] = -1;
+        most = fmaxf(most, strength);
+    }
+    for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) frame.light_color[i][k] *= fmaxf(0.5f, 1 - most);
+    if (glows) { frame.point_at[0][3] = frame.point_at[1][3] = 0; memset(frame.light_color, 0, sizeof frame.light_color); for (int i = 0; i < 4; i++) frame.ambient[i] = 1; }
     memcpy(frame.bones, model->bones, model->bone_count * sizeof *model->bones);
     /* SpecularMaterialCalcMatrix: a camera facing the light is folded back */
     memcpy(look, lights->eye_at, sizeof look);
@@ -574,6 +605,9 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     memcpy(frame.fog, lights->fog, sizeof frame.fog);
     float depth = lights->fog_to - lights->fog_from;
     frame.fog_range[0] = depth > 0 ? 1 / depth : 1; frame.fog_range[1] = lights->fog_to;
+    place_glows(model, frame.point_at, frame.point_color);
+    memcpy(frame.lamp_dir, lights->dir[0], 16); memcpy(frame.lamp_color, lights->color[0], 16);
+    if (model->lights == 0) memset(frame.lamp_color, 0, 16);        /* most scenery has its light painted on */
     SDL_BindGPUGraphicsPipeline(pass, scenery_pipeline(model));
     bind_mesh(pass, b);
     for (int i = 0; i < model->mesh->sub_count; i++) {
@@ -581,7 +615,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         SceneMaterial* m = &model->materials[sub->material];
         if (m->hidden || sub->index_count == 0) continue;
         memcpy(frame.color, m->color, sizeof frame.color); memcpy(frame.slide, m->slide, sizeof frame.slide);
-        for (int k = 0; k < 4; k++) frame.ambient[k] = lights->scenery_ambient[k] * m->ambient[k];
+        for (int k = 0; k < 4; k++) frame.ambient[k] = (model->lights ? lights->ambient : lights->scenery_ambient)[k] * m->ambient[k];
         frame.ambient[3] = getenv("MKD_BAKED") ? atof(getenv("MKD_BAKED")) : 1;
         SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], sampler_for(m->sampling)},
                                              {b->shadows[sub->material], sampler_for(m->shadow_sampling)}};
@@ -699,6 +733,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     int n = 0;
     SDL_GPUColorTargetInfo color = {0};
     SDL_GPUDepthStencilTargetInfo z = {0};
+    scene = lights;
     if (count > room) sorted = realloc(sorted, (room = count) * sizeof *sorted);
     for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]);
 

@@ -76,6 +76,7 @@ static void publish(void) {
             refresh_material(&f->model.materials[i], shape->matList.materials[i]);
         }
         f->model.lights = own_lights(f->object, 0);
+        f->model.glowed_on = (f->object->light_flags & 0x1000) != 0;
         LimbSet* limbs = body ? (LimbSet*)body->matrices : 0;
         f->model.limbs_off = limbs ? limbs->moved_bones & 0x7FFF : 0;
         for (int i = 0; i < 15; i++) if (f->model.limbs_off >> i & 1) to_columns(f->model.limb_worlds[i], &limbs->matrices[i]);

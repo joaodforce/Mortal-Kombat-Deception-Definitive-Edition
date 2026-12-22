@@ -25,6 +25,7 @@ typedef struct SceneLights {
     float ambient[4];
     float shine_dir[4], shine_color[4];     /* the light the highlights come from */
     float scenery_ambient[4], back[4], near_clip, far_clip;
+    float point_at[2][4], point_color[2][4];    /* glows from hits and projectiles: w of the place is how far they reach, 0 for none */
     float fog[4], fog_from, fog_to;         /* scenery fades to this colour with distance; w is 1 when it does */
     /* the fighters' shadows: the lamp's right, up and forward, how dark, and the floor they fall on */
     float shadow_axes[3][4], shadow_strength, shadow_floor;
@@ -46,6 +47,7 @@ typedef struct SceneModel {
     float limb_worlds[15][4][4];    /* where the limbs that came off are */
     unsigned int limbs_off;         /* one bit for each */
     int casts_shadow;               /* on the floor, from around the model's own place */
+    int glowed_on;                  /* the scene's point lights reach it */
     SceneLights *lights, *usual_lights;     /* boned models with their own lamp; 0 means the scene's */
 } SceneModel;
 

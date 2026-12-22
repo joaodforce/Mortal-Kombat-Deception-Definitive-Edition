@@ -104,6 +104,10 @@ Two more pieces depend on the machine:
 
 `src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the PS2's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the disc's scripts are the PS2's.
 
+## Glows from hits and projectiles
+
+There are at most two at a time, as in the original; a third puts out the oldest. Colour, reach and place come from the fighter's script. On scenery the light weakens with distance from each vertex. On a fighter it has one strength for the whole body, and the arena's own lamps are dimmed by up to half while it lasts. That rule is in the GameCube source, and pictures of an ice ball arriving on the PS2 version fit it. The ice ball itself is lit by nothing: only its painted colours count.
+
 ## Controls
 
 Moves and their timing are the original's. A fatality has to be entered within 50 ticks, or 0.83 seconds. We tested all four fatalities with scripted button presses. Making the timing easier would be a change to the game, so it could only be an option.
@@ -113,7 +117,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **Setup:** GameCube only.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
 - **Game:** the computer opponent, menus, other characters and arenas, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
-- **Picture:** point lights (the glow of impacts and projectiles), the lamp on torn-off pieces, cloth that moves, swaying flags, highlights on scenery, animated flames and glass shards.
+- **Picture:** cloth that moves, swaying flags, highlights on scenery, animated flames and glass shards.
 - **Not compared with the original yet:** sound by ear, reflections on weapons, and the timing of the falling cliff.
 
 ## Working on it
