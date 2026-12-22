@@ -1,0 +1,131 @@
+/* Flat pictures: takes the place of the GameCube drawing files under the game's 2D and font code (gc_2d.c, gc_font.c),
+   and hands renderer.c plain lists of coloured, textured quads. */
+#include "libmkparticle/gc_2d.h"
+#include "libmkparticle/gc_font.h"
+#include "platform/display_metrics.h"
+#include "platform/fast_rw.h"
+#include "rw/rwcore_types.h"
+#include "scene.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- the lists ---- */
+
+static SpriteList lists[2];         /* 0 stands in the scene, 1 lies on top of the picture */
+
+SpriteList* sprites(int on_top) { return &lists[on_top != 0]; }
+void sprites_clear(int on_top) { lists[on_top != 0].quad_count = lists[on_top != 0].batch_count = 0; }
+
+void sprite_add(int on_top, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]) {
+    SpriteList* l = &lists[on_top != 0];
+    const RwRaster* r = texture ? texture->raster : 0;
+    SpriteBatch* b = l->batch_count ? &l->batches[l->batch_count - 1] : 0;
+    if (texture && (r == 0 || r->unk04 == 0)) return;
+    if (l->quad_count == l->quad_room) l->corners = realloc(l->corners, (l->quad_room = l->quad_room * 2 + 256) * 4 * sizeof *l->corners);
+    if (b == 0 || b->pixels != (r ? r->unk04 : 0) || b->blend_from != from || b->blend_to != to) {
+        if (l->batch_count == l->batch_room) l->batches = realloc(l->batches, (l->batch_room = l->batch_room * 2 + 32) * sizeof *l->batches);
+        b = &l->batches[l->batch_count++];
+        *b = (SpriteBatch){l->quad_count, 0, r ? r->unk04 : 0, r ? r->unk0C : 0, r ? r->unk10 : 0, texture ? texture->filter_flags : 0x3300, from, to};
+    }
+    memcpy(&l->corners[l->quad_count * 4], corners, 4 * sizeof *corners);
+    l->quad_count++; b->quads++;
+}
+
+/* The game's screen is 480 high, measured here from the top; the renderer wants 0 to 1. */
+static void on_screen(SpriteVertex* v, float x, float y) {
+    v->pos[0] = x / screen_width; v->pos[1] = y / screen_height; v->pos[2] = 0;
+}
+
+/* A wider screen than 4:3: more room at the sides, with the bars together in the middle as they were drawn. */
+void screen_shape(float wide_over_high) {
+    extern int BAR_BACK_X, PB_CNTR_RING_X, FSTYLE_LFT_START_X, FSTYLE_LFT_END_X, FSTYLE_RGHT_END_X, FSTYLE_RGHT_START_X, SKEWER_LEFT_OVERHANG;
+    int side;
+    screen_height = 480;
+    screen_width = wide_over_high > 4 / 3.0f ? (int)(480 * wide_over_high / 2 + 0.5f) * 2 : 640;
+    side = (screen_width - 640) / 2;
+    BAR_BACK_X = 8 + side; PB_CNTR_RING_X = 0x100 + side;
+    FSTYLE_LFT_START_X = 0; FSTYLE_LFT_END_X = 0x14 + side;
+    FSTYLE_RGHT_START_X = screen_width; FSTYLE_RGHT_END_X = 0x271 + side;
+    SKEWER_LEFT_OVERHANG = 0x14 + side;     /* the spear behind the style's name reaches the edge */
+}
+
+/* ---- render states: only the blending matters to flat pictures ---- */
+
+static int blend_from = 5, blend_to = 6;
+void set_render_state(int state, int value) { if (state == 10) blend_from = value; if (state == 11) blend_to = value; }
+int RwRenderStateSet_SRCBLEND_DESTBLEND(int from, int to) { blend_from = from; blend_to = to; return 1; }
+void RwRenderStateSet_rwRENDERSTATEVERTEXALPHAENABLE(int on) {}
+void RwRenderStateSet_rwRENDERSTATECULLMODE(int mode) {}
+void RwRenderStateSet_rwRENDERSTATEZTESTENABLE(int on) {}
+void RwRenderStateSet_rwRENDERSTATEZWRITEENABLE(int on) {}
+void RwRenderStateSet_rwRENDERSTATETEXTUREFILTER(int filter) {}
+
+/* ---- pictures ---- */
+
+int native2d_init(int pool_size) { return 1; }
+void native2d_begin_render(void) {}
+void native2d_end_render(void) {}
+void native2d_set_renderstate(void) {}
+void native2d_reset_renderstate(void) {}
+void native2d_instance_geometry(Pfx2dObj* o) {}         /* native2d_draw works it out */
+void native2d_init_object(Pfx2dObj* o) { memset(o->gpu, 0, sizeof o->gpu); o->alpha_texture = 0; }
+
+void native2d_draw(Pfx2dObj* o) {
+    const RwRaster* r = o->texture->raster;
+    float w = r->unk28, h = r->unk2C;
+    SpriteVertex v[4];
+    for (int i = 0; i < 4; i++) {
+        on_screen(&v[i], o->x + o->scale_x * o->verts[i].x, screen_height - (o->y + o->scale_y * o->verts[i].y));
+        v[i].uv[0] = (0.5f + (w - 1) * o->verts[i].u) / w;
+        v[i].uv[1] = (0.5f + (h - 1) * (1 - o->verts[i].v)) / h;
+        v[i].color[0] = o->verts[i].r; v[i].color[1] = o->verts[i].g; v[i].color[2] = o->verts[i].b; v[i].color[3] = o->verts[i].a;
+    }
+    sprite_add(1, o->texture, blend_from, blend_to, v);
+}
+
+/* ---- text: each run of letters keeps its quads in the space the font code gives it ---- */
+
+int nativefont_system_init(void) { return 1; }
+int nativefont_estimate_geometry_size(int letters) { return letters * (int)sizeof(NativeFontQuad) + 64; }
+void nativefont_instance_lock(PfxFontInstance* i) { if (i && !i->locked) { i->locked = 1; i->dl = i->verts; i->dl_size = 0; } }
+void nativefont_instance_unlock(PfxFontInstance* i) { if (i) i->locked = 0; }
+void nativefont_instance_addglyph(PfxFontString* s, PfxFontInstance* i, NativeFontQuad* q) {
+    if (q == 0 || !i->locked || i->dl == 0) return;
+    if ((char*)i->dl + (i->dl_size + 1) * sizeof *q > (char*)i->verts_raw + i->verts_bytes) return;
+    ((NativeFontQuad*)i->dl)[i->dl_size++] = *q;
+}
+void nativefont_begin_render(void) { blend_from = 5; blend_to = 6; }
+void nativefont_end_render(void) {}
+void nativefont_string_cleanup(PfxFontString* s) {}
+void pfxfont_release_delayed_vertex_buffers(void) {}
+
+void nativefont_string_render(PfxFontString* s, float x, float y) {
+    const float (*m)[4] = (const float (*)[4])s->transform->elements;
+    float left = floorf(0.5f + m[3][0] + x), top = floorf(0.5f + m[3][1] + screen_height - y);
+    for (PfxFontInstance* i = &s->instance0; i; i = i->next) {
+        const NativeFontQuad* q = i->dl;
+        for (unsigned int k = 0; q && k < i->dl_size; k++, q++) {
+            float xs[4] = {q->x0, q->x0, q->x1, q->x1}, ys[4] = {q->y1, q->y0, q->y0, q->y1};
+            float us[4] = {q->u0, q->u0, q->u1, q->u1}, vs[4] = {q->v1, q->v0, q->v0, q->v1};
+            SpriteVertex v[4];
+            for (int c = 0; c < 4; c++) {
+                float px = truncf(xs[c]), py = truncf(ys[c]);
+                on_screen(&v[c], left + m[0][0] * px + m[0][1] * py, top + m[1][0] * px + m[1][1] * py);
+                v[c].uv[0] = us[c]; v[c].uv[1] = vs[c];
+                memcpy(v[c].color, i->rgba, 4);
+            }
+            sprite_add(1, s->face, blend_from, blend_to, v);
+        }
+    }
+}
+
+/* Everything flat that the game wants on the screen now. */
+void sprites_gather(void) {
+    extern void render_2d_objs(int layer), particles_gather(void);
+    sprites_clear(1);
+    particles_gather();
+    blend_from = 5; blend_to = 6;
+    render_2d_objs(0);
+}

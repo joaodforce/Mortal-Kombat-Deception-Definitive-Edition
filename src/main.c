@@ -1,0 +1,384 @@
+/* Scorpion in the fight stance, drawn natively.
+   scorpion [data file] [--shot picture.png] [--frame n] [--size 1920x1080]
+            [--turn degrees] [--pitch d] [--distance d] [--height h] [--fov d] [--bench frames] */
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#include <string.h>
+#include "host_data.h"
+#include "msl.h"
+#include "scene.h"
+
+static float eye_matrix[4][4];
+static int in_arena;
+static float aim[3];
+static float turn = 0, pitch = 0, distance = 3.4f, aim_height = 0.92f, fov = 40;
+
+/* The engine's cameras look along +z with +x on the left. */
+static void camera(float vp[4][4], SceneLights* lights) {
+    float a = turn * 3.14159265f / 180, p = pitch * 3.14159265f / 180, f = 1 / tanf(fov * 3.14159265f / 360);
+    float at[3] = {sinf(a) * cosf(p), sinf(p), cosf(a) * cosf(p)};
+    float left[3] = {cosf(a), 0, -sinf(a)};
+    float up[3] = {at[1] * left[2] - at[2] * left[1], at[2] * left[0] - at[0] * left[2], at[0] * left[1] - at[1] * left[0]};
+    float eye[3] = {aim[0] - at[0] * distance, aim_height - at[1] * distance, aim[2] - at[2] * distance};
+    float n = lights->near_clip, z = lights->far_clip, wide = f * renderer_height() / renderer_width();
+    float d[3];
+    for (int r = 0; r < 3; r++) d[r] = 0;
+    for (int i = 0; i < 3; i++) { d[0] -= left[i] * eye[i]; d[1] -= up[i] * eye[i]; d[2] -= at[i] * eye[i]; }
+    for (int c = 0; c < 4; c++) {
+        float x = c < 3 ? left[c] : d[0], y = c < 3 ? up[c] : d[1], w = c < 3 ? at[c] : d[2];
+        vp[c][0] = -x * wide; vp[c][1] = y * f;
+        vp[c][2] = w * z / (z - n) - (c == 3 ? n * z / (z - n) : 0); vp[c][3] = w;
+    }
+    memcpy(lights->eye_at, at, sizeof at);
+    for (int i = 0; i < 3; i++) { eye_matrix[0][i] = left[i]; eye_matrix[1][i] = up[i]; eye_matrix[2][i] = at[i]; eye_matrix[3][i] = eye[i]; }
+    for (int i = 0; i < 3 && !in_arena; i++) {   /* without an arena: a lamp over the viewer's shoulder */
+        lights->dir[0][i] = lights->shine_dir[i] = at[i] * 0.72f - left[i] * 0.45f - up[i] * 0.53f;
+        lights->dir[1][i] = at[i] * 0.2f + left[i] * 0.95f - up[i] * 0.2f;
+    }
+}
+
+/* From right, up, forward and place, and the half width and height of the view at distance 1. */
+static void look_through(float eye[4][4], const float window[2], float vp[4][4], SceneLights* l) {
+    float n = l->near_clip, z = l->far_clip;
+    for (int c = 0; c < 4; c++) {
+        float d[3];
+        for (int r = 0; r < 3; r++) d[r] = c < 3 ? eye[r][c] : -(eye[r][0] * eye[3][0] + eye[r][1] * eye[3][1] + eye[r][2] * eye[3][2]);
+        vp[c][0] = -d[0] / window[0]; vp[c][1] = d[1] / window[1];
+        vp[c][2] = d[2] * z / (z - n) - (c == 3 ? n * z / (z - n) : 0); vp[c][3] = d[2];
+    }
+    memcpy(l->eye_at, eye[2], 12);
+    memcpy(eye_matrix, eye, sizeof eye_matrix);
+}
+
+/* A view copied from the reference build, so both can be compared directly. */
+static int load_view(const char* path, float vp[4][4], SceneLights* l) {
+    FILE* f = fopen(path, "r");
+    float eye[4][4] = {{0}}, world[4][4] = {{0}}, window[2];
+    int got = 0;
+    if (f == 0) return 0;
+    for (int r = 0; r < 4; r++) got += fscanf(f, "%f%f%f", &eye[r][0], &eye[r][1], &eye[r][2]);
+    got += fscanf(f, "%f%f", &window[0], &window[1]);
+    for (int r = 0; r < 4; r++) got += fscanf(f, "%f%f%f", &world[r][0], &world[r][1], &world[r][2]);
+    got += fscanf(f, "%f%f%f", &l->ambient[0], &l->ambient[1], &l->ambient[2]);
+    for (int i = 0; i < 2; i++) got += fscanf(f, "%f%f%f%f%f%f", &l->dir[i][0], &l->dir[i][1], &l->dir[i][2], &l->color[i][0], &l->color[i][1], &l->color[i][2]);
+    got += fscanf(f, "%f%f%f%f%f%f", &l->shine_dir[0], &l->shine_dir[1], &l->shine_dir[2], &l->shine_color[0], &l->shine_color[1], &l->shine_color[2]);
+    float at[3];
+    int look = fscanf(f, "%f%f%f", &at[0], &at[1], &at[2]) == 3;
+    float other[4][4] = {{0}};
+    int second = 1;
+    for (int r = 0; r < 4; r++) second &= fscanf(f, "%f%f%f", &other[r][0], &other[r][1], &other[r][2]) == 3;
+    other[3][3] = 1;
+    fclose(f);
+    if (got != 47) return 0;
+    world[3][3] = 1;
+    look_through(eye, window, vp, l);
+    stage_place(0, world);
+    if (look) stage_look_at(at);
+    if (second) stage_place(1, other);
+    return 1;
+}
+
+/* Everything to draw this frame. */
+static SceneModel** scene(int* count) {
+    static SceneModel** all;
+    static int room;
+    int n;
+    SceneModel* parts = arena_parts(&n);
+    int k = 0;
+    if (n + 2 > room) all = realloc(all, (room = n + 64) * sizeof *all);
+    for (int i = 0; i < 2; i++) if (stage_model(i)) all[k++] = stage_model(i);
+    const char* skip = getenv("MKD_SKIP");      /* leaves one part out, to find which one draws what */
+    for (int i = 0; i < n; i++) if (skip == 0 || atoi(skip) != i) all[k++] = &parts[i];
+    *count = k;
+    return all;
+}
+
+/* ---- playing ---- */
+
+static int fighting;
+
+/* For tests: "30:r,90:-,100:1" holds right from tick 30, lets go at 90, presses attack 1 at 100. */
+static unsigned int scripted(const char* list, int tick) {
+    if (list && !strncmp(list, "any", 3)) {              /* "any7": random buttons, always the same ones for the same number */
+        static unsigned int seed[4], held[4];
+        int which = atoi(list + 3) & 3;
+        if (tick == 0) seed[which] = atoi(list + 3) * 2654435761u + 1;
+        if (tick % 7 == 0) {
+            seed[which] = seed[which] * 1103515245u + 12345u;
+            unsigned int r = seed[which] >> 8;
+            held[which] = (r & 3 ? 0x1000u << (r >> 2 & 3) : 0) | (r >> 4 & 1 ? 1u << (r >> 5 & 7) : 0);
+        }
+        return tick < 20 ? 0 : held[which];
+    }
+    static const char names[] = "udlr1234bstix";
+    static const unsigned int bits[] = {PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_1, PAD_2, PAD_3, PAD_4, PAD_BLOCK, PAD_STYLE, PAD_THROW, PAD_ITEM, 0};
+    unsigned int now = 0;
+    while (list && *list) {
+        char* end;
+        long at = strtol(list, &end, 10);
+        unsigned int held = 0;
+        if (*end == ':') end++;
+        for (; *end && *end != ','; end++) { const char* n = strchr(names, *end); if (n) held |= bits[n - names]; }
+        if (at <= tick) now = held;
+        list = *end ? end + 1 : end;
+    }
+    return now;
+}
+
+static bool key_down[SDL_SCANCODE_COUNT], key_tapped[SDL_SCANCODE_COUNT];     /* tapped: pressed since the last step, however briefly */
+
+static unsigned int keyboard(int player) {
+    static const struct { SDL_Scancode key[2]; unsigned int bit; } keys[] = {
+        {{SDL_SCANCODE_W, SDL_SCANCODE_UP}, PAD_UP}, {{SDL_SCANCODE_S, SDL_SCANCODE_DOWN}, PAD_DOWN},
+        {{SDL_SCANCODE_A, SDL_SCANCODE_LEFT}, PAD_LEFT}, {{SDL_SCANCODE_D, SDL_SCANCODE_RIGHT}, PAD_RIGHT},
+        {{SDL_SCANCODE_J, SDL_SCANCODE_KP_4}, PAD_1}, {{SDL_SCANCODE_I, SDL_SCANCODE_KP_8}, PAD_2},
+        {{SDL_SCANCODE_K, SDL_SCANCODE_KP_5}, PAD_3}, {{SDL_SCANCODE_L, SDL_SCANCODE_KP_6}, PAD_4},
+        {{SDL_SCANCODE_SPACE, SDL_SCANCODE_KP_0}, PAD_BLOCK}, {{SDL_SCANCODE_U, SDL_SCANCODE_KP_7}, PAD_STYLE},
+        {{SDL_SCANCODE_O, SDL_SCANCODE_KP_9}, PAD_THROW}, {{SDL_SCANCODE_Y, SDL_SCANCODE_KP_1}, PAD_ITEM}};
+    unsigned int b = 0;
+    for (size_t i = 0; i < SDL_arraysize(keys); i++) {
+        SDL_Scancode k = keys[i].key[player];
+        if (key_down[k] || key_tapped[k]) b |= keys[i].bit;
+        key_tapped[k] = false;
+    }
+    return b;
+}
+
+static SDL_Gamepad* gamepads[2];
+
+/* Buttons by place, as on the PlayStation 2 pad; the shoulders are L1 style, R1 throw, R2 block, L2 pick up. */
+static unsigned int controller(int player) {
+    static const struct { SDL_GamepadButton button; unsigned int bit; } buttons[] = {
+        {SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT},
+        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT}, {SDL_GAMEPAD_BUTTON_WEST, PAD_1}, {SDL_GAMEPAD_BUTTON_NORTH, PAD_2},
+        {SDL_GAMEPAD_BUTTON_SOUTH, PAD_3}, {SDL_GAMEPAD_BUTTON_EAST, PAD_4}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, PAD_STYLE},
+        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_THROW}};
+    SDL_Gamepad* g = gamepads[player];
+    unsigned int b = 0;
+    if (g == 0) return 0;
+    for (size_t i = 0; i < SDL_arraysize(buttons); i++) if (SDL_GetGamepadButton(g, buttons[i].button)) b |= buttons[i].bit;
+    if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) b |= PAD_BLOCK;
+    if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000) b |= PAD_ITEM;
+    int x = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
+    if (x > 16000) b |= PAD_RIGHT; if (x < -16000) b |= PAD_LEFT;
+    if (y > 16000) b |= PAD_DOWN; if (y < -16000) b |= PAD_UP;
+    return b;
+}
+
+static void press(const SDL_Event* e) {
+    if (e->type != SDL_EVENT_KEY_DOWN && e->type != SDL_EVENT_KEY_UP) return;
+    key_down[e->key.scancode] = e->type == SDL_EVENT_KEY_DOWN;
+    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) key_tapped[e->key.scancode] = true;
+}
+
+/* For tests: the same scripts as --input, but played on a made-up controller for player 1 and as key presses for player 2,
+   through the ordinary window loop with its window hidden. */
+static void pretend(const char* pad, const char* keys, int tick) {
+    static const struct { unsigned int bit; int button; SDL_Scancode key; } map[] = {
+        {PAD_UP, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_UP}, {PAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN},
+        {PAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT}, {PAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT},
+        {PAD_1, SDL_GAMEPAD_BUTTON_WEST, SDL_SCANCODE_KP_4}, {PAD_2, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_KP_8},
+        {PAD_3, SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_KP_5}, {PAD_4, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_KP_6},
+        {PAD_STYLE, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_KP_7}, {PAD_THROW, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_KP_9},
+        {PAD_BLOCK, -1, SDL_SCANCODE_KP_0}, {PAD_ITEM, -2, SDL_SCANCODE_KP_1}};
+    static SDL_Joystick* made;
+    static unsigned int before;
+    unsigned int now = scripted(pad, tick), typed = scripted(keys, tick);
+    if (pad && made == 0) {
+        SDL_VirtualJoystickDesc d;
+        SDL_INIT_INTERFACE(&d);
+        d.type = SDL_JOYSTICK_TYPE_GAMEPAD; d.naxes = SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        made = SDL_OpenJoystick(SDL_AttachVirtualJoystick(&d));
+        if (made == 0) fprintf(stderr, "no made-up controller: %s\n", SDL_GetError());
+    }
+    for (size_t i = 0; i < SDL_arraysize(map); i++) {
+        if (made && map[i].button >= 0) SDL_SetJoystickVirtualButton(made, map[i].button, (now & map[i].bit) != 0);
+        else if (made) SDL_SetJoystickVirtualAxis(made, map[i].button == -1 ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER, now & map[i].bit ? 32767 : -32768);
+        if ((typed ^ before) & map[i].bit) {
+            SDL_Event e = {0};
+            e.type = typed & map[i].bit ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+            e.key.scancode = map[i].key; e.key.down = (typed & map[i].bit) != 0;
+            SDL_PushEvent(&e);
+        }
+    }
+    before = typed;
+}
+
+static void plug(const SDL_Event* e) {
+    if (e->type == SDL_EVENT_GAMEPAD_ADDED) for (int i = 0; i < 2; i++) if (gamepads[i] == 0) { gamepads[i] = SDL_OpenGamepad(e->gdevice.which); break; }
+    if (e->type == SDL_EVENT_GAMEPAD_REMOVED) for (int i = 0; i < 2; i++) if (gamepads[i] && SDL_GetGamepadID(gamepads[i]) == e->gdevice.which) { SDL_CloseGamepad(gamepads[i]); gamepads[i] = 0; }
+}
+
+/* The game's camera, with more to see at the sides when the picture is wider than the original's 4:3. */
+/* The fight's sound. In a window the sound card asks for it; a test without one makes it tick by tick, and
+   MKD_WAV=file keeps what would have been heard. */
+static void SDLCALL sound_wanted(void* user, SDL_AudioStream* to, int more, int total) {
+    float some[2 * 480];
+    for (int frames = more / 8; frames > 0;) { int n = SDL_min(frames, 480); sound_mix(some, n); SDL_PutAudioStreamData(to, some, n * 8); frames -= n; }
+}
+static void sound_start(void) {
+    static const SDL_AudioSpec spec = {SDL_AUDIO_F32, 2, SOUND_RATE};
+    SDL_AudioStream* s = 0;
+    SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "512");        /* a hundredth of a second: a hit is heard when it is seen */
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO)) s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, sound_wanted, 0);
+    if (s == 0 || !SDL_ResumeAudioStreamDevice(s)) fprintf(stderr, "no sound: %s\n", SDL_GetError());
+}
+static void sound_tick(int last) {
+    static FILE* f;
+    static Uint32 bytes;
+    float some[2 * SOUND_RATE / 60];
+    Sint16 out[2 * SOUND_RATE / 60];
+    if (last && f) {
+        Uint32 h[11] = {0x46464952, 36 + bytes, 0x45564157, 0x20746D66, 16, 0x20001, SOUND_RATE, SOUND_RATE * 4, 0x100004, 0x61746164, bytes};
+        fseek(f, 0, SEEK_SET); fwrite(h, 1, sizeof h, f); fclose(f); f = 0;
+    }
+    if (last) return;
+    sound_mix(some, SOUND_RATE / 60);
+    if (f == 0 && getenv("MKD_WAV") && (f = fopen(getenv("MKD_WAV"), "wb"))) fseek(f, 44, SEEK_SET);
+    if (f == 0) return;
+    for (int i = 0; i < 2 * SOUND_RATE / 60; i++) out[i] = (Sint16)(some[i] * 32767);
+    bytes += fwrite(out, 1, sizeof out, f);
+}
+
+static void game_view(float vp[4][4], SceneLights* lights, float shape) {
+    float eye[4][4] = {{0}}, window[2];
+    fight_camera(eye, window);
+    window[0] = window[1] * shape;
+    look_through(eye, window, vp, lights);
+}
+
+int main(int argc, char** argv) {
+    setvbuf(stdout, 0, _IOLBF, 0);
+    const char *made_pad = 0, *made_keys = 0;
+    int window_test = 0;
+    const char *file = "data/scorpion.ssf", *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
+    const char *one = 0, *two = 0, *input[2] = {0, 0};
+    int looks[2] = {0, 0}, report = 0, practice = 0;
+    int dump_which = 0, palette = 0, second_palette = 0;
+    float second_frame = -1;
+    int w = 1920, h = 1080, bench = 0, before = 0;
+    float frame = -1, vp[4][4];
+    for (int i = 1; i < argc; i++) {
+    setvbuf(stdout, 0, _IOLBF, 0);
+        const char* v = i + 1 < argc ? argv[i + 1] : "0";
+        if (!strcmp(argv[i], "--fight") && i + 2 < argc) { one = argv[++i]; two = argv[++i]; continue; }
+        else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
+        else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
+        else if (!strcmp(argv[i], "--input")) input[0] = v;
+        else if (!strcmp(argv[i], "--input2")) input[1] = v;
+        else if (!strcmp(argv[i], "--report")) report = atoi(v);
+        else if (!strcmp(argv[i], "--shot")) shot = v;
+        else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);
+        else if (!strcmp(argv[i], "--made-pad")) made_pad = v;
+        else if (!strcmp(argv[i], "--made-keys")) made_keys = v;
+        else if (!strcmp(argv[i], "--frame")) frame = atof(v);
+        else if (!strcmp(argv[i], "--size")) sscanf(v, "%dx%d", &w, &h);
+        else if (!strcmp(argv[i], "--turn")) turn = atof(v);
+        else if (!strcmp(argv[i], "--pitch")) pitch = atof(v);
+        else if (!strcmp(argv[i], "--distance")) distance = atof(v);
+        else if (!strcmp(argv[i], "--height")) aim_height = atof(v);
+        else if (!strcmp(argv[i], "--fov")) fov = atof(v);
+        else if (!strcmp(argv[i], "--view")) view = v;
+        else if (!strcmp(argv[i], "--arena")) arena = v;
+        else if (!strcmp(argv[i], "--stance")) stance = v;
+        else if (!strcmp(argv[i], "--second")) second = v;
+        else if (!strcmp(argv[i], "--palette")) palette = atoi(v);
+        else if (!strcmp(argv[i], "--second-palette")) second_palette = atoi(v);
+        else if (!strcmp(argv[i], "--second-stance")) second_stance = v;
+        else if (!strcmp(argv[i], "--second-frame")) second_frame = atof(v);
+        else if (!strcmp(argv[i], "--dump-second")) dump = v, dump_which = 1;
+        else if (!strcmp(argv[i], "--dump")) dump = v;
+        else if (!strcmp(argv[i], "--run")) before = atoi(v);
+        else if (!strcmp(argv[i], "--bench")) bench = atoi(v);
+        else { file = argv[i]; continue; }
+        i++;
+    }
+    if (!shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
+        fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
+    }
+    fighting = one != 0;
+    if (fighting) { if (!engine_start()) return 1; screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
+    if (!fighting && !stage_start(file, stance, palette)) return 1;
+    if (!fighting && second && !stage_start(second, second_stance, second_palette)) return 1;
+    SceneLights* lights = stage_lights();
+    if (arena && !arena_load(arena, lights)) return 1;
+    in_arena = arena != 0;
+    if (fighting && !fight_start(one, two, looks[0], looks[1], practice)) return 1;
+    if (view && !load_view(view, vp, lights)) { fprintf(stderr, "cannot read %s\n", view); return 1; }
+    int model_count;
+    SceneModel** models = scene(&model_count);
+    for (int i = 0; fighting && i < before; i++) {
+        fight_buttons(0, scripted(input[0], i)); fight_buttons(1, scripted(input[1], i));
+        fight_step(); fight_restarted(); sound_tick(0);
+        arena_update(eye_matrix);
+        if (report && i % report == 0) fight_report(i);
+    }
+    sound_tick(1);
+    if (fighting && getenv("MKD_WALLS")) fight_walls();
+    if (fighting && getenv("MKD_END")) arena_state();     /* every part as it is at the end */
+    if (fighting) { before = 0; models = scene(&model_count); }
+    if (getenv("MKD_LIGHTS")) for (int i = 0; i < 2; i++) printf("light %g %g %g from %g %g %g, all round %g %g %g\n", lights->color[i][0], lights->color[i][1], lights->color[i][2], lights->dir[i][0], lights->dir[i][1], lights->dir[i][2], lights->ambient[0], lights->ambient[1], lights->ambient[2]);
+    if (dump) return !stage_dump(dump_which, dump);
+    if (window_test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a hidden window never has the focus */
+    if (!renderer_start(w, h, window_test ? 2 : !shot && !bench)) return 1;
+    if (fighting) game_view(vp, lights, (float)w / h); else if (!view) camera(vp, lights);
+    if (arena) arena_camera(eye_matrix);
+    if (frame >= 0) stage_play(2, frame, second_frame);
+    arena_update(eye_matrix);
+    for (int i = 0; i < before; i++) { stage_step(1); arena_update(eye_matrix); }
+    if (fighting) sprites_gather();
+    if (shot) {
+        renderer_draw(models, model_count, lights, vp);
+        if (!renderer_save(shot)) return 1;
+    }
+    if (bench) {
+        Uint64 t = SDL_GetTicksNS();
+        for (int i = 0; i < bench; i++) { stage_step(1); arena_update(eye_matrix); }
+        printf("animation and arena: %.3f ms a frame\n", (SDL_GetTicksNS() - t) / 1e6 / bench);
+        printf("drawing %dx%d, 4x edge smoothing: %.3f ms a frame\n", w, h, renderer_gpu_ms(bench, models, model_count, lights, vp));
+    }
+    if (!shot && !bench) {
+        if (fighting) sound_start();
+        Uint64 last = SDL_GetTicksNS();
+        int ticks = 0;
+        for (int run = 1; run;) {
+            SDL_Event e;
+            if (window_test) { pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
+            while (SDL_PollEvent(&e)) {
+                plug(&e); press(&e);
+                if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
+                if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
+                    turn += e.motion.xrel * 0.4f;
+                    pitch = SDL_clamp(pitch - e.motion.yrel * 0.3f, -80, 80);
+                }
+                if (e.type == SDL_EVENT_MOUSE_WHEEL) distance = SDL_clamp(distance * (1 - e.wheel.y * 0.05f), 0.8f, 12);
+            }
+            Uint64 now = SDL_GetTicksNS();
+            float step = SDL_min((now - last) / 1e9f * 60, 4);
+            last = now;
+            if (fighting) {
+                static float owed;
+                for (owed += step; owed >= 1; owed -= 1) {
+                    for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i));
+                    fight_step();
+                    if (fight_restarted()) renderer_forget();
+                    ticks++;
+                    if (report && ticks % report == 0) fight_report(ticks);
+                }
+            } else if (step > 0) stage_step(step);
+            if (fighting) game_view(vp, lights, (float)w / h); else if (!view) camera(vp, lights);
+            if (arena) arena_camera(eye_matrix);
+            arena_update(eye_matrix);
+            models = scene(&model_count);
+            if (fighting) sprites_gather();
+            renderer_draw(models, model_count, lights, vp);
+        }
+    }
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    renderer_stop();
+    return 0;
+}

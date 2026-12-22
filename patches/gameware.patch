@@ -1,0 +1,385 @@
+diff --git a/include/gameware/bamesh.h b/include/gameware/bamesh.h
+index 6b25d4b..9832bc3 100644
+--- a/include/gameware/bamesh.h
++++ b/include/gameware/bamesh.h
+@@ -53 +53,2 @@ typedef struct RWbameshUnk06 {
+-    unsigned char unk01[7];
++    unsigned char unk01[3];
++    void *unk04; /* the object's parent: pointer-sized */
+diff --git a/src/alphapass.c b/src/alphapass.c
+index 7ec256b..ad90e26 100644
+--- a/src/alphapass.c
++++ b/src/alphapass.c
+@@ -112 +112 @@ static void *AlphaPassMaterialStreamWrite(void *arg0, int arg1, void *arg2, int
+-    record = (RWalphapassUnk01 *)(((unsigned int)owner + alphaPassPluginOffset + 0xF) & ~0xF);
++    record = (RWalphapassUnk01 *)(((unsigned long)owner + alphaPassPluginOffset + 0xF) & ~0xF);
+@@ -128 +128 @@ static void *AlphaPassMaterialStreamRead(void *arg0, int arg1, void *arg2, int a
+-    record = (RWalphapassUnk01 *)(((unsigned int)owner + alphaPassPluginOffset + 15) & ~15);
++    record = (RWalphapassUnk01 *)(((unsigned long)owner + alphaPassPluginOffset + 15) & ~15);
+@@ -181 +181 @@ RWbatexturUnk00 *RpMaterialGetAlphaPassTexture(RWbamateriUnk00 *arg0)
+-    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned int)arg0 + alphaPassPluginOffset + 0xF) & ~0xF);
++    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned long)arg0 + alphaPassPluginOffset + 0xF) & ~0xF);
+@@ -187 +187 @@ RWbatexturUnk00 *RpMaterialSetAlphaPassTexture(RWbamateriUnk00 *arg0, RWbatextur
+-    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned int)arg0 + alphaPassPluginOffset + 15) & ~15);
++    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned long)arg0 + alphaPassPluginOffset + 15) & ~15);
+@@ -195 +195 @@ RWbatexturUnk00 *RpMaterialGetDualAlphaPassTexture(RWbamateriUnk00 *arg0)
+-    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned int)arg0 + alphaPassPluginOffset + 15) & ~15);
++    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned long)arg0 + alphaPassPluginOffset + 15) & ~15);
+@@ -201 +201 @@ RWbatexturUnk00 *RpMaterialSetDualAlphaPassTexture(RWbamateriUnk00 *arg0, RWbate
+-    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned int)arg0 + alphaPassPluginOffset + 15) & ~15);
++    RWalphapassUnk01 *record = (RWalphapassUnk01 *)(((unsigned long)arg0 + alphaPassPluginOffset + 15) & ~15);
+diff --git a/src/babinary.c b/src/babinary.c
+index 9c051d1..830ea46 100644
+--- a/src/babinary.c
++++ b/src/babinary.c
+@@ -232 +232 @@ void *RwMemNative32(void *arg0, unsigned int arg1)
+-#ifdef GW_PLATFORM_GCN
++#if defined(GW_PLATFORM_GCN) && !defined(MKD_NATIVE)
+diff --git a/src/baerr.c b/src/baerr.c
+index 14a9e60..40009ef 100644
+--- a/src/baerr.c
++++ b/src/baerr.c
+@@ -47 +47 @@ unsigned int _rwerror(unsigned int arg0, ...)
+-#ifdef GW_PLATFORM_GCN
++#if defined(GW_PLATFORM_GCN) && !defined(MKD_NATIVE)
+diff --git a/src/bamatlst.c b/src/bamatlst.c
+index 732f143..bf2c65c 100644
+--- a/src/bamatlst.c
++++ b/src/bamatlst.c
+@@ -46 +46 @@ RWbamateriUnk00 **_rpMaterialListAlloc(int arg0)
+-    bytes = arg0 * 4;
++    bytes = arg0 * sizeof(void *);
+@@ -68 +68 @@ RWbamatlstUnk00 *_rpMaterialListSetSize(RWbamatlstUnk00 *arg0, int arg1)
+-        bytes = arg1 * 4;
++        bytes = arg1 * sizeof(void *);
+@@ -117 +117 @@ int _rpMaterialListAppendMaterial(RWbamatlstUnk00 *arg0, RWbamateriUnk00 *arg1)
+-        bytes = want * 4;
++        bytes = want * sizeof(void *);
+diff --git a/src/bamatrix.c b/src/bamatrix.c
+index c56f110..9436768 100644
+--- a/src/bamatrix.c
++++ b/src/bamatrix.c
+@@ -448,53 +448,15 @@ RWbavectorUnk03 *RwMatrixMultiply(RWbavectorUnk03 *arg0, RWbavectorUnk03 *arg1,
+-    asm {
+-        psq_l f8, 0x0(right), 0, 0
+-        psq_l f0, 0x0(left), 0, 0
+-        psq_l f2, 0x10(left), 0, 0
+-        psq_l f4, 0x20(left), 0, 0
+-        ps_muls0 f12, f8, f0
+-        psq_l f6, 0x30(left), 0, 0
+-        ps_muls0 f13, f8, f2
+-        psq_l f11, 0x30(right), 0, 0
+-        ps_muls0 f30, f8, f4
+-        psq_l f9, 0x10(right), 0, 0
+-        ps_madds0 f31, f8, f6, f11
+-        psq_l f10, 0x20(right), 0, 0
+-        ps_madds1 f12, f9, f0, f12
+-        psq_l f1, 0x8(left), 1, 0
+-        ps_madds1 f13, f9, f2, f13
+-        psq_l f3, 0x18(left), 1, 0
+-        ps_madds1 f30, f9, f4, f30
+-        psq_l f5, 0x28(left), 1, 0
+-        ps_madds1 f31, f9, f6, f31
+-        psq_l f7, 0x38(left), 1, 0
+-        ps_madds0 f12, f10, f1, f12
+-        psq_l f8, 0x8(right), 1, 0
+-        ps_madds0 f13, f10, f3, f13
+-        psq_l f11, 0x38(right), 1, 0
+-        ps_madds0 f30, f10, f5, f30
+-        psq_l f9, 0x18(right), 1, 0
+-        ps_madds0 f31, f10, f7, f31
+-        psq_l f10, 0x28(right), 1, 0
+-        psq_st f12, 0x0(result), 0, 0
+-        psq_st f13, 0x10(result), 0, 0
+-        psq_st f30, 0x20(result), 0, 0
+-        ps_muls0 f12, f8, f0
+-        psq_st f31, 0x30(result), 0, 0
+-        ps_muls0 f13, f8, f2
+-        ps_muls0 f30, f8, f4
+-        lwz left, 0xC(left)
+-        lwz right, 0xC(right)
+-        ps_madds0 f11, f8, f6, f11
+-        ps_madds1 f12, f9, f0, f12
+-        ps_madds1 f13, f9, f2, f13
+-        ps_madds1 f8, f9, f4, f30
+-        ps_madds1 f11, f9, f6, f11
+-        ps_madds0 f12, f10, f1, f12
+-        ps_madds0 f13, f10, f3, f13
+-        and right, left, right
+-        ps_madds0 f8, f10, f5, f8
+-        stw right, 0xC(result)
+-        ps_madds0 f11, f10, f7, f11
+-        psq_st f12, 0x8(result), 1, 0
+-        psq_st f13, 0x18(result), 1, 0
+-        psq_st f8, 0x28(result), 1, 0
+-        psq_st f11, 0x38(result), 1, 0
++    {
++        const float *l = (const float *)left, *r = (const float *)right;
++        float o[16];
++        int row, col;
++        for (row = 0; row < 4; row++) {
++            for (col = 0; col < 3; col++) {
++                o[row * 4 + col] = l[row * 4] * r[col] + l[row * 4 + 1] * r[4 + col] + l[row * 4 + 2] * r[8 + col] +
++                                   (row == 3 ? r[12 + col] : 0.0f);
++            }
++        }
++        row = left->unk0C & right->unk0C;
++        for (col = 0; col < 4; col++) {
++            memcpy((float *)result + col * 4, o + col * 4, 12);
++        }
++        result->unk0C = row;
+diff --git a/src/bamemory.c b/src/bamemory.c
+index 2c7b436..f71a721 100644
+--- a/src/bamemory.c
++++ b/src/bamemory.c
+@@ -210 +210 @@ void *_rwFreeListAllocReal(RWbamemoryUnk00 *arg0, unsigned int arg1)
+-                        start = (unsigned char *)((unsigned int)start & ~(arg0->unk0C - 1));
++                        start = (unsigned char *)((unsigned long)start & ~(unsigned long)(arg0->unk0C - 1));
+@@ -235 +235 @@ void *_rwFreeListAllocReal(RWbamemoryUnk00 *arg0, unsigned int arg1)
+-        first = (unsigned char *)((unsigned int)first & ~(arg0->unk0C - 1));
++        first = (unsigned char *)((unsigned long)first & ~(unsigned long)(arg0->unk0C - 1));
+@@ -350 +350 @@ RWbamemoryUnk00 *RwFreeListForAllUsed(RWbamemoryUnk00 *arg0, RWCBUsedBlock arg1,
+-                        start = (unsigned char *)((unsigned int)start & ~(arg0->unk0C - 1));
++                        start = (unsigned char *)((unsigned long)start & ~(unsigned long)(arg0->unk0C - 1));
+diff --git a/src/bamesh.c b/src/bamesh.c
+index 02b42aa..8d8b7ba 100644
+--- a/src/bamesh.c
++++ b/src/bamesh.c
+@@ -286 +286 @@ RWbameshUnk01 *_rpMeshRead(void *arg0, void *arg1, RWbamatlstUnk00 *arg2)
+-    span = hdrRec[1] * 16 + 16;
++    span = hdrRec[1] * sizeof(RWbameshUnk05) + sizeof(RWbameshUnk01);
+diff --git a/src/bameshop.c b/src/bameshop.c
+index 39e075b..394dbd7 100644
+--- a/src/bameshop.c
++++ b/src/bameshop.c
+@@ -980 +980 @@ static RWbameshUnk01 *TriStripMeshGenerate(RWbameshUnk03 *arg0, int arg1, int ar
+-            span = run->unk04 * 2 + 12;
++            span = run->unk04 * 2 + sizeof(RWbameshUnk05);
+@@ -1010 +1010 @@ static RWbameshUnk01 *TriStripMeshGenerate(RWbameshUnk03 *arg0, int arg1, int ar
+-    need = 0x10;
++    need = sizeof(RWbameshUnk01);
+@@ -1014 +1014 @@ static RWbameshUnk01 *TriStripMeshGenerate(RWbameshUnk03 *arg0, int arg1, int ar
+-        need += bytes + 12;
++        need += bytes + sizeof(RWbameshUnk05);
+diff --git a/src/bavector.c b/src/bavector.c
+index ecb32ff..aba9497 100644
+--- a/src/bavector.c
++++ b/src/bavector.c
+@@ -317,19 +317,7 @@ RWbavectorUnk02 *RwV3dTransformPoint(RWbavectorUnk02 *arg0, RWbavectorUnk02 *arg
+-    asm {
+-        psq_l f8, 0x0(source), 0, 0
+-        psq_l f9, 0x8(source), 1, 0
+-        psq_l f0, 0x0(basis), 0, 0
+-        psq_l f1, 0x8(basis), 1, 0
+-        psq_l f6, 0x30(basis), 0, 0
+-        psq_l f7, 0x38(basis), 1, 0
+-        psq_l f2, 0x10(basis), 0, 0
+-        psq_l f3, 0x18(basis), 1, 0
+-        ps_madds0 f10, f0, f8, f6
+-        ps_madds0 f11, f1, f8, f7
+-        psq_l f4, 0x20(basis), 0, 0
+-        psq_l f5, 0x28(basis), 1, 0
+-        ps_madds1 f10, f2, f8, f10
+-        ps_madds1 f11, f3, f8, f11
+-        ps_madds0 f10, f4, f9, f10
+-        ps_madds0 f11, f5, f9, f11
+-        psq_st f10, 0x0(result), 0, 0
+-        psq_st f11, 0x8(result), 1, 0
++    {
++        float x = source->unk00, y = source->unk04, z = source->unk08;
++        const float *m = (const float *)basis;
++        float *o = (float *)result;
++        o[0] = x * m[0] + y * m[4] + z * m[8] + m[12];
++        o[1] = x * m[1] + y * m[5] + z * m[9] + m[13];
++        o[2] = x * m[2] + y * m[6] + z * m[10] + m[14];
+@@ -351,25 +339,9 @@ RWbavectorUnk02 *RwV3dTransformPoints(RWbavectorUnk02 *arg0, RWbavectorUnk02 *ar
+-    asm {
+-        mtctr remaining
+-        psq_l f0, 0x0(basis), 0, 0
+-        psq_l f1, 0x8(basis), 1, 0
+-        subi result, result, 4
+-        psq_l f6, 0x30(basis), 0, 0
+-        psq_l f7, 0x38(basis), 1, 0
+-        psq_l f8, 0x0(source), 0, 0
+-        psq_lu f9, 0x8(source), 1, 0
+-        psq_l f2, 0x10(basis), 0, 0
+-        psq_l f3, 0x18(basis), 1, 0
+-        psq_l f4, 0x20(basis), 0, 0
+-        psq_l f5, 0x28(basis), 1, 0
+-    perPoint:
+-        ps_madds0 f10, f0, f8, f6
+-        ps_madds0 f11, f1, f8, f7
+-        ps_madds1 f10, f2, f8, f10
+-        ps_madds1 f11, f3, f8, f11
+-        psq_lu f8, 0x4(source), 0, 0
+-        ps_madds0 f10, f4, f9, f10
+-        ps_madds0 f11, f5, f9, f11
+-        psq_lu f9, 0x8(source), 1, 0
+-        psq_stu f10, 0x4(result), 0, 0
+-        psq_stu f11, 0x8(result), 1, 0
+-        bdnz perPoint
++    while (remaining-- > 0) {
++        float x = source->unk00, y = source->unk04, z = source->unk08;
++        const float *m = (const float *)basis;
++        float *o = (float *)result;
++        o[0] = x * m[0] + y * m[4] + z * m[8] + m[12];
++        o[1] = x * m[1] + y * m[5] + z * m[9] + m[13];
++        o[2] = x * m[2] + y * m[6] + z * m[10] + m[14];
++        result++;
++        source++;
+@@ -389,17 +361,7 @@ RWbavectorUnk02 *RwV3dTransformVector(RWbavectorUnk02 *arg0, RWbavectorUnk02 *ar
+-    asm {
+-        psq_l f6, 0x0(source), 0, 0
+-        psq_l f7, 0x8(source), 1, 0
+-        psq_l f0, 0x0(basis), 0, 0
+-        psq_l f1, 0x8(basis), 1, 0
+-        psq_l f2, 0x10(basis), 0, 0
+-        psq_l f3, 0x18(basis), 1, 0
+-        ps_muls0 f10, f0, f6
+-        ps_muls0 f11, f1, f6
+-        psq_l f4, 0x20(basis), 0, 0
+-        psq_l f5, 0x28(basis), 1, 0
+-        ps_madds1 f10, f2, f6, f10
+-        ps_madds1 f11, f3, f6, f11
+-        ps_madds0 f10, f4, f7, f10
+-        ps_madds0 f11, f5, f7, f11
+-        psq_st f10, 0x0(result), 0, 0
+-        psq_st f11, 0x8(result), 1, 0
++    {
++        float x = source->unk00, y = source->unk04, z = source->unk08;
++        const float *m = (const float *)basis;
++        float *o = (float *)result;
++        o[0] = x * m[0] + y * m[4] + z * m[8];
++        o[1] = x * m[1] + y * m[5] + z * m[9];
++        o[2] = x * m[2] + y * m[6] + z * m[10];
+diff --git a/src/baworobj.c b/src/baworobj.c
+index 4f94ca8..6521330 100644
+--- a/src/baworobj.c
++++ b/src/baworobj.c
+@@ -104 +104 @@ static int SectorsInFrustumAddSpace(RWbaworobjUnk02 *arg0, int arg1)
+-    bytes = (arg0->unk04 + arg1) * 4;
++    bytes = (arg0->unk04 + arg1) * sizeof(void *);
+diff --git a/src/p2define.c b/src/p2define.c
+index eb3e784..683b6b5 100644
+--- a/src/p2define.c
++++ b/src/p2define.c
+@@ -699 +699 @@ RWp2coreUnk01 *RxLockedPipeAddFragment(RWp2coreUnk01 *arg0, unsigned int *arg1,
+-    RWbaerrUnk02 list;
++    va_list list;
+@@ -711 +711 @@ RWp2coreUnk01 *RxLockedPipeAddFragment(RWp2coreUnk01 *arg0, unsigned int *arg1,
+-        ((void)arg2, __builtin_va_info(&list));
++        va_start(list, arg2);
+@@ -719 +719 @@ RWp2coreUnk01 *RxLockedPipeAddFragment(RWp2coreUnk01 *arg0, unsigned int *arg1,
+-            spec = *(RWp2coreUnk03 **)__va_arg(&list, 1);
++            spec = va_arg(list, RWp2coreUnk03 *);
+@@ -737 +737 @@ RWp2coreUnk01 *RxLockedPipeAddFragment(RWp2coreUnk01 *arg0, unsigned int *arg1,
+-            ((void)arg2, __builtin_va_info(&list));
++            va_start(list, arg2);
+@@ -756 +756 @@ RWp2coreUnk01 *RxLockedPipeAddFragment(RWp2coreUnk01 *arg0, unsigned int *arg1,
+-                spec = *(RWp2coreUnk03 **)__va_arg(&list, 1);
++                spec = va_arg(list, RWp2coreUnk03 *);
+diff --git a/src/p2heap.c b/src/p2heap.c
+index 319f4d8..2f84cb7 100644
+--- a/src/p2heap.c
++++ b/src/p2heap.c
+@@ -77 +77 @@ static RWp2heapUnk03 *HeapSuperBlockCreate(unsigned int arg0)
+-        span->unk00 = (RWp2heapUnk02 *)(((unsigned int)(span + 1) + stkStartAlign) & ~stkStartAlign);
++        span->unk00 = (RWp2heapUnk02 *)(((unsigned long)(span + 1) + stkStartAlign) & ~stkStartAlign);
+@@ -104 +104 @@ static int HeapSuperBlockReset(RWp2heapUnk03 *arg0, RWp2heapUnk03 *arg1, RWp2hea
+-        trail = (RWp2heapUnk02 *)((unsigned int)arg0->unk00 + arg0->unk04) - 1;
++        trail = (RWp2heapUnk02 *)((unsigned long)arg0->unk00 + arg0->unk04) - 1;
+@@ -114 +114 @@ static int HeapSuperBlockReset(RWp2heapUnk03 *arg0, RWp2heapUnk03 *arg1, RWp2hea
+-        body->unk08 = (unsigned int)trail - (unsigned int)(body + 1);
++        body->unk08 = (unsigned long)trail - (unsigned long)(body + 1);
+@@ -119 +119 @@ static int HeapSuperBlockReset(RWp2heapUnk03 *arg0, RWp2heapUnk03 *arg1, RWp2hea
+-            link = (RWp2heapUnk02 *)((unsigned int)arg1->unk00 + arg1->unk04) - 1;
++            link = (RWp2heapUnk02 *)((unsigned long)arg1->unk00 + arg1->unk04) - 1;
+@@ -135 +135 @@ void RxHeapFree(RWp2heapUnk01 *arg0, void *arg1)
+-    blk = (RWp2heapUnk02 *)((unsigned int)arg1 - sizeof(RWp2heapUnk02));
++    blk = (RWp2heapUnk02 *)((unsigned long)arg1 - sizeof(RWp2heapUnk02));
+diff --git a/src/resmem.c b/src/resmem.c
+index 8412fd3..1bf06bb 100644
+--- a/src/resmem.c
++++ b/src/resmem.c
+@@ -12 +12 @@ static void splitBlock(RWresmemUnk00 *arg0, unsigned int arg1)
+-    RWresmemUnk00 *rest = (RWresmemUnk00 *)((unsigned int)arg0 + arg1 + stkHeaderSize);
++    RWresmemUnk00 *rest = (RWresmemUnk00 *)((unsigned long)arg0 + arg1 + stkHeaderSize);
+@@ -33,2 +33,2 @@ int _rwResHeapInit(void *arg0, unsigned int arg1)
+-    unsigned int hi;
+-    unsigned int lo;
++    unsigned long hi;
++    unsigned long lo;
+@@ -40,2 +40,2 @@ int _rwResHeapInit(void *arg0, unsigned int arg1)
+-    lo = ((unsigned int)arg0 + sizeof(*pool) + stkAlignMask) & ~stkAlignMask;
+-    hi = ((unsigned int)arg0 + arg1) & ~stkAlignMask;
++    lo = ((unsigned long)arg0 + sizeof(*pool) + stkAlignMask) & ~stkAlignMask;
++    hi = ((unsigned long)arg0 + arg1) & ~stkAlignMask;
+@@ -68 +68 @@ void _rwResHeapFree(void *arg0)
+-    blk = (RWresmemUnk00 *)((unsigned int)arg0 - stkHeaderSize);
++    blk = (RWresmemUnk00 *)((unsigned long)arg0 - stkHeaderSize);
+@@ -138 +138 @@ void *_rwResHeapAlloc(void *arg0, unsigned int arg1)
+-    return (void *)((unsigned int)hit + stkHeaderSize);
++    return (void *)((unsigned long)hit + stkHeaderSize);
+diff --git a/src/rphanim.c b/src/rphanim.c
+index 2235fb0..f1f93b9 100644
+--- a/src/rphanim.c
++++ b/src/rphanim.c
+@@ -225 +225 @@ static void *HAnimRead(void *arg0, int arg1, void *arg2, int arg3, int arg4)
+-                owned->unk08 = (RWbavectorUnk03 *)(((unsigned int)raw + 0xF) & ~0xF);
++                owned->unk08 = (RWbavectorUnk03 *)(((unsigned long)raw + 0xF) & ~0xF);
+@@ -303 +303 @@ RWrphanimUnk01 *RpHAnimHierarchyCreate(int arg0, int *arg1, int *arg2, int arg3,
+-        made->unk08 = (RWbavectorUnk03 *)(((unsigned int)block + 0xF) & ~0xF);
++        made->unk08 = (RWbavectorUnk03 *)(((unsigned long)block + 0xF) & ~0xF);
+diff --git a/src/rpskin.c b/src/rpskin.c
+index d48f922..c0d60fd 100644
+--- a/src/rpskin.c
++++ b/src/rpskin.c
+@@ -139 +139 @@ static int SkinCreateSkinData(RWrpskinUnk00 *arg0, unsigned int arg1, unsigned i
+-    arg0->unk0C = (unsigned char *)(((unsigned int)arg0->unk08 + arg2 + 15) & ~15);
++    arg0->unk0C = (unsigned char *)(((unsigned long)arg0->unk08 + arg2 + 15) & ~15);
+@@ -207 +207 @@ static void *SkinOpen(void *arg0, int arg1, int arg2)
+-        _rpSkinGlobals.unk0C = (RWbavectorUnk03 *)(((unsigned int)_rpSkinGlobals.unk10 + 15) & ~15);
++        _rpSkinGlobals.unk0C = (RWbavectorUnk03 *)(((unsigned long)_rpSkinGlobals.unk10 + 15) & ~15);
+diff --git a/src/rwstring.c b/src/rwstring.c
+index 341a3f3..deba7c0 100644
+--- a/src/rwstring.c
++++ b/src/rwstring.c
+@@ -111,0 +112,7 @@ static char *StrRChr(const char *arg0, int arg1)
++/* The engine table takes 32-bit lengths; the host library takes size_t. */
++static char *HostStrNCpy(char *a, const char *b, unsigned int n) { return strncpy(a, b, n); }
++static char *HostStrNCat(char *a, const char *b, unsigned int n) { return strncat(a, b, n); }
++static int HostStrNCmp(const char *a, const char *b, unsigned int n) { return strncmp(a, b, n); }
++static unsigned int HostStrLen(const char *a) { return (unsigned int)strlen(a); }
++static int HostVSprintf(char *a, const char *b, void *c) { return vsprintf(a, b, (va_list)c); }
++
+@@ -115 +122 @@ int _rwStringOpen(void)
+-    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk04 = vsprintf;
++    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk04 = HostVSprintf;
+@@ -117 +124 @@ int _rwStringOpen(void)
+-    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk0C = strncpy;
++    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk0C = HostStrNCpy;
+@@ -119 +126 @@ int _rwStringOpen(void)
+-    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk14 = strncat;
++    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk14 = HostStrNCat;
+@@ -125 +132 @@ int _rwStringOpen(void)
+-    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk28 = strncmp;
++    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk28 = HostStrNCmp;
+@@ -127 +134 @@ int _rwStringOpen(void)
+-    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk30 = strlen;
++    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk30 = HostStrLen;
+@@ -135 +142 @@ int _rwStringOpen(void)
+-    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk2C = strlen;
++    ((RWrwstringUnk00 *)&RwEngineInstance[stkStringTable])->unk2C = HostStrLen;
+diff --git a/src/skinstream.c b/src/skinstream.c
+index d2b65f8..490a1a8 100644
+--- a/src/skinstream.c
++++ b/src/skinstream.c
+@@ -129 +129 @@ void *_rpSkinGeometryNativeRead(void *arg0, RWbageometUnk00 *arg1)
+-        skin->unk28 = (unsigned char *)(((unsigned int)skin->unk28 + 3) & ~3);
++        skin->unk28 = (unsigned char *)(((unsigned long)skin->unk28 + 3) & ~3);
+@@ -131 +131 @@ void *_rpSkinGeometryNativeRead(void *arg0, RWbageometUnk00 *arg1)
+-        skin->unk0C = (unsigned char *)(((unsigned int)skin->unk0C + 3) & ~3);
++        skin->unk0C = (unsigned char *)(((unsigned long)skin->unk0C + 3) & ~3);
+@@ -152 +152 @@ void *_rpSkinGeometryNativeRead(void *arg0, RWbageometUnk00 *arg1)
+-        skin->unk0C = (unsigned char *)(((unsigned int)skin->unk0C + 3) & ~3);
++        skin->unk0C = (unsigned char *)(((unsigned long)skin->unk0C + 3) & ~3);

@@ -1,0 +1,618 @@
+/* Loads an arena the way the game does (load_background): the scenery, its data
+   table, its lights, and the script that sets the scene. */
+#include "runtime/light.h"
+#include "assets.h"
+#include <dlfcn.h>
+#include "runtime/wide.h"
+#include "runtime/mk_cmdscript.h"
+#include "game/bgnd.h"
+#include "runtime/script_functions.h"
+#include "runtime/mk_struct.h"
+#include "runtime/mk_fileinfo.h"
+#include "runtime/mk_pebble.h"
+#include "game/game_info.h"
+#include "game/bgnd_types.h"
+#include "runtime/cam.h"
+#include "rw/rwengine.h"
+#include "rw/rpmatfx.h"
+#include "rw/rphanim.h"
+#include "rw/rpskin.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern void load_background_anims(const char* name, unsigned int arena);
+typedef uint32_t Ref;       /* an address inside a script's tables */
+
+/* The same tables as BgndDataTable, BgndMisc and LightDef, with 32-bit addresses. */
+typedef struct ArenaTable {
+    Ref art_name; float near_clip, far_clip, fog[4], fog_density, fog_distance; int fog_on; float back[4];
+    int sound[4], music[5]; Ref music_start, music_end; uint32_t load_script, pad68[2], flags70; Ref obstacles; uint32_t pad78[4], flags88;
+    Ref sky_name; float far_clip2; Ref field_94, anims, effects; uint32_t camera_setup, camera_ended; Ref levels;
+} ArenaTable;
+typedef struct ArenaLevel {
+    float ground; uint32_t enter_script, fatality_script; float start[2][2][3], beetles[3];
+    Ref lights_bgnd, lights_spec, lights_plyr; float shadow_strength, shadow_light[3]; uint32_t script; float mirror_plane;
+} ArenaLevel;
+typedef struct Light { int type; Ref callback; int flags; float color[4], angles[3]; } Light;
+_Static_assert(sizeof(ArenaTable) == 0xAC && sizeof(ArenaLevel) == 0x6C, "arena tables");
+
+static int level_count;
+extern RwMatrix* camera_mat;
+static SceneModel* list;
+static RpAtomic** atomics;
+static MkObj** owners;
+static unsigned int* lives;             /* each owner's instance number; it changes when the object is destroyed */
+static unsigned char* own_file;
+static int count;
+static SceneLights skinned_lights;   /* what flags and bodies are lit by */
+static ArenaTable* table;
+static ArenaLevel* level;
+static SceneLights* scene_lights;
+
+/* The lamp that throws the fighters' shadows; arena scripts may move it (shadow.c in the game). */
+RwMatrix ShadowDirectionMatrix;
+float ShadowStrength;
+int UpdateShadowCameraLightSource(const float* angles) {
+    YXZ_angles_to_MKMATRIX((const Vec*)angles, &ShadowDirectionMatrix);
+    return 1;
+}
+uint32_t shadow_info[135];       /* g_game_info as the scripts see it */
+extern ScriptSlot* native_load_script(int slot_index, const void* data, unsigned int size);
+extern RwMatrix camera_facing_matrix_ay;
+extern void start_uv_scroll_proc(void);
+extern void initialize_bgnd_collisions(BgndDataTable* background);
+extern int native_missing_ok;
+
+/* The PS2 disc's scripts number the game's functions a little differently from the
+   GameCube source's table. tools/script_map.py learned these steps from both discs. */
+void number_functions_as_ps2(void) {
+    static const int steps[][2] = {{303, 2}, {541, 3}, {611, 4}, {1100, 8}, {1375, 9}, {1427, 10}, {1481, 11}, {1513, 12}, {1570, 13}, {1636, 14}};
+    static int done;
+    int by = 0, s = 0;
+    if (done++) return;
+    for (int n = 1; n + by <= number_of_script_functions; n++) {
+        while (s < 10 && steps[s][0] <= n) by = steps[s++][1];
+        if (n + by <= number_of_script_functions) script_callable_function_table[n - 1] = script_callable_function_table[n + by - 1];
+    }
+}
+
+void native_script_trace(ScriptSlot* slot, const char* function, unsigned int id, ScriptRawArgs* args) {
+    if (getenv("MKD_SCRIPT") == 0) return;
+    Dl_info info = {0};
+    dladdr((void*)script_callable_function_table[id], &info);
+    printf("script %s: %s %u (", function, info.dli_sname ? info.dli_sname : "?", id + 1);
+    for (unsigned int i = 0; i < (args->header & 0xFFFF); i++) printf(" %d/%.4g", args->slots[i].i, args->slots[i].f);
+    printf(" )\n");
+}
+
+/* Scripts read and write g_game_info by its 32-bit layout, so they get a copy of it in that layout: refreshed before
+   they look, and what they changed is carried back. */
+#define PLAYER_FIELDS(at, p) \
+    F(at + 0x00, p.pad_index) F(at + 0x04, p.plyr_num) F(at + 0x08, p.player_state) F(at + 0x0C, p.life) F(at + 0x10, p.max_life) \
+    F(at + 0x14, p.field_14) F(at + 0x40, p.field_40) F(at + 0x44, p.field_44) F(at + 0x48, p.field_48) \
+    F(at + 0x54, p.player_index) F(at + 0x58, p.pdata) F(at + 0x5C, p.mirror_a) F(at + 0x60, p.mirror_b) \
+    F(at + 0x64, p.idle_proc) F(at + 0x68, p.field_68)
+#define FIELDS \
+    F(0x00, flags_word) F(0x04, feature_flags_word) F(0x08, field_08) F(0x18, bgnd_id) F(0x20, cmdscript) \
+    F(0x24, bgnd_cycle_index) F(0x2C, bgnd_obj) F(0x30, sky) F(0x38, impact_vector.x) F(0x3C, impact_vector.y) F(0x40, impact_vector.z) \
+    F(0x4C, player_objects[0]) F(0x50, player_objects[1]) F(0x54, collision_player_side) F(0x58, collision_player_pdata) \
+    F(0x5C, collision_event_id) F(0x60, displayed_items) F(0x64, pickup_items) F(0x68, wall_hider) F(0x6C, camera_proc) \
+    F(0x70, camera_proc_instance) F(0x74, field_74) F(0x78, next_placement_id) \
+    F(0x7C, bgnd_timer_ticks[0]) F(0x80, bgnd_timer_ticks[1]) F(0x84, bgnd_timer_ticks[2]) \
+    F(0x88, bgnd_timer_limits[0]) F(0x8C, bgnd_timer_limits[1]) F(0x90, bgnd_timer_limits[2]) F(0x94, npc_list) F(0x98, crack_count) \
+    PLAYER_FIELDS(0xA4, plyr0) PLAYER_FIELDS(0x110, plyr1) \
+    F(0x1F8, assigned_player_count) F(0x1FC, field_1FC) F(0x200, field_200) F(0x204, round_timer) F(0x208, elapsed_seconds) F(0x20C, play_seconds)
+static const struct { unsigned short at, pointer; void* field; } shared[] = {
+#define F(offset, name) {(offset) / 4, sizeof(g_game_info.name) == 8, &g_game_info.name},
+    FIELDS
+#undef F
+};
+static uint32_t told[135];
+enum { SHARED = sizeof shared / sizeof *shared };
+
+uint32_t player_as_told(const PlyrInfo* p) {
+    if (p == &g_game_info.plyr0) return (uint32_t)(uintptr_t)&shadow_info[0xA4 / 4];
+    if (p == &g_game_info.plyr1) return (uint32_t)(uintptr_t)&shadow_info[0x110 / 4];
+    return 0;
+}
+
+void tell_scripts(void) {
+    if (table == 0) return;
+    if (g_game_info.active_level >= 0 && g_game_info.active_level < level_count) level = (ArenaLevel*)WIDE(table->levels) + g_game_info.active_level;
+    for (int i = 0; i < SHARED; i++) memcpy(&shadow_info[shared[i].at], shared[i].field, 4);     /* the low half is a script's pointer */
+    shadow_info[0x0C / 4] = (uint32_t)(uintptr_t)table;
+    shadow_info[0x10 / 4] = (uint32_t)(uintptr_t)level;
+    shadow_info[0x1C / 4] = g_game_info.active_level;
+    shadow_info[0x44 / 4] = player_as_told(g_game_info.active_player);
+    shadow_info[0x48 / 4] = player_as_told(g_game_info.collision_player_info);
+    memcpy(&shadow_info[0x34 / 4], &level->ground, 4);
+    memcpy(told, shadow_info, sizeof told);
+}
+
+/* What a script wrote since it was last told. */
+void hear_scripts(void) {
+    if (table == 0) return;
+    for (int i = 0; i < SHARED; i++) {
+        uint32_t now = shadow_info[shared[i].at];
+        if (now == told[shared[i].at]) continue;
+        if (getenv("MKD_SCRIPT")) printf("a script set g_game_info %x to %x\n", shared[i].at * 4, now);
+        if (shared[i].pointer) *(void**)shared[i].field = WIDE(now); else memcpy(shared[i].field, &now, 4);
+        told[shared[i].at] = now;
+    }
+    if (shadow_info[0x1C / 4] != told[0x1C / 4]) told[0x1C / 4] = g_game_info.active_level = shadow_info[0x1C / 4];
+}
+
+/* A script has run into something that is not an instruction. */
+void native_script_lost(ScriptSlot* slot, CmdScript* cs) {
+    fprintf(stderr, "script lost: %s of slot %d (running slot %d), word %ld of %ld, depth %ld:", cs->func_name, cs->mko->slot_index, slot->slot_index,
+            (long)(cs->prev_pc - slot->bytecode), (long)(slot->bytecode_end - slot->bytecode), (long)(cs->stack_sp - cs->stack_mem));
+    for (int i = -24; i < 8; i++) fprintf(stderr, " %x", cs->prev_pc[i]);
+    fprintf(stderr, "\n");
+    abort();
+}
+
+static void run_script(unsigned int function) {
+    CmdScript* before = active_cmdscript;
+    if (function == 0) return;
+    tell_scripts();
+    active_cmdscript = &global_script_interpreter;
+    cmdscript_setup_execution(g_game_info.cmdscript, function);
+    cmdscript_execute(g_game_info.cmdscript);
+    active_cmdscript = before;
+}
+
+static RwFrame* find_skeleton(RwFrame* frame, void* found) {
+    if (*(RpHAnimHierarchy**)found == 0) *(RpHAnimHierarchy**)found = RpHAnimFrameGetHierarchy(frame);
+    if (*(RpHAnimHierarchy**)found == 0) RwFrameForAllChildren(frame, find_skeleton, found);
+    return frame;
+}
+
+int fighters_light;     /* the next model is a fighter's: lit with them, not with the arena */
+static RpAtomic* add_atomic(RpAtomic* atomic, void* none) {
+    SceneModel* m;
+    list = realloc(list, (count + 1) * sizeof *list);
+    atomics = realloc(atomics, (count + 1) * sizeof *atomics);
+    atomics[count] = atomic;
+    m = &list[count++];
+    memset(m, 0, sizeof *m);
+    m->mesh = native_mesh(atomic->geometry);
+    m->materials = read_materials(atomic->geometry, &m->material_count);
+    m->scenery = 1;
+    m->two_sided = 1;   /* PS2 strips have no reliable winding: that console never hides back faces */
+    RpSkin* skin = RpSkinGeometryGetSkin(atomic->geometry);
+    if (skin) {     /* drawn as fighters are, from bones */
+        m->scenery = 0;
+        m->bone_count = skin->numBones;
+        m->bones = calloc(m->bone_count, sizeof *m->bones);
+        m->lights = m->usual_lights = fighters_light ? 0 : &skinned_lights;
+    } else if (fighters_light) {    /* one bone that stays put */
+        m->scenery = 0;
+        m->bone_count = 1;
+        m->bones = calloc(1, sizeof *m->bones);
+        for (int k = 0; k < 4; k++) m->bones[0][k][k] = 1;
+    }
+    if (getenv("MKD_VERBOSE"))
+        printf("part %3d flags %08x object %02x geometry %08x vertices %5u triangles %5u materials %d at %.2f %.2f %.2f\n", count - 1,
+               MK_ATOMIC_PLUGIN(atomic)->flags, atomic->object.flags, atomic->geometry->flags, m->mesh->vertex_count,
+               m->mesh->index_count / 3, m->material_count, RwFrameGetLTM(atomic->object.parent)->pos.x,
+               RwFrameGetLTM(atomic->object.parent)->pos.y, RwFrameGetLTM(atomic->object.parent)->pos.z);
+    return atomic;
+}
+
+static RwFrame* list_frames(RwFrame* f, void* depth) {
+    const RwMatrix *m = &f->modelling, *l = RwFrameGetLTM(f);
+    printf("frame %*s at %.2f %.2f %.2f world %.2f %.2f %.2f skeleton %d\n", (int)(intptr_t)depth, "", m->pos.x, m->pos.y, m->pos.z, l->pos.x, l->pos.y, l->pos.z, RpHAnimFrameGetHierarchy(f) != 0);
+    RwFrameForAllChildren(f, list_frames, (char*)depth + 2);
+    return f;
+}
+
+MkObj* add_scene_object(RpClump* clump, int type) {
+    MkObj* object;
+    int first = count;
+    if (clump == 0) return 0;
+    if (getenv("MKD_FRAMES") && type >= 0xC000) list_frames(clump->object.parent, 0);
+    object = get_mkobj(type, clump);
+    MK_CLUMP_PLUGIN(clump)->owner = object;
+    RpClumpForAllAtomics(clump, add_atomic, 0);
+    owners = realloc(owners, count * sizeof *owners);
+    lives = realloc(lives, count * sizeof *lives);
+    for (int i = first; i < count; i++) { owners[i] = object; lives[i] = object->hdr.instance; }
+    return object;
+}
+
+/* Drops the parts whose object the game has destroyed. */
+static void forget_dead(void) {
+    int kept = 0;
+    for (int i = 0; i < count; i++) {
+        if (owners[i]->hdr.instance != lives[i]) { free(list[i].materials); free(list[i].bones); free(list[i].copies); continue; }
+        list[kept] = list[i]; atomics[kept] = atomics[i]; owners[kept] = owners[i]; lives[kept++] = lives[i];
+    }
+    count = kept;
+}
+
+static MkObj* load_object(const char* name, int type) { return add_scene_object(load_model(name), type); }
+
+/* The one light for the arena's own boned models. */
+void obj_change_to_skinned_obj_light_list(MkObj* object, LightDef* def) {
+    const Light* l = (const Light*)def;
+    float x = l->angles[0], y = l->angles[1];
+    float d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
+    memcpy(skinned_lights.dir[0], d, sizeof d); memcpy(skinned_lights.color[0], l->color, 12);
+    memcpy(skinned_lights.shine_dir, d, sizeof d);
+    if (object) object->light_flags = 0x400;
+}
+
+/* Models that the arena's script asks for by name. */
+MkObj* load_arena_model(const char* name, int type) {
+    unsigned char* keep = asset_file;
+    MkObj* object;
+    asset_file = own_file;
+    object = own_file ? load_object(name, type) : 0;
+    asset_file = keep;
+    if (object == 0) fprintf(stderr, "the model %s was not found\n", name);
+    return object;
+}
+
+/* Other things in the arena's file, such as its walls. */
+void* arena_block(const char* name, int* size) {
+    unsigned char* keep = asset_file;
+    unsigned int bytes = 0;
+    int palette = asset_palette;
+    void* found;
+    if (own_file == 0) return 0;
+    asset_file = own_file; asset_palette = 0;
+    found = find_member(name, 0, 0, 0, &bytes);
+    asset_file = keep; asset_palette = palette;
+    if (size) *size = bytes;
+    if (found == 0) fprintf(stderr, "the arena has nothing called %s\n", name);
+    return found;
+}
+
+/* The lights of one list: ambient ones add up, directional ones keep their order. */
+static void read_lights(Ref refs, float ambient[4], float dir[2][4], float color[2][4]) {
+    Ref* defs = WIDE(refs);
+    int n = 0;
+    memset(ambient, 0, 16);
+    if (dir) { memset(dir, 0, 32); memset(color, 0, 32); }
+    for (int i = 0; defs && i < 3; i++) {
+        Light* l = WIDE(defs[i]);
+        if (l == 0) continue;
+        if (l->type == 1) for (int c = 0; c < 3; c++) ambient[c] += l->color[c];
+        else if (l->type == 3 && dir && n < 2) {
+            float x = l->angles[0], y = l->angles[1];
+            float d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
+            memcpy(dir[n], d, sizeof d); memcpy(color[n++], l->color, 12);
+        } else fprintf(stderr, "a light of type %d is not drawn\n", l->type);
+    }
+}
+
+/* Lamps that shine on some models only: on whoever is frozen, and on the ice clones. The game's lists say whose
+   they are by the same bits as a model's light_flags. */
+typedef struct OwnLight { MkObj* object; unsigned int life; int whose, type; float color[3]; } OwnLight;
+static OwnLight own[16];
+extern MkPtr *freeze_light_list, *clone_light_list;
+static MkObj* add_own_light(int type, const float color[3], const float angles[3], MkPtr** which) {
+    int whose = which == &freeze_light_list ? 0x20 : which == &clone_light_list ? 0x2000 : 0;
+    MkObj* object;
+    if (whose == 0 || (type != 1 && type != 3)) {
+        static int told;
+        if (!told++) fprintf(stderr, "a light of type %d is not drawn\n", type);
+        return 0;
+    }
+    for (int i = 0; i < 16; i++) {
+        if (own[i].object && own[i].object->hdr.instance == own[i].life) continue;
+        object = get_mkobj_frame(0x2002, RwFrameCreate());
+        if (object == 0) return 0;
+        object->flags.airborne = object->flags.angular_velocity_enabled = 1;
+        if (type == 3) memcpy(&object->ang, angles, 12);
+        insert_fgnd_mkobj(object);
+        mk_insert(&object->hdr, which);
+        own[i] = (OwnLight){object, object->hdr.instance, whose, type, {color[0], color[1], color[2]}};
+        return object;
+    }
+    return 0;
+}
+
+MkObj* load_light(LightDef* def, MkPtr** which, MkObj* parent) { return add_own_light(def->type, &def->color.red, &((struct LightDefDirectional*)def)->angles.x, which); }
+/* The same from a table on the disc, whose pointers are shorter. */
+MkObj* load_disc_light(void* defs, int i, MkPtr** which) {
+    Light* l = WIDE(((Ref*)defs)[i]);
+    return l ? add_own_light(l->type, l->color, l->angles, which) : 0;
+}
+
+/* The scene's lights as this object sees them, or the usual ones. */
+SceneLights* own_lights(MkObj* object, SceneLights* usual) {
+    static SceneLights seen[2];
+    int kind = object->light_flags & 0x20 ? 0x20 : object->light_flags & 0x2000 ? 0x2000 : 0, n = 0;
+    SceneLights* l = &seen[kind == 0x2000];
+    if (kind == 0 || scene_lights == 0) return usual;
+    *l = *scene_lights;             /* highlights still come from the arena's lamp */
+    memset(l->ambient, 0, sizeof l->ambient); memset(l->dir, 0, sizeof l->dir); memset(l->color, 0, sizeof l->color);
+    for (int i = 0; i < 16; i++) {
+        MkObj* o = own[i].object;
+        if (o == 0 || o->hdr.instance != own[i].life || own[i].whose != kind) continue;
+        if (own[i].type == 1) for (int c = 0; c < 3; c++) l->ambient[c] += own[i].color[c];
+        else if (n < 2) {
+            float d[3] = {sinf(o->ang.y) * cosf(o->ang.x), -sinf(o->ang.x), cosf(o->ang.y) * cosf(o->ang.x)};
+            memcpy(l->dir[n], d, sizeof d); memcpy(l->color[n++], own[i].color, 12);
+        }
+    }
+    return l;
+}
+
+static void update_objects(void);
+extern int objects_update_themselves, load_effect_bank(char* name);
+extern void load_art_section_by_name(int handle, const char* name);
+
+unsigned int native_level_count(void) { return level_count; }
+
+/* The same settings again in the shape that the game's own compiled code reads. */
+static void publish_levels(void) {
+    static BgndDataTable section;
+    ArenaLevel* from = WIDE(table->levels);
+    BgndMisc* misc;
+    level_count = get_row_count_for_table_by_pointer(g_game_info.cmdscript, from) - 1;      /* the last row is an empty one */
+    if (level_count < 1) level_count = 1;
+    section.near_clip = table->near_clip; section.far_clip_cam = table->far_clip; section.far_clip = table->far_clip2;
+    memcpy(&section.fog_r, table->fog, sizeof table->fog);
+    section.fog_density = table->fog_density; section.fog_distance = table->fog_distance; section.fog_enable = table->fog_on;
+    memcpy(&section.bg_r, table->back, sizeof table->back);
+    section.load_script = table->load_script; section.flags70 = table->flags70; section.flags88 = table->flags88;
+    section.art_name = WIDE(table->art_name); section.sky_name = WIDE(table->sky_name);
+    section.obstacle_data = WIDE(table->obstacles);
+    section.anims = WIDE(table->anims);
+    memcpy(&section.sound_bank_0, table->sound, sizeof table->sound); memcpy(&section.music_id_round_0_1, table->music, sizeof table->music);
+    section.cam_setup_script = table->camera_setup; section.cam_ended_script = table->camera_ended;
+    misc = game_alloc(level_count * sizeof *misc);
+    for (int i = 0; i < level_count; i++, from++) {
+        BgndMisc* m = &misc[i];
+        memset(m, 0, sizeof *m);
+        m->ground_plane = from->ground; m->enter_script = from->enter_script; m->fatality_script = from->fatality_script;
+        memcpy(&m->player0_start, from->start, sizeof from->start);
+        memcpy(&m->beetle_target, from->beetles, sizeof from->beetles);
+        m->lights_bgnd = WIDE(from->lights_bgnd); m->lights_spec = WIDE(from->lights_spec); m->lights_plyr = WIDE(from->lights_plyr);
+        m->shadow_strength = from->shadow_strength;
+        memcpy(&m->shadow_cam_light, from->shadow_light, sizeof from->shadow_light);
+        m->script = from->script; m->mirror_plane_offset = from->mirror_plane;
+    }
+    section.misc = misc;
+    g_game_info.section = &section; g_game_info.misc = misc;
+}
+
+/* Lights that the game's code puts in place when the fight moves to another level. */
+void load_back_in_lights(LightDef** defs, MkPtr** which) {
+    extern MkPtr *bgnd_light_list, *plyr_light_list;
+    Ref refs = (Ref)(uintptr_t)defs;
+    if (scene_lights == 0) return;
+    if (which == &bgnd_light_list) read_lights(refs, scene_lights->scenery_ambient, 0, 0);
+    if (which == &plyr_light_list) {
+        read_lights(refs, scene_lights->ambient, scene_lights->dir, scene_lights->color);
+        memcpy(scene_lights->shine_dir, scene_lights->dir[0], sizeof scene_lights->shine_dir);
+        memcpy(scene_lights->shine_color, scene_lights->color[0], sizeof scene_lights->shine_color);
+    }
+}
+
+/* Makes a disc file the current one, so sections can be found in it. */
+static void open_disc_file(const char* path) {
+    extern const MkFileEntry* const native_disc_files[];
+    const char* name = strrchr(path, '/');
+    name = name ? name + 1 : path;
+    for (int i = 0; native_disc_files[i]; i++) if (!strcmp(native_disc_files[i]->info->name, name)) { load_ssf(native_disc_files[i]); return; }
+}
+
+/* Once, before any script is loaded. */
+void scripts_start(void) {
+    static int done;
+    if (done++) return;
+    init_cmdscript_system();
+    script_system_reset();
+}
+
+/* The arena's pictures and particle effects, for fights only; bgnd.c does the same. */
+static void load_arena_effects(MkObj* back) {
+    LoadBgndCtx context = {0};
+    CmdScript* before = active_cmdscript;
+    const uint32_t* names = WIDE(table->effects);
+    if (!objects_update_themselves) return;
+    load_art_section_by_name(0x2001E, WIDE(table->art_name));
+    context.art_id = 0x2001E; context.bgnd_obj = back;
+    active_cmdscript = alloc_cmdscript();
+    active_cmdscript->mko = g_game_info.cmdscript;
+    for (; names && *names; names++) {
+        g_game_info.cmdscript->load_ctx = &context;
+        load_effect_bank(WIDE(*names));
+    }
+    g_game_info.cmdscript->load_ctx = 0;
+    active_cmdscript = before;
+}
+
+int arena_load(const char* path, SceneLights* lights) {
+    unsigned char *keep = asset_file, *data = 0;
+    unsigned int* head;
+    size_t size;
+    MkObj* back;
+    asset_file = read_file(path, &size);
+    if (asset_file == 0) { fprintf(stderr, "cannot open %s\n", path); asset_file = keep; return 0; }
+    own_file = asset_file;
+    head = (unsigned int*)asset_file;
+
+    number_functions_as_ps2();
+    scripts_start();
+    open_disc_file(path);
+    start_uv_scroll_proc();
+    register_c_table("g_game_info", shadow_info);
+    for (unsigned int i = 0; i < head[4] && g_game_info.cmdscript == 0; i++) {      /* the first script is the arena's own */
+        Member* m = (Member*)(asset_file + 28) + i;
+        if ((m->type & 0x3FFFFFFF) == 2) g_game_info.cmdscript = native_load_script(0xB, asset_file + m->offset, m->size);
+    }
+    if (g_game_info.cmdscript == 0) { fprintf(stderr, "%s has no script\n", path); return 0; }
+    table = get_data_table(g_game_info.cmdscript, g_game_info.cmdscript->table_count);
+    level = WIDE(table->levels);
+    publish_levels();
+
+    back = load_object("BACKGROUND", 0x1004);
+    if (back == 0) { fprintf(stderr, "%s: the background did not load\n", path); asset_file = keep; return 0; }
+    g_game_info.bgnd_obj = back;
+    if (table->sky_name && *(char*)WIDE(table->sky_name)) g_game_info.sky = load_object(WIDE(table->sky_name), 0x201F);
+
+    scene_lights = lights;
+    read_lights(level->lights_bgnd, lights->scenery_ambient, 0, 0);
+    read_lights(level->lights_plyr, lights->ambient, lights->dir, lights->color);
+    memcpy(lights->shine_dir, lights->dir[0], sizeof lights->shine_dir);
+    memcpy(lights->shine_color, lights->color[0], sizeof lights->shine_color);
+    if (getenv("MKD_WALLS")) for (int i = 0; i < level_count; i++) { const ArenaLevel* l = (ArenaLevel*)WIDE(table->levels) + i; printf("level %d scripts: enter %u fatality %u set up %u\n", i, l->enter_script, l->fatality_script, l->script); }
+    if (getenv("MKD_WALLS")) printf("walls listed under %s\n", table->obstacles ? (char*)WIDE(table->obstacles) : "nothing");
+    if (table->flags70 & 1) {
+        UpdateShadowCameraLightSource(level->shadow_light);
+        ShadowStrength = level->shadow_strength;
+        lights->shadow_floor = level->ground;
+    }
+    for (int c = 0; c < 3; c++) lights->back[c] = table->back[c] / 255.0f;
+    lights->near_clip = table->near_clip; lights->far_clip = table->far_clip2 > table->far_clip ? table->far_clip2 : table->far_clip;    /* the sky is further */
+
+    native_missing_ok = 1;
+    initialize_bgnd_collisions(g_game_info.section);        /* the walls; the scripts add more */
+    load_arena_effects(back);
+    if (g_game_info.section->anims) load_background_anims(g_game_info.section->anims, 0);      /* after the art, which empties their slot first */
+    run_script(table->load_script);
+    run_script(level->script);
+    update_objects();   /* new objects settle on their first update */
+    asset_file = keep;
+    printf("arena: %d parts, fog %s\n", count, table->fog_on ? "on" : "off");
+    return 1;
+}
+
+
+static void list_state(void);
+int objects_update_themselves;          /* the game's own process sees to those in its list */
+static int in_game_list(MkObj* o) {
+    extern MkPtr* fgnd_mkobj_list;
+    if (!objects_update_themselves) return 0;
+    for (MkPtr* p = fgnd_mkobj_list; p; p = p->next) if (p->hdr == &o->hdr && p->instance == o->hdr.instance) return 1;
+    return 0;
+}
+static void update_objects(void) {
+    for (int i = 0; i < count; i++) if ((i == 0 || owners[i] != owners[i - 1]) && !in_game_list(owners[i])) update_mkobj(owners[i]);
+}
+
+/* Tells the game's code where the camera is. */
+void arena_camera(const float eye[4][4]) {
+    MkObj* camera = camera_item.obj;
+    memcpy(skinned_lights.eye_at, eye[2], 12);
+    if (camera_mat) return;     /* in a fight the game moves its own camera; writing to it here would hold it still */
+    if (camera == 0) {
+        camera = camera_item.obj = get_mkobj_frame(0, 0);
+        camera_item.instance = camera->hdr.instance;
+    }
+    memcpy(&camera->pos.value, eye[3], 12);
+    camera->ang.y = atan2f(eye[2][0], eye[2][2]);
+    camera->ang.x = -asinf(eye[2][1]);
+}
+
+/* Carries what the game's code did to each part over to the renderer. */
+void arena_update(const float eye[4][4]) {
+    static int listed, hide_from = -1, hide_to;
+    if (count == 0) return;
+    if (getenv("MKD_HIDE")) sscanf(getenv("MKD_HIDE"), "%d,%d", &hide_from, &hide_to);      /* for tests: which part draws that? */
+    if (eye) {      /* flames turn to the camera, but stay upright */
+        float l = sqrtf(eye[2][0] * eye[2][0] + eye[2][2] * eye[2][2]);
+        if (l > 0) {
+            RwMatrix* m = &camera_facing_matrix_ay;
+            RwMatrixSetIdentityMacro(m);
+            m->at.x = eye[2][0] / l; m->at.y = 0; m->at.z = eye[2][2] / l;
+            m->right.x = m->at.z; m->right.y = 0; m->right.z = -m->at.x;
+        }
+    }
+    forget_dead();
+    update_objects();
+    for (int i = 0; i < count; i++) {
+        SceneModel* m = &list[i];
+        RpAtomic* atomic = atomics[i];
+        MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
+        MkSobj* s = plug->sobj;
+        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden;
+        if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
+        m->copy_count = 0;
+        if (s && s->flags.has_pebbles) {        /* one small model in many places: beetles, flying debris */
+            PebbleData* p = MK_HDR_LIVE((PebbleData*)s->bound_hdr, s->bound_instance);
+            if (p == 0 || p->pebbles == 0 || p->count == 0) m->hidden = 1;
+            else if (!m->hidden) {
+                m->copies = realloc(m->copies, p->capacity * sizeof *m->copies);
+                m->copy_count = p->count;
+                for (int k = 0; k < p->count; k++) {
+                    RwMatrix at;
+                    RwMatrixMultiply(&at, RwFrameGetLTM(atomic->object.parent), &p->pebbles[k].matrix);
+                    to_columns(m->copies[k], &at);
+                }
+            }
+        }
+        m->order = s ? s->priority : plug->flags & 0x80000000 ? 0x12 : 0x10;
+        m->depth_bias = s ? s->z_offset : 0;
+        m->no_depth_write = s ? s->flags.bit09_7 : 0;
+        m->no_depth_test = s ? s->flags.bit09_6 : 0;
+        m->blend_from = s ? s->render_flags >> 16 : 0;
+        m->blend_to = s ? s->render_flags & 0xFFFF : 0;
+        to_columns(m->world, RwFrameGetLTM(atomic->object.parent));
+        if (m->bones && !m->hidden && RpSkinGeometryGetSkin(atomic->geometry)) {
+            RpHAnimHierarchy* skeleton = 0;
+            find_skeleton(owners[i]->clumps[0]->object.parent, &skeleton);
+            if (skeleton == 0 || owners[i]->bones == 0) m->hidden = 1;
+            else for (int b = 0; b < m->bone_count; b++) {
+                RwMatrix bone;
+                RwMatrixMultiply(&bone, &RpSkinGeometryGetSkin(atomic->geometry)->skinToBoneMatrices[b], &skeleton->pMatrixArray[b]);
+                to_columns(m->bones[b], &bone);
+            }
+        }
+        if (!m->scenery) m->lights = own_lights(owners[i], m->usual_lights);
+        for (int k = 0; k < m->material_count; k++) {
+            RpMaterial* material = atomic->geometry->matList.materials[k];
+            int effects = RpMatFXMaterialGetEffects(material);
+            RwMatrix *first = 0, *second = 0;
+            m->materials[k].color[3] = material->color.alpha / 255.0f;
+            if (!m->scenery && m->blend_from == 2) {        /* trails fade by their colour */
+                m->materials[k].color[0] = material->color.red / 255.0f;
+                m->materials[k].color[1] = material->color.green / 255.0f;
+                m->materials[k].color[2] = material->color.blue / 255.0f;
+            } else if (!m->scenery) {
+                m->materials[k].color[0] = material->color.red / 255.0f * material->surface.diffuse;
+                m->materials[k].color[1] = material->color.green / 255.0f * material->surface.diffuse;
+                m->materials[k].color[2] = material->color.blue / 255.0f * material->surface.diffuse;
+            }
+            if (!m->scenery) refresh_material(&m->materials[k], material);
+            if (owners[i]->light_flags & 0x2000) memset(m->materials[k].shine, 0, 12);      /* the ice clones have no highlight */
+            if (effects == 5 || effects == 6) RpMatFXMaterialGetUVTransformMatrices(material, &first, &second);
+            m->materials[k].slide[0] = first ? first->pos.x : 0; m->materials[k].slide[1] = first ? first->pos.y : 0;
+            m->materials[k].slide[2] = second ? second->pos.x : 0; m->materials[k].slide[3] = second ? second->pos.y : 0;
+        }
+    }
+    memcpy(scene_lights->shadow_axes[0], &ShadowDirectionMatrix.right, 12);
+    memcpy(scene_lights->shadow_axes[1], &ShadowDirectionMatrix.up, 12);
+    memcpy(scene_lights->shadow_axes[2], &ShadowDirectionMatrix.at, 12);
+    scene_lights->shadow_strength = ShadowStrength;
+    if (table->flags70 & 1) scene_lights->shadow_floor = level->ground;
+    if (getenv("MKD_STATE") && listed++ == 0) list_state();
+}
+
+/* For tools/check_parts.py: what the game's code left on each part. */
+static void list_state(void) {
+    for (int i = 0; getenv("MKD_FRAMES") && i < count; i++) if (owners[i]->oid >= 0xC000) {
+        MkSobj *mine = MK_ATOMIC_PLUGIN(atomics[i])->sobj, *first = obj_first_sobj(owners[i]);
+        printf("object %d %x sobjs %p %p frames %p %p %p flags %x pos %.2f %.2f %.2f frame at %.2f %.2f %.2f\n", i, owners[i]->oid, mine, first, owners[i]->frame, first ? first->frame : 0,
+               atomics[i]->object.parent, first ? first->flags_word_08 : 0, first ? first->pos.x : 0, first ? first->pos.y : 0, first ? first->pos.z : 0,
+               owners[i]->frame->modelling.pos.x, owners[i]->frame->modelling.pos.y, owners[i]->frame->modelling.pos.z);
+    }
+    for (int i = 0; i < count; i++) {
+        MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomics[i]);
+        MkSobj* s = plug->sobj;
+        const RwMatrix* m = RwFrameGetLTM(atomics[i]->object.parent);
+        if (getenv("MKD_END")) printf("%s alpha %g,%g,%g,%g blend %d %d pebbles %d fog %d oid %x ", list[i].materials->pixels && atomics[i]->geometry->matList.materials[0]->texture ? atomics[i]->geometry->matList.materials[0]->texture->name : "-",
+            list[i].materials[0].color[0], list[i].materials[0].color[1], list[i].materials[0].color[2], list[i].materials[0].color[3], list[i].blend_from, list[i].blend_to, list[i].copy_count, s ? s->flags.bit09_0 : 0, owners[i]->oid);
+        printf("state %d %08x %d %d %d %d %d %g %x %.2f %.2f %.2f\n", i, plug->flags, !list[i].hidden, s != 0, list[i].order,
+               list[i].no_depth_write, list[i].no_depth_test, list[i].depth_bias, s ? s->render_flags : 0, m->pos.x, m->pos.y, m->pos.z);
+    }
+}
+
+void arena_state(void) { list_state(); }
+SceneModel* arena_parts(int* n) { *n = count; return list; }

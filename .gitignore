@@ -1,0 +1,21 @@
+# Made by setup.py from your own discs, or fetched. Parts of the game: never commit these.
+/game/
+/geninclude/
+/data/
+/.setup-*/
+*.ssf
+*.bank
+*.iso
+*.ciso
+*.gcm
+*.rvz
+*.7z
+*.zip
+*.wav
+
+# Made by the build
+/obj*/
+/scorpion*
+/tmp/
+__pycache__/
+.DS_Store

@@ -1,0 +1,306 @@
+/* Disc files and their sections: the game's interface (mk_hwfile, section.c, asset.c) over the PS2 files in data/.
+   Everything is read at once, so nothing here waits. */
+#include "runtime/plyr_pdata.h"
+#include "runtime/section.h"
+#include "runtime/asset.h"
+#include "runtime/image.h"
+#include "runtime/mk_fileinfo.h"
+#include "runtime/mk_hwfile.h"
+#include "runtime/mk_mem.h"
+#include "runtime/wide.h"
+#include "assets.h"
+#include "rw/rwstream.h"
+#include "rw/batextur.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- files ---- */
+
+typedef struct File { char name[64]; unsigned char* data; size_t size; } File;
+static File files[64];
+static struct { MkHwFileRequest request; File* file; int at; } open_files[10];
+extern void* arena_block(const char* name, int* size);
+
+static File* get_file(const char* name) {
+    char path[128];
+    FILE* f;
+    int i = 0;
+    while (i < 64 && files[i].data && strcmp(files[i].name, name)) i++;
+    if (i == 64) { fprintf(stderr, "too many disc files\n"); return 0; }
+    if (files[i].data) return &files[i];
+    snprintf(path, sizeof path, "data/%s", name);
+    f = fopen(path, "rb");
+    if (f == 0) { fprintf(stderr, "missing disc file %s\n", path); return 0; }
+    fseek(f, 0, SEEK_END); files[i].size = ftell(f); rewind(f);
+    files[i].data = malloc(files[i].size);
+    if (fread(files[i].data, 1, files[i].size, f) != files[i].size) { free(files[i].data); files[i].data = 0; fclose(f); return 0; }
+    fclose(f);
+    snprintf(files[i].name, sizeof files[i].name, "%s", name);
+    return &files[i];
+}
+
+char* pathname_create(const char* name, int kind) { return (char*)name; }
+
+MkHwFileRequest* mk_hwfile_open(const char* name, const char* mode) {
+    File* f = get_file(name);
+    for (int i = 0; f && i < 10; i++) if (open_files[i].file == 0) { open_files[i].file = f; open_files[i].at = 0; return &open_files[i].request; }
+    return 0;
+}
+static int slot_of(MkHwFileRequest* r) { return r ? (int)(((char*)r - (char*)open_files) / sizeof open_files[0]) : -1; }
+void mk_hwfile_close(MkHwFileRequest* r) { if (r) open_files[slot_of(r)].file = 0; }
+int mk_hwfile_tell(MkHwFileRequest* r) { return r ? open_files[slot_of(r)].at : -1; }
+int mk_hwfile_seek(MkHwFileRequest* r, int offset, int origin) { if (r) open_files[slot_of(r)].at = origin == 1 ? open_files[slot_of(r)].at + offset : offset; return 0; }
+void* mk_hwfile_read_async(MkHwFileRequest* r, int offset, void* to, int length) {
+    static int done;
+    File* f = r ? open_files[slot_of(r)].file : 0;
+    if (f == 0 || offset < 0 || (size_t)offset > f->size) return 0;
+    if ((size_t)offset + length > f->size) length = (int)(f->size - offset);
+    memcpy(to, f->data + offset, length);
+    return &done;
+}
+int mk_hwfile_read(MkHwFileRequest* r, void* to, int length) {
+    int at = mk_hwfile_tell(r);
+    if (!mk_hwfile_read_async(r, at, to, length)) return -1;
+    mk_hwfile_seek(r, length, 1);
+    return length;
+}
+int mk_hwfile_is_file_ready(MkHwFileRequest* r) { return 1; }
+int mk_hwfile_link_late_open_callback(MkHwFileRequest* r, MkHwFileOpenCallback c, void* a) { return 0; }
+void mk_hwfile_busywait_dowork(void) {}
+void mk_hwfile_free_request(void* c) {}
+void mk_hwfile_cancel(void** c) {}
+void mk_hwfile_wait_for_completion(void** c) {}
+void mk_hwfile_wait_for_completion_or_null_request(void** c) {}
+void sec_slot_file_wait_on_ssf(const MkFileEntry* f) {}
+
+/* ---- sections ---- */
+
+typedef struct Section {
+    MkFileInfo* info;
+    unsigned char* data;
+    Member* members;
+    int count;
+    RwTexture** textures;       /* one a member, made when first asked for */
+    struct Section* next;
+} Section;
+typedef struct Slot { int handle; Section* first; int count, taken; } Slot;
+static Slot slots[64];
+
+static Slot* get_slot(int handle) {
+    for (int i = 0; i < 64; i++) {
+        if (!slots[i].taken) { slots[i].taken = 1; slots[i].handle = handle; }     /* 0 is a handle too */
+        if (slots[i].handle == handle) return &slots[i];
+    }
+    fprintf(stderr, "too many section slots\n");
+    abort();
+}
+
+static Section* nth(int handle, int n) {
+    Section* s = get_slot(handle)->first;
+    while (s && --n > 0) s = s->next;
+    return s;
+}
+
+int is_section_loading_or_loaded(int handle, MkFileInfo* info) {
+    int n = 1;
+    for (Section* s = get_slot(handle)->first; s; s = s->next, n++) if (s->info == info) return n;
+    return 0;
+}
+
+static Section* add(int handle, MkFileInfo* info) {
+    const MkFileEntry* e;
+    Slot* slot = get_slot(handle);
+    Section *s, **at = &slot->first;
+    File* f;
+    if (info == 0 || get_current_ssf_file() == 0) return 0;
+    for (e = get_current_ssf_file() + 1; e->info && strcmp(e->info->name, info->name); e++) {}
+    f = e->info ? get_file(get_current_ssf_file()->info->name) : 0;
+    if (f == 0) { fprintf(stderr, "section %s is not in %s\n", info->name, get_current_ssf_file()->info->name); return 0; }
+    s = calloc(1, sizeof *s);
+    s->info = info;
+    s->data = game_alloc(e->size);
+    memcpy(s->data, f->data + e->offset, e->size);
+    s->members = (Member*)(s->data + 28);
+    s->count = ((unsigned int*)s->data)[4];
+    s->textures = calloc(s->count, sizeof *s->textures);
+    while (*at) at = &(*at)->next;
+    *at = s; slot->count++;
+    return s;
+}
+
+int add_art_section_async(int handle, MkFileInfo* info) {
+    int n = is_section_loading_or_loaded(handle, info);
+    return n ? n : add(handle, info) ? get_slot(handle)->count : 0;
+}
+void add_art_section(int handle, MkFileInfo* info) { add_art_section_async(handle, info); }
+int load_art_section_async(int handle, MkFileInfo* info) {
+    Slot* s = get_slot(handle);
+    if (s->first && s->first->info == info && s->first->next == 0) return 1;
+    unload_section_slot(handle);
+    add(handle, info);
+    return 1;
+}
+void load_art_section(int handle, MkFileInfo* info) { load_art_section_async(handle, info); }
+void load_art_section_by_name(int handle, const char* name) { MkFileInfo* i = find_section_by_name(name); if (i) load_art_section(handle, i); }
+void load_art_section_by_name_async(int handle, const char* name) { load_art_section_by_name(handle, name); }
+void add_art_section_by_name_async(int handle, const char* name) { MkFileInfo* i = find_section_by_name(name); if (i) add_art_section(handle, i); }
+
+int add_anim_section_async(int handle, MkFileInfo* info, AnimScript** table, int again, int clear) {
+    int n = again ? 0 : is_section_loading_or_loaded(handle, info);
+    Section* s;
+    /* The GameCube code expects one more animation in a fighter's file, a camera for 50 Hz, before the faces. */
+    int faces = -1;
+    if (n) return n;
+    s = add(handle, info);
+    if (s == 0 || table == 0) return 0;
+    for (int i = 0, to = 0; i < s->count; i++) {
+        AnimScript* a = s->members[i].size ? (AnimScript*)(s->data + s->members[i].offset) : 0;
+        if (faces < 0 && i == 48 && !strncmp(member_name(s->data, s->members, s->count, i), "FACE_REST", 9)) { faces = i; table[to++] = 0; }
+        if (a) a->palette_index = to;
+        table[to++] = a;
+    }
+    return get_slot(handle)->count;
+}
+void add_anim_section_by_name_async(int handle, const char* name, AnimScript** table, int again, int clear) {
+    MkFileInfo* i = find_section_by_name(name);
+    if (i) add_anim_section_async(handle, i, table, again, clear);
+}
+void add_anim_section_by_name_async_pal(int handle, const char* name, AnimScript** table, int again, int clear) { add_anim_section_by_name_async(handle, name, table, again, clear); }
+void add_anim_section_async_pal(int handle, MkFileInfo* i, AnimScript** table, int again, int clear) { add_anim_section_async(handle, i, table, again, clear); }
+
+void wait_for_slot_load(int handle) {}
+int get_slot_file_count(int handle) { return get_slot(handle)->count; }
+void unload_section_slot(int handle) {      /* pictures stay: models on screen may still use them */
+    Slot* slot = get_slot(handle);
+    for (Section *s = slot->first, *next; s; s = next) { next = s->next; game_free(s->data); free(s->textures); free(s); }
+    slot->first = 0; slot->count = 0;
+}
+void unload_section_slot_file(int handle, int file) {      /* always the last one: file counts from 1 */
+    Slot* slot = get_slot(handle);
+    if (file <= 1) { unload_section_slot(handle); return; }
+    for (Section** at = &slot->first; *at; at = &(*at)->next) if (--file == 0) {
+        Section* s = *at;
+        *at = s->next; slot->count--;
+        game_free(s->data); free(s->textures); free(s);
+        return;
+    }
+}
+int get_shared_art_section_for_player(MkObj* o) { return o->oid == 0x1001 ? 0x3000B : o->oid == 0x1002 ? 0x4000B : -1; }
+
+int get_shared_art_section_for_plyr_pdata(PlyrPdata* p) { return p->plyr_num == 0 ? 0x3000B : p->plyr_num == 1 ? 0x4000B : -1; }
+
+/* ---- what is in them ---- */
+
+/* An item's name, looked for from the last section added to the first, as the game does. */
+static int look(int handle, const char* name, Section** in) {
+    if (handle == -1) return -1;
+    for (int n = get_slot(handle)->count; n > 0; n--) {
+        Section* s = nth(handle, n);
+        if (s->info->type != MK_FILE_TYPE_SECTION) continue;
+        for (int i = 0; i < s->count; i++)
+            if (!strcmp(member_name(s->data, s->members, s->count, i), name)) { *in = s; return i; }
+    }
+    return -1;
+}
+
+static int section_number(int handle, Section* s) { int n = 1; for (Section* k = get_slot(handle)->first; k != s; k = k->next) n++; return n; }
+unsigned int get_artid_of_named_item_in_slot(int handle, const char* name, int unused) {
+    Section* s; int i = look(handle, name, &s);
+    return i < 0 ? 0 : (unsigned int)section_number(handle, s) << 16 | (i & 0xFFFF);
+}
+/* An id's upper half numbers the section; one that is out of range means the last, as fightingart's font does. */
+static Section* by_id(int handle, unsigned int id) {
+    int n = get_slot(handle)->count, file = id >> 16;
+    Section* s = nth(handle, file < 1 || file > n ? n : file);
+    return s && (int)(id & 0xFFFF) < s->count ? s : 0;
+}
+
+void* load_named_binary_block(int handle, const char* name, int* size) {
+    Section* s; int i = look(handle, name, &s);
+    if (i < 0) return handle == 0x2001E ? arena_block(name, size) : 0;     /* that slot is the arena's */
+    if (size) *size = s->members[i].size;
+    return s->data + s->members[i].offset;
+}
+void* load_named_bloodpath_data_from_slot(int handle, const char* name) { return load_named_binary_block(handle, name, 0); }
+void* load_named_cdf_data_from_slot(int handle, const char* name) { return load_named_binary_block(handle, name, 0); }
+void* load_binary_block(int handle, unsigned int id, int* size) {
+    Section* s = by_id(handle, id);
+    if (s == 0) return 0;
+    if (size) *size = s->members[id & 0xFFFF].size;
+    return s->data + s->members[id & 0xFFFF].offset;
+}
+
+static RwTexture* picture(Section* s, int i) {
+    if (s == 0 || (s->members[i].type & 0x3FFFFFFF) - 2 > 1) return 0;      /* 2 a picture, 3 a model's texture */
+    if (s->textures[i] == 0) s->textures[i] = read_texture(s->data, s->members, i);
+    return s->textures[i];
+}
+/* A picture's id starts with its file's number on the disc, counted over all picture files. A slot rarely holds more than
+   one of those, so a number beyond the slot's own count means the last one. */
+RwTexture* load_tga(int handle, unsigned int id) {
+    Section* s = by_id(handle, id);
+    return s ? picture(s, id & 0xFFFF) : 0;
+}
+RwTexture* load_named_tga_from_slot(int handle, const char* name) {
+    Section* s; int i = look(handle, name, &s);
+    return i < 0 ? 0 : picture(s, i);
+}
+void load_art_section_language(int handle, MkFileInfo* info) { load_art_section(handle, info); }
+void add_art_section_by_name_async_language(int handle, const char* name) { add_art_section_by_name_async(handle, name); }
+
+/* The game's own effects are not drawn yet; the picture tables are kept so its code can go through the motions. */
+static AniTextureControl* wiff(Section* s, int i) {
+    AniTextureControl* c;
+    int *head, first = 0;
+    if (s == 0) return 0;
+    c = get_ani_texture_control();
+    if (c == 0) return 0;
+    head = (int*)(s->data + s->members[i].offset);
+    while (first < s->count && (s->members[first].type & 0x3FFFFFFF) != 3) first++;
+    first += head[1];
+    set_ani_texture_framerate(c, 1.0f);
+    for (int f = 0; f < head[0]; f++) {
+        RwTexture* t = first < s->count ? s->textures[first] ? s->textures[first] : (s->textures[first] = read_texture(s->data, s->members, first)) : 0;
+        first++;
+        if (t == 0) { destroy_ani_texture_control(c); return 0; }
+        set_ani_texture_numframes(c, f + 1);
+        set_ani_texture_rwtexture(c, f, t);
+        if (head[2]) first++;       /* on the PS2 the alpha is part of the picture */
+    }
+    return c;
+}
+AniTextureControl* load_named_wiff_from_slot(int handle, const char* name) { Section* s; int i = look(handle, name, &s); return i < 0 ? 0 : wiff(s, i); }
+AniTextureControl* get_wiff_atc_block(int handle, unsigned int id) { return wiff(by_id(handle, id), id & 0xFFFF); }
+
+MkObj* load_named_model_from_slot(int handle, const char* name, int type, int see_through) {
+    Section* s; int i = look(handle, name, &s);
+    if (i >= 0 && (type == 0x1001 || type == 0x1002)) {     /* the fighters themselves are drawn by stage.c */
+        RpClump* clump = load_model_from(s->data, s->members, s->count, i);
+        MkObj* object = clump ? get_mkobj(type, clump) : 0;
+        if (object) MK_CLUMP_PLUGIN(clump)->owner = object;
+        return object;
+    }
+    if (i >= 0) return add_scene_object(load_model_from(s->data, s->members, s->count, i), type);
+    return load_arena_model(name, type);    /* the arena's file is read by arena.c */
+}
+/* Weapons and the like: lit as the fighters are. */
+MkObj* load_named_model_for_player(const char* name, PLYR_NUM player, int type, int flags) {
+    extern int fighters_light;
+    int slot = player == 0 ? 0x3000A : 0x4000A;
+    for (int k = 0; k < 2; k++) {
+        Section* s; int i = look(slot + k, name, &s);
+        if (i < 0) continue;
+        fighters_light = 1;
+        MkObj* o = add_scene_object(load_model_from(s->data, s->members, s->count, i), type);
+        fighters_light = 0;
+        return o;
+    }
+    fprintf(stderr, "the fighter's model %s was not found\n", name);
+    return 0;
+}
+MkObj* load_model_from_slot(int handle, unsigned int id, int type) {
+    Section* s = by_id(handle, id);
+    return s ? add_scene_object(load_model_from(s->data, s->members, s->count, id & 0xFFFF), type) : 0;
+}
+MkObj* load_model_from_slot_transl(int handle, unsigned int id, int type) { return load_model_from_slot(handle, id, type); }

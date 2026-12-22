@@ -1,0 +1,269 @@
+/* Reads the game's section files and models with the game's own code. */
+#include <math.h>
+#include "runtime/mk_obj.h"
+#include "runtime/mk_plugins.h"
+#include "runtime/anim_types.h"
+#include "runtime/anim_pdata.h"
+#include "runtime/anim_api_ext.h"
+#include "runtime/mk_struct.h"
+#include "runtime/instance_api.h"
+#include "platform/gcinstance.h"
+#include "platform/main.h"
+#include "math/mk_math.h"
+#include "gameware/bamemory.h"
+#include "rw/rphanim.h"
+#include "rw/rpskin.h"
+#include "rw/rpmatfx.h"
+#include "rw/rwengine.h"
+#include "rw/rwdevice.h"
+#include "rw/batextur.h"
+#include "rw/rtquat.h"
+#include "rw/rwframe.h"
+#include "rw/rwstream.h"
+#include "rw/rpworld_registry.h"
+#include "runtime/mk_proc.h"
+#include "runtime/mk_pdata.h"
+#include "runtime/plyr_pdata.h"
+#include "game/anim_tables.h"
+#include "assets.h"
+#include "runtime/wide.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+unsigned char* asset_file;
+int asset_palette;      /* which of a fighter's same-named art sections to take: 0 usual, 1 the other colours */
+extern RpClump* inplaceClumpStreamRead(RWbastreamUnk02* stream);
+extern int limb_meat_chunk_list[29];
+extern void hide_material(RpMaterial* material);
+
+/* ---- section files: kept in host tables so another version's art can be swapped in ---- */
+
+unsigned char* asset_section(int index, unsigned int* size, Member** members, unsigned int* count) {
+    unsigned int* head = (unsigned int*)asset_file;
+    Member* m = (Member*)(asset_file + 28);
+    if (index >= (int)head[4]) return 0;
+    *size = m[index].size;
+    unsigned char* data = asset_file + m[index].offset;
+    unsigned int* inner = (unsigned int*)data;
+    if (inner[0] != head[0]) return 0;
+    *members = (Member*)(data + 28);
+    *count = inner[4];
+    return data;
+}
+
+const char* member_name(unsigned char* data, Member* members, unsigned int count, unsigned int i) {
+    return (const char*)(members + count) + members[i].name;
+}
+
+void* find_member(const char* name, unsigned char** owner, Member** list, unsigned int* list_count, unsigned int* size) {
+    unsigned int n, count;
+    Member* m;
+    int skip = asset_palette;
+    for (int s = 0; s < (int)((unsigned int*)asset_file)[4]; s++) {
+        unsigned char* data = asset_section(s, &n, &m, &count);
+        if (data == 0) continue;
+        for (unsigned int i = 0; i < count; i++) {
+            if (strcmp(member_name(data, m, count, i), name) == 0) {
+                if (skip-- > 0) break;
+                if (owner) { *owner = data; *list = m; *list_count = count; }
+                if (size) *size = m[i].size;
+                return data + m[i].offset;
+            }
+        }
+    }
+    return 0;
+}
+
+static RwTexture* keep_texture(RwTexture* t, void* d) { RwTexDictionaryRemoveTexture(t); return t; }
+
+RwTexture* read_texture(unsigned char* data, Member* m, int i) {
+    RWbastreamUnk03 memory;
+    RWbastreamUnk02* stream;
+    RwTexture* texture = 0;
+    unsigned char* p = data + m[i].offset;
+    /* a length-prefixed name and the size come first */
+    memory.unk00 = p + 1 + p[0] + 8;
+    memory.unk04 = m[i].size - (1 + p[0] + 8);
+    stream = RwStreamOpen(3, 1, &memory);
+    if (_inplaceNativeTextureRead(stream, &texture) && texture) {
+        memset(texture->name, 0, sizeof texture->name);
+        memcpy(texture->name, p + 1, p[0] < 31 ? p[0] : 31);
+        if (texture->raster) memcpy(&texture->raster->unk28, p + 1 + p[0], 8);      /* the size that flat pictures are laid out by */
+    }
+    RwStreamClose(stream, 0);
+    return texture;
+}
+
+RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int which) {
+    RWbastreamUnk03 memory;
+    RWbastreamUnk02* stream;
+    RwTexDictionary *old = RwTexDictionaryGetCurrent(), *textures;
+    RpClump* clump = 0;
+    int* range = (int*)(data + m[which].offset);
+
+    textures = RwTexDictionaryCreate();
+    RwTexDictionarySetCurrent(textures);
+    for (unsigned int i = 0, n = 0; i < count; i++) {
+        if ((m[i].type & 0x3FFFFFFF) != 3) continue;
+        if ((int)n >= range[0] && (int)n <= range[1]) {
+            RwTexture* texture = read_texture(data, m, i);
+            if (texture) RwTexDictionaryAddTexture(textures, texture);
+        }
+        n++;
+    }
+    memory.unk00 = (unsigned char*)(range + 2);
+    memory.unk04 = m[which].size - 8;
+    stream = RwStreamOpen(3, 1, &memory);
+    if (RwStreamFindChunk(stream, 0x10, 0, 0)) clump = inplaceClumpStreamRead(stream);
+    RwStreamClose(stream, 0);
+    RwTexDictionarySetCurrent(old);
+    RwTexDictionaryForAllTextures(textures, keep_texture, 0);
+    RwTexDictionaryDestroy(textures);
+    return clump;
+}
+
+RpClump* load_model(const char* name) {
+    unsigned char* data;
+    Member* m;
+    unsigned int count;
+    unsigned char* at = find_member(name, &data, &m, &count, 0);
+    int which = 0;
+    if (at == 0) return 0;
+    while (data + m[which].offset != at || strcmp(member_name(data, m, count, which), name)) which++;
+    return load_model_from(data, m, count, which);
+}
+
+/* Fills a table with a section's animations in file order; empty entries stay empty. */
+void load_scripts(unsigned char* data, Member* m, unsigned int count, const char* prefix, AnimScript** table, int room) {
+    for (unsigned int i = 0, n = 0; i < count && (int)n < room; i++) {
+        if ((m[i].type & 0x3FFFFFFF) != 5 || strncmp(member_name(data, m, count, i), prefix, strlen(prefix))) continue;
+        table[n++] = m[i].size ? (AnimScript*)(data + m[i].offset) : 0;
+    }
+}
+
+unsigned char* read_file(const char* path, size_t* size) {
+    FILE* f = fopen(path, "rb");
+    unsigned char* p;
+    if (f == 0) return 0;
+    fseek(f, 0, SEEK_END); *size = ftell(f); rewind(f);
+    p = game_alloc(*size);
+    if (fread(p, 1, *size, f) != *size) { game_free(p); p = 0; }
+    fclose(f);
+    return p;
+}
+
+/* ---- engine ---- */
+
+static void* rw_alloc(unsigned int n, unsigned int hint) { return game_alloc(n); }
+static void rw_free(void* p) { game_free(p); }
+static void* rw_realloc(void* p, unsigned int n, unsigned int hint) { return game_realloc(p, n); }
+static void* rw_calloc(unsigned int a, unsigned int b) { return game_alloc((size_t)a * b); }
+
+int start_engine(void) {
+    static RWbamemoryUnk02 memory;
+    RwEngineOpenParams parameters = {0};
+    memory.unk00 = (void*)rw_alloc; memory.unk04 = (void*)rw_free;
+    memory.unk08 = (void*)rw_realloc; memory.unk0C = (void*)rw_calloc;
+#define NEED(x) if (!(x)) { fprintf(stderr, "engine start failed at %s\n", #x); return 0; }
+    NEED(RwEngineInit(&memory, 0, 0x48000));
+    NEED(RpWorldPluginAttach());
+    NEED(RpSkinPluginAttach());
+    RtAnimInitialize();
+    NEED(RpHAnimPluginAttach());
+    NEED(RpSpecularPluginAttach());
+    NEED(RpMatFXPluginAttach());
+    NEED(RpClumpMkobjPluginAttach());
+    NEED(RpAtomicMksobjPluginAttach());
+    NEED(RpMaterialMkmaterialPluginAttach());
+    NEED(RpColorSetPluginAttach());
+    NEED(RwEngineOpen(&parameters));
+    NEED(RwEngineStart());
+#undef NEED
+    mkptr_list = game_alloc((size_t)get_mkptr_count() * sizeof(MkPtr));
+    init_free_mkptrs();
+    return 1;
+}
+
+int engine_start(void) { return start_engine(); }
+
+/* The highlight, which the game's code can change at any time. */
+void refresh_material(SceneMaterial* s, RpMaterial* m) {
+    MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(m);
+    SpecularMaterialPluginData* extra = mk_get_specular_material_plugin(m);
+    unsigned char* tint = (unsigned char*)&plug->tint;
+    float shine = plug->field_04 > 0.0f ? fminf(2.0f * m->surface.specular, 1.0f) : 0.0f;
+    RwTexture* mirror = extra->saved_texture ? extra->saved_texture : extra->texture;
+    /* the game keeps three highlight pictures and takes the nearest */
+    for (int c = 0; c < 3; c++) s->shine[c] = (tint[c] < 0x40 ? 0x40 : tint[c]) / 255.0f * shine;
+    s->shine[3] = plug->field_04 >= 32.5f ? 40.0f : plug->field_04 >= 17.5f ? 25.0f : 10.0f;
+    s->iced = extra->saved_texture != 0;
+    s->mirror = mirror && mirror->raster ? mirror->raster->unk04 : 0;
+    s->mirror_width = s->mirror ? mirror->raster->unk0C : 0;
+    s->mirror_height = s->mirror ? mirror->raster->unk10 : 0;
+}
+
+SceneMaterial* read_materials(RpGeometry* geometry, int* count_out) {
+    int count = *count_out = geometry->matList.numMaterials;
+    SceneMaterial* list = calloc(count, sizeof *list);
+    for (int i = 0; i < count; i++) {
+        RpMaterial* m = geometry->matList.materials[i];
+        MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(m);
+        SceneMaterial* s = &list[i];
+        unsigned int id = plug->flags & 0xFFF;
+        unsigned char* tint = (unsigned char*)&plug->tint;
+        if (m->texture != 0) {
+            s->pixels = m->texture->raster->unk04;
+            s->width = m->texture->raster->unk0C;
+            s->height = m->texture->raster->unk10;
+            s->sampling = m->texture->filter_flags;
+        }
+        if (RpMatFXMaterialGetEffects(m) == 4) {
+            int from = 0, to = 0;
+            RwTexture* second = RpMatFXMaterialGetDualTexture(m);
+            RpMatFXMaterialGetDualBlendModes(m, &from, &to);
+            if (second && from == 1 && to == 5) {   /* zero, source alpha: only ever darkens */
+                s->shadow = second->raster->unk04;
+                s->shadow_width = second->raster->unk0C;
+                s->shadow_height = second->raster->unk10;
+                s->shadow_sampling = second->filter_flags;
+            } else fprintf(stderr, "a second texture with blend %d %d is not drawn\n", from, to);
+        }
+        s->color[0] = m->color.red / 255.0f * m->surface.diffuse;
+        s->color[1] = m->color.green / 255.0f * m->surface.diffuse;
+        s->color[2] = m->color.blue / 255.0f * m->surface.diffuse;
+        s->color[3] = m->color.alpha / 255.0f;
+        for (int c = 0; c < 3; c++) s->ambient[c] = (m->surface.ambient > 1.0f ? 1.0f : m->surface.ambient);
+        refresh_material(s, m);
+        s->two_sided = (plug->flags & 0x08000000) != 0;
+        s->blended = (plug->flags & 0x40000000) != 0;
+        s->order = (plug->flags >> 16) & 0xFF;
+        s->limb = (int)((plug->flags & 0xBFF) / 10) - 1;        /* as the console's skin drawing works it out */
+        if (s->limb >= 15) s->limb = -1;
+        for (int k = 0; limb_meat_chunk_list[k] > -1; k++)
+            if (id == (unsigned int)limb_meat_chunk_list[k]) { s->hidden = 1; hide_material(m); }
+        if (getenv("MKD_VERBOSE") && plug->extra) {
+            printf("list %2d: %d;", i, plug->extra->field_00);
+            for (int k = 0; k < plug->extra->count; k++) printf(" %d", plug->extra->data[k]);
+            printf("\n");
+        }
+        if (getenv("MKD_VERBOSE") && RpMatFXMaterialGetEffects(m)) {
+            int from = 0, to = 0; RwTexture* second = 0;
+            if (RpMatFXMaterialGetEffects(m) == 4) { second = RpMatFXMaterialGetDualTexture(m); RpMatFXMaterialGetDualBlendModes(m, &from, &to); }
+            printf("effect %d second %s blend %d %d\n", RpMatFXMaterialGetEffects(m), second ? second->name : "-", from, to);
+        }
+        if (getenv("MKD_VERBOSE"))
+            printf("material %2d %-14s flags %08x power %.1f tint %02x%02x%02x color %02x%02x%02x%02x amb %.2f spec %.2f diff %.2f %s\n",
+                   i, m->texture ? m->texture->name : "-", plug->flags, plug->field_04, tint[0], tint[1], tint[2],
+                   m->color.red, m->color.green, m->color.blue, m->color.alpha,
+                   m->surface.ambient, m->surface.specular, m->surface.diffuse, s->hidden ? "hidden" : "");
+    }
+    return list;
+}
+
+void to_columns(float out[4][4], const RwMatrix* m) {
+    float r[4][4] = {{m->right.x, m->right.y, m->right.z, 0}, {m->up.x, m->up.y, m->up.z, 0},
+                     {m->at.x, m->at.y, m->at.z, 0}, {m->pos.x, m->pos.y, m->pos.z, 1}};
+    memcpy(out, r, sizeof r);
+}
+

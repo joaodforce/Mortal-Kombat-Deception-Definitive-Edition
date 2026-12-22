@@ -1,0 +1,225 @@
+/* Two fighters run by the game's own code: its loader, control loop, moves and reactions (p_game_loop without the
+   screens around it). */
+#include "assets.h"
+#include "runtime/mtRand2.h"
+#include "snapshot.h"
+#include "tables.h"
+#include <strings.h>
+#include "game/game_info.h"
+#include "game/controller.h"
+#include "game/plyr.h"
+#include "game/moves.h"
+#include "platform/io.h"
+#include "platform/main.h"
+#include "runtime/anim_pdata.h"
+#include "runtime/cam.h"
+#include "rw/rwcore_types.h"
+#include "rw/rwcamera_internal.h"
+#include "runtime/mk_cmdscript.h"
+#include "runtime/mk_fileinfo.h"
+#include "runtime/mk_obj.h"
+#include "runtime/mk_pdata.h"
+#include "runtime/mk_proc.h"
+#include "runtime/plyr_pdata.h"
+#include "runtime/section.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern RwCamera* Camera;
+extern RwMatrix* camera_mat;
+extern int force_midpoint_calculation_update, init_camera(void), _rwFrameSyncDirty(void);
+extern void start_constrain_proc(void), init_collision_system(void);
+extern int native_missing_ok;
+extern void tell_scripts(void);
+extern void native_fill_move_tables(void);
+extern void number_functions_as_ps2(void);
+extern void scripts_start(void);
+extern void start_bone_hierarchy_proc(void);
+extern float p_plyr_start(void);
+extern float p_animate(void);
+extern void reset_game_state(void);
+extern void push_game_state(int state);
+extern int stage_adopt(int which, MkObj* object, AnimPdata* anim);
+extern void stage_publish(void);
+extern GlobalPlayerEntry global_player_data[];
+
+static unsigned int held[2];        /* what each pad holds now, in the game's own button bits */
+
+void fight_buttons(int pad, unsigned int buttons) { held[pad] = buttons; }
+
+static int character(const char* name) {
+    for (int i = 0; i < 30; i++) if (!strcasecmp(global_player_data[i].name, name)) return i;
+    fprintf(stderr, "no fighter called %s\n", name);
+    return -1;
+}
+
+/* What the game sets up before anything is loaded (mk_system_reset). */
+/* A real game gets a different number every time; tests keep the same one. */
+void fight_prepare(unsigned int seed) {
+    sgenrand(seed); reload_rnd_tbl();
+    extern void init_global_vars(void), init_mkproc(void), init_weapon_trails(void), start_obj_proc(void), start_cloth_proc(void), start_morph_proc(void);
+    extern void pfxsystem_init(void), init_mk_render(void), pfxscript_initialize(void);
+    extern int mkpfx_init(void);
+    extern int objects_update_themselves;
+    native_missing_ok = 1;
+    scripts_start();
+    init_global_vars();
+    init_mkproc();
+    init_weapon_trails();
+    start_obj_proc();
+    start_bone_hierarchy_proc();
+    start_cloth_proc();
+    start_morph_proc();
+    objects_update_themselves = 1;
+    init_camera();
+    init_collision_system();
+    pfxsystem_init(); mkpfx_init(); init_mk_render(); pfxscript_initialize();
+    _rwFrameSyncDirty();
+    set_game_speed(1.0f);
+}
+
+extern void match_art(void), match_start(void);
+
+int fight_start(const char* first, const char* second, int first_look, int second_look, int practice) {
+    const char* names[2] = {first, second};
+    int looks[2] = {first_look, second_look};
+    PlyrInfo* players[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    if (!native_tables_agree()) { fprintf(stderr, "script tables are read wrongly\n"); return 0; }
+    native_fill_move_tables();
+    number_functions_as_ps2();
+    scripts_start();
+    init_switch_log();
+    init_port_info_struct();
+    init_player_switch_maps();
+    reset_game_state();
+    push_game_state(7);
+    mode_of_play = practice ? 4 : 1;       /* 1 is two players against each other */
+    set_game_speed(1.0f);
+    for (int i = 0; i < 2; i++) {
+        PlyrInfo* p = players[i];
+        p->player_index = character(names[i]);
+        if (p->player_index < 0) return 0;
+        p->player_state = 2;                                /* a person; 0 would be the computer */
+        p->flags_14_bits.alternate_costume = looks[i] >> 1; /* 0 to 3: costume, then colours */
+        p->flags_14_bits.alternate_palette = looks[i] & 1;
+        p->max_life = p->life = 1.0f;
+        p->pad_index = -1;
+        g_game_info.pads[i].flag_bits.connected = 1;
+        bind_player_to_port(p, i);
+    }
+    match_art();
+    active_cmdscript = alloc_cmdscript();       /* the effects' scripts are loaded through one */
+    for (int i = 0; i < 2; i++) {
+        create_player(i, players[i]);
+        if (players[i]->mirror_a == 0) { fprintf(stderr, "%s did not load\n", names[i]); return 0; }
+        stage_adopt(i, players[i]->mirror_a, (AnimPdata*)pdata_of_proc(players[i]->pdata->anim_proc));
+    }
+    active_cmdscript = 0;
+    for (int i = 0; i < 2; i++) xfer_proc(players[i]->idle_proc, p_plyr_start);
+    g_game_info.flag_bits.load_complete = 1;
+    match_start();
+    snapshot_take();
+    return 1;
+}
+
+/* The game's own fight camera: right, up, forward and place, and the half width and height of its view. */
+void fight_camera(float eye[4][4], float window[2]) {
+    RwMatrix* m = camera_mat;
+    memcpy(eye[0], &m->right, 12); memcpy(eye[1], &m->up, 12); memcpy(eye[2], &m->at, 12); memcpy(eye[3], &m->pos_row.value, 12);
+    window[0] = Camera->viewWindow.x; window[1] = Camera->viewWindow.y;
+}
+
+extern void particles_tick(void), match_restart_if_asked(void);
+
+/* One tick, a 60th of a second, in the order of the game's main loop. */
+static void finish_for_tests(void);
+
+void fight_step(void) {
+    match_restart_if_asked();
+    exec_tick_ctr++; game_tick_ctr++;
+    if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */
+    for (int i = 0; i < 2; i++) {
+        GcPadSlot* pad = &g_game_info.pads[i];
+        pad->prev_buttons = pad->buttons;
+        pad->buttons = held[i];
+        pad->edge = pad->buttons & ~pad->prev_buttons;
+    }
+    particles_tick();
+    if (getenv("MKD_FINISH")) finish_for_tests();
+    tell_scripts();
+    unstack_switches();
+    mkproc_dispatch();
+    _rwFrameSyncDirty();
+    stage_publish();
+}
+
+/* For tests: MKD_FINISH=who,kind has fighter who (0 or 1) win quickly and then do finish move kind (1, 2, or 3 on oneself; 0 leaves it to the buttons). */
+static void finish_for_tests(void) {
+    static int who = -1, kind;
+    extern int f_fatality_available, f_fatality_was_done;
+    extern float xz_distance_between_players(void);
+    extern float start_fatality(void), start_2nd_fatality(void), start_suicide(void);
+    PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    if (who == -1) { who = -2; if (getenv("MKD_FINISH")) sscanf(getenv("MKD_FINISH"), "%d,%d", &who, &kind); }
+    if (who < 0) return;
+    if (p[!who]->life > 0.03f) p[!who]->life = 0.03f;
+    if (p[who]->life < 0.5f) p[who]->life = 0.5f;
+    if (f_fatality_was_done || !f_fatality_available) return;
+    if (kind == 0) { static int told; if (told++) return; for (int i = 0; i < 2; i++) { struct FatalityDefinition* d = p[i]->pdata->runtime_data->fatality_definition; printf("distances %d: first %.2f to %.2f, second %.2f to %.2f\n", i, d->primary_min, d->primary_max, d->secondary_min, d->secondary_max); }
+        printf("finish now: tick %d, %.2f apart\n", exec_tick_ctr, sqrtf(xz_distance_between_players())); return; }
+    int by = kind == 3 ? !who : who;
+    if (p[!who]->pdata->state != 0x4203) return;
+    printf("finish move %d by %d\n", kind, by);
+    f_fatality_was_done = 1;
+    xfer_proc(p[by]->idle_proc, kind == 1 ? start_fatality : kind == 2 ? start_2nd_fatality : start_suicide);
+}
+
+/* One line on each fighter, for tests. */
+void fight_report(int tick) {
+    PlyrInfo* players[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    printf("%5d", tick);
+    for (int i = 0; i < 2; i++) {
+        PlyrInfo* p = players[i];
+        AnimPdata* a = (AnimPdata*)pdata_of_proc(p->pdata->anim_proc);
+        printf(" | state %4x at %6.2f %5.2f %6.2f turn %5.2f life %.3f %s %.0f", p->pdata->state, p->mirror_a->pos.value.x, p->mirror_a->pos.value.y,
+               p->mirror_a->pos.value.z, p->mirror_a->ang.y, p->life, a->script ? a->script->name : "-", a->frame);
+    }
+    printf(" | hits %d %d", players[0]->pdata->hit_count, players[1]->pdata->hit_count);
+    printf(" | camera %5.2f %4.2f %5.2f\n", camera_mat->pos_row.value.x, camera_mat->pos_row.value.y, camera_mat->pos_row.value.z);
+}
+
+void fight_middle(float at[3], float* apart) {
+    Vec *a = &g_game_info.plyr0.mirror_a->pos.value, *b = &g_game_info.plyr1.mirror_a->pos.value;
+    at[0] = (a->x + b->x) / 2; at[1] = (a->y + b->y) / 2; at[2] = (a->z + b->z) / 2;
+    *apart = sqrtf((a->x - b->x) * (a->x - b->x) + (a->z - b->z) * (a->z - b->z));
+}
+
+
+/* For tests (MKD_WALLS=1): which walls the game wants out of the camera's way. */
+struct BgndWallHiderRuntime {
+    MkHdr hdr;
+    int walls_to_hide[8];
+    unsigned int hide_count;
+    int walls_to_unhide[8];
+    unsigned int unhide_count;
+    unsigned int hidden_effects[4];
+    unsigned int hidden_effect_count;
+    Vec normal;
+    float normal_distance;
+    int normal_flags;
+};      /* as in bgnd.c */
+void fight_walls(void) {
+    MkObj* c = camera_item.obj;
+    BgndWallHiderData* h = g_game_info.wall_hider;
+    printf("camera %.2f %.2f %.2f turn %.2f level %d hider %p", c->pos.value.x, c->pos.value.y, c->pos.value.z, c->ang.y, g_game_info.active_level, (void*)h);
+    if (h) printf(" flags %x distance %g:", h->flags, h->hide_distance);
+    for (MkPtr* l = h ? h->walls : 0; l; l = l->next) {
+        BgndWallHiderRuntime* r = (BgndWallHiderRuntime*)l->hdr;
+        printf(" [%s%.2f %.2f %.2f > %.2f:", r->normal_flags ? "*" : "", r->normal.x, r->normal.y, r->normal.z, r->normal_distance);
+        for (unsigned i = 0; i < r->hide_count; i++) printf(" %x", r->walls_to_hide[i]);
+        printf("]");
+    }
+    printf("\n");
+}

@@ -1,0 +1,127 @@
+# Decisions
+
+Why the port is built the way it is, how the parts fit together, and what is still missing.
+
+## Goals
+
+- **Keep the look and feel.** Where speed or a new feature would change how the original looks or plays, the original wins. The PS2 version is the reference.
+- **Be a real port.** The game runs as an ordinary program. It does not imitate a console while you play, so an old game costs a modern machine very little.
+- **Take the time to do it well.** macOS on Apple silicon comes first, then Windows. Comfort features for casual play come after the original is complete.
+- **Publish no game files.** Everything that belongs to the game comes from your own discs.
+
+## Why not a recompilation
+
+A static recompilation of the PS2 version already existed ([ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp)), so we tried it first. It worked: every offline mode started on an Apple M5, and a fight ran at 60 frames per second at double resolution.
+
+It translates the PS2 program, though, and then has to imitate the PS2's graphics chip while the game runs. At triple resolution the same fight fell to 44 frames per second. It is also hard to extend, because the translated code is not readable source.
+
+We stopped working on it and kept it as a reference: we compare our pictures with the ones it draws. None of its code is in this repository.
+
+## The approach we chose
+
+The game is built on RenderWare, a graphics library that already separates the game from the machine. That is the right place to cut:
+
+| Layer | What we use |
+|---|---|
+| Game rules, moves, camera, scripts | Decompiled C from [mk-deception](https://github.com/ShulkMaster/mk-deception), with small patches |
+| RenderWare core (models, skeletons, materials) | [gameware](https://github.com/ShulkMaster/gameware), with small patches |
+| Drawing | Our own renderer on SDL 3's GPU interface |
+| Sound | Our own mixer, following the rules of the original sound library |
+| Window, keyboard, controllers | SDL 3 |
+
+In our tests of the first prototype, a frame took 1.2 to 2.1 milliseconds at 4K on an M5. A 60 frames per second game has 16.7.
+
+### Why the GameCube code
+
+The PS2 and GameCube versions are nearly the same game, and the GameCube one is the version being decompiled into readable C. Its shipped disc also includes names for the program's functions. The two versions do number some things differently, such as sounds and script functions, so the port translates between them.
+
+### Why the PS2 art
+
+We compared the files on all three versions:
+
+- **Xbox and PS2** are close to identical. Of 5,312 textures they share, 4,799 have exactly the same colours, and all 12,580 animations match byte for byte. The Xbox adds some better files: clearer Konquest voices, larger character biographies and a few bump maps.
+- **GameCube** is the weakest: compressed textures, lower quality voices and smaller videos. It is the only one with Goro and Shao Kahn as playable fighters.
+
+So the PS2 version is the base. Better Xbox files may become an optional extra. Bump maps would be off unless you turn them on, because they change how the PS2 version looked.
+
+## Two discs
+
+The goal is that the GameCube disc is enough for the basic game, and that adding the PS2 disc gives the best result. **Today both are required.**
+
+| What | Comes from today | For GameCube only we still need |
+|---|---|---|
+| Data tables inside the program (moves, reactions, text) | GameCube | Nothing |
+| Models | PS2 | A reader for the GameCube's model format |
+| Textures | PS2 | A decoder for the GameCube's texture formats |
+| Animations and scripts | PS2 | Byte order conversion; the GameCube stores numbers the other way round |
+| Sound and music | PS2 | A decoder for the GameCube's sound format |
+| Lists of files and their parts | PS2 | The GameCube's own lists |
+
+Script functions are simpler in that case: the decompiled code already uses the GameCube's numbering.
+
+The plan is to convert at setup, so the game itself only ever sees one format, with the PS2 files replacing the GameCube ones when you have both.
+
+## How setup works
+
+`setup.py` leaves you with three folders that Git ignores:
+
+- `game/`: the decompiled sources at fixed versions, with `patches/` applied.
+- `geninclude/`: tables generated from the programs on your two discs. The decompilation leaves this data out of its own repository, and so do we.
+- `data/`: the PS2 files that the current build uses.
+
+It checks that both discs are the exact USA versions, because the tables are read from known places. It fetches [decomp-toolkit](https://github.com/encounter/decomp-toolkit) to read the GameCube program. It does not need the original compilers, because it does not rebuild the original.
+
+We publish patches instead of a modified copy of the decompilation. That keeps other people's work in its own place, shows exactly what we changed, and makes moving to a newer version a deliberate step.
+
+`build.sh` compiles everything. `stubs.py` then writes placeholders for the game functions that are not ported yet. A placeholder that is reached prints `not ported yet: ...` once and does nothing.
+
+## Running 32-bit code on a 64-bit machine
+
+The game assumes that an address fits in 32 bits, and its scripts and tables store addresses that way. Rewriting every structure would have meant touching most of the code.
+
+Instead, all of the game's memory sits in the same 4 GB region as the program. The upper half of every address is then the same, and `WIDE()` in `compat/runtime/wide.h` puts it back. Structures that scripts share with C get 32-bit twins.
+
+Two more pieces depend on the machine:
+
+- **Processes.** The game runs hundreds of small tasks that can sleep in the middle of a function. The original switched between them in assembly, and `src/proc.c` does the same for Apple silicon.
+- **Rematches.** `src/snapshot.c` saves the whole state of the game once an arena is ready and restores it for the next match. Nothing is loaded again.
+
+## Matching the original picture
+
+- Scenery colours are baked into the models, with 128 as full strength.
+- Fighters use the arena's own lamps. Some states bring their own lamps, such as being frozen or being an ice clone.
+- A fighter on the right side is the same model with everything mirrored.
+- The strength of the ice reflection comes from the PS2 code. How it mixes and mirrors was fitted to pictures of the PS2 version.
+- In the practice arena, we checked all 136 parts against the original's memory.
+
+"Finish him" is placed relative to the original 640-wide screen. Following the window's width had pushed it up over the health bars.
+
+## Sound
+
+`src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the PS2's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the disc's scripts are the PS2's.
+
+## Controls
+
+Moves and their timing are the original's. A fatality has to be entered within 50 ticks, or 0.83 seconds. We tested all four fatalities with scripted button presses. Making the timing easier would be a change to the game, so it could only be an option.
+
+## What is missing
+
+- **Setup:** GameCube only.
+- **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
+- **Game:** the computer opponent, menus, other characters and arenas, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
+- **Picture:** point lights (the glow of impacts and projectiles), cloth that moves, swaying flags, highlights on scenery, animated flames, glass shards and arena background colours.
+- **Not compared with the original yet:** sound by ear, reflections on weapons, and the timing of the falling cliff.
+
+## Working on it
+
+- After changing a file in `game/`, run `tools/save_patches.sh` to write the change back to `patches/`. New files belong in `src/`.
+- `./check.sh` builds and runs a version with memory checks.
+- Tests can run without a window or sound:
+
+  ```sh
+  SDL_AUDIODRIVER=dummy ./scorpion --arena data/beetlelair.ssf --fight SCORPION SUB-ZERO --run 600 --input "20:r,60:-,70:1" --shot picture.png
+  ```
+
+  `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
+- `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri.
+- `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.

@@ -1,0 +1,21 @@
+# Where things come from
+
+*Mortal Kombat: Deception*, its code, art, sound, characters and names belong to their owners. This project is unofficial. The repository holds none of the game's files. Setup reads them from your own discs into folders that Git ignores; do not publish those folders or a built game, because both contain parts of the original.
+
+Setup fetches these projects, at fixed versions. They are not copied here:
+
+- [mk-deception](https://github.com/ShulkMaster/mk-deception), the decompilation of the GameCube version by ShulkMaster and contributors. Its contributors released their own work under CC0 1.0, which does not cover the original game.
+- [gameware](https://github.com/ShulkMaster/gameware), a reconstruction of the RenderWare 3.6 library. It has no licence file.
+- [PrimeDecomp/sdk](https://github.com/PrimeDecomp/sdk), headers for the GameCube's system library.
+- [decomp-toolkit](https://github.com/encounter/decomp-toolkit), which reads the GameCube program.
+
+[SDL 3](https://www.libsdl.org) (zlib licence) is installed separately.
+
+What this repository does contain from others:
+
+- `patches/` holds our changes to mk-deception and gameware, so it quotes the lines around or replaced by each change.
+- `src/borrowed.c`, and a few short functions elsewhere in `src/`, follow functions in mk-deception.
+
+[ps2-native-recomp](docs/DECISIONS.md#why-not-a-recompilation) (GPL-3.0) served as a reference for how the PS2 version looks. None of its code is here.
+
+No licence has been chosen yet for the code written for this project.

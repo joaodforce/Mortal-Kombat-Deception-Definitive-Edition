@@ -1,0 +1,2060 @@
+diff --git a/include/dolphin/os.h b/include/dolphin/os.h
+index b093f56..8565ca1 100644
+--- a/include/dolphin/os.h
++++ b/include/dolphin/os.h
+@@ -107,7 +107,7 @@ typedef struct OSBootInfo {
+     u32 fst_max_length;
+ } OSBootInfo;
+ 
+-extern u32 __OSBusClock : 0x800000F8;
++extern u32 __OSBusClock;
+ #define OS_TIMER_CLOCK (__OSBusClock / 4)
+ #define OSTicksToSeconds(ticks) ((ticks) / OS_TIMER_CLOCK)
+ #define OSTicksToMilliseconds(ticks) ((ticks) / (OS_TIMER_CLOCK / 1000))
+@@ -224,7 +224,7 @@ OSErrorHandler OSSetErrorHandler(OSError error, OSErrorHandler handler);
+ void __OSUnhandledException(__OSException exception, OSContext* context,
+                             u32 cause, u32 address);
+ extern OSErrorHandler __OSErrorTable[17];
+-extern unsigned short __OSDeviceCode : 0x800030E6;
++extern unsigned short __OSDeviceCode;
+ u32 OSGetResetCode(void);
+ u32 OSGetProgressiveMode(void);
+ void OSSetProgressiveMode(u32 on);
+diff --git a/include/dolphin/types.h b/include/dolphin/types.h
+index d32b4bb..5186ff8 100644
+--- a/include/dolphin/types.h
++++ b/include/dolphin/types.h
+@@ -5,8 +5,8 @@ typedef signed char s8;
+ typedef unsigned char u8;
+ typedef signed short s16;
+ typedef unsigned short u16;
+-typedef signed long s32;
+-typedef unsigned long u32;
++typedef signed int s32;
++typedef unsigned int u32;
+ typedef signed long long s64;
+ typedef unsigned long long u64;
+ typedef float f32;
+@@ -17,7 +17,11 @@ typedef unsigned long uptr;
+ typedef signed long sptr;
+ 
+ #ifndef RETAIL_LAYOUT_CHECK
++#ifdef MKD_NATIVE
++#define RETAIL_LAYOUT_CHECK(name, condition) typedef char name
++#else
+ #define RETAIL_LAYOUT_CHECK(name, condition) typedef char name[(condition) ? 1 : -1]
+ #endif
++#endif
+ 
+ #endif
+diff --git a/include/game/ai.h b/include/game/ai.h
+index 777d657..1079040 100644
+--- a/include/game/ai.h
++++ b/include/game/ai.h
+@@ -57,6 +57,7 @@ void drone_ai_reset_ai_cmd();
+ void drone_ai_ok_to_think(void);
+ void drone_ai_hit();
+ void drone_ai_clear_avoidance_area_duration(int player);
++struct Vec;
+ void drone_ai_set_avoidance_area(struct Vec* position, float duration);
+ int can_big_boss_make_special_vo_call(unsigned int cooldown_ticks);
+ extern float give_some_distance(void);
+diff --git a/include/libmkparticle/behavior.h b/include/libmkparticle/behavior.h
+index 8bc1868..0353de2 100644
+--- a/include/libmkparticle/behavior.h
++++ b/include/libmkparticle/behavior.h
+@@ -82,11 +82,11 @@ typedef struct PfxBehavior {
+     PfxFieldBuffer previous_streams[2];
+     void* auxiliary_stream_100;
+     int auxiliary_stream_100_stride;
+-    char pad020[8];
++    char pad020[sizeof(PfxFieldBuffer)];      /* streams 2 and 3 are reached by number */
+     PfxFieldBuffer current_streams[2];
+     void* auxiliary_stream_300;
+     int auxiliary_stream_300_stride;
+-    char pad040[8];
++    char pad040[sizeof(PfxFieldBuffer)];
+     PfxVm* effect;
+     unsigned int age_field;
+     int has_age_field;
+diff --git a/include/libmkparticle/fields.h b/include/libmkparticle/fields.h
+index 028980a..8349e6f 100644
+--- a/include/libmkparticle/fields.h
++++ b/include/libmkparticle/fields.h
+@@ -32,7 +32,7 @@ RETAIL_LAYOUT_CHECK(PfxFieldDescriptionSizeCheck,
+     (sizeof(PfxFieldDescription) == 0xC));
+ 
+ extern PfxFieldDefinition properties[];
+-extern PfxFieldDefinition render_fields[6];
++extern PfxFieldDefinition render_fields[7];
+ extern PfxFieldDefinition parametric_fields[4];
+ extern const int _num_render_fields;
+ 
+diff --git a/include/math.h b/include/math.h
+index 9da116b..db27ab6 100644
+--- a/include/math.h
++++ b/include/math.h
+@@ -1,29 +1 @@
+-#ifndef MSL_MATH_H
+-#define MSL_MATH_H
+-
+-#ifdef __MWERKS__
+-#pragma cplusplus on
+-#endif
+-
+-extern inline float sqrtf(float x)
+-{
+-    static const double _half = 0.5;
+-    static const double _three = 3.0;
+-    volatile float result;
+-
+-    if (x > 0.0f) {
+-        double guess = __frsqrte((double)x);
+-        guess = _half * guess * (_three - guess * guess * x);
+-        guess = _half * guess * (_three - guess * guess * x);
+-        guess = _half * guess * (_three - guess * guess * x);
+-        result = (float)(x * guess);
+-        return result;
+-    }
+-    return x;
+-}
+-
+-#ifdef __MWERKS__
+-#pragma cplusplus reset
+-#endif
+-
+-#endif
++#include_next <math.h>
+diff --git a/include/runtime/limb.h b/include/runtime/limb.h
+index 1c41b1b..d095ade 100644
+--- a/include/runtime/limb.h
++++ b/include/runtime/limb.h
+@@ -2,9 +2,11 @@
+ #define LIMB_H
+ 
+ #include "runtime/mk_struct.h"
++#include "runtime/plyr_pdata.h"
++#include <stddef.h>
+ 
+ typedef struct LimbRuntime {
+-    char pad00[0x138];
++    char pad00[offsetof(struct PlyrPdata, limb_update_proc)];
+     MkHdrLatch controller_proc;
+     MkPtr* proc_list;
+     MkHdrLatch bone_procs[15];
+diff --git a/include/runtime/mk_cmdscript.h b/include/runtime/mk_cmdscript.h
+index 2a2cd64..42d07f3 100644
+--- a/include/runtime/mk_cmdscript.h
++++ b/include/runtime/mk_cmdscript.h
+@@ -7,7 +7,11 @@ typedef struct MkFileInfo MkFileInfo;
+ #include "runtime/mk_proc.h"
+ 
+ typedef struct ScriptTableDef {
++#ifdef MKD_NATIVE
++    unsigned int name;      /* read straight from the file, so 32 bits */
++#else
+     char* name;
++#endif
+     unsigned int is_internal;
+     int data_index;
+     unsigned int row_count;
+diff --git a/include/runtime/mk_fileinfo.h b/include/runtime/mk_fileinfo.h
+index 1850902..576a62a 100644
+--- a/include/runtime/mk_fileinfo.h
++++ b/include/runtime/mk_fileinfo.h
+@@ -54,143 +54,143 @@ void restore_previous_ssf(void);
+ void save_current_ssf(void);
+ void init_ssf_system(void);
+ 
+-extern const MkFileEntry ashrah_file_table[22];
+-extern const MkFileEntry ashrah_alt_file_table[22];
+-extern const MkFileEntry baraka_file_table[22];
+-extern const MkFileEntry baraka_alt_file_table[22];
+-extern const MkFileEntry boraicho_file_table[22];
+-extern const MkFileEntry boraicho_alt_file_table[22];
+-extern const MkFileEntry cassius_file_table[22];
+-extern const MkFileEntry cassius_alt_file_table[22];
+-extern const MkFileEntry dairou_file_table[22];
+-extern const MkFileEntry dairou_alt_file_table[22];
+-extern const MkFileEntry dragonking_file_table[14];
+-extern const MkFileEntry ermac_file_table[23];
+-extern const MkFileEntry ermac_alt_file_table[23];
+-extern const MkFileEntry freak_file_table[20];
+-extern const MkFileEntry goro_file_table[21];
+-extern const MkFileEntry goro_alt_file_table[21];
+-extern const MkFileEntry hotaru_file_table[22];
+-extern const MkFileEntry hotaru_alt_file_table[22];
+-extern const MkFileEntry jade_file_table[22];
+-extern const MkFileEntry jade_alt_file_table[22];
+-extern const MkFileEntry kabal_file_table[22];
+-extern const MkFileEntry kabal_alt_file_table[22];
+-extern const MkFileEntry kenshi_file_table[22];
+-extern const MkFileEntry kenshi_alt_file_table[22];
+-extern const MkFileEntry kira_file_table[22];
+-extern const MkFileEntry kira_alt_file_table[22];
+-extern const MkFileEntry kobra_file_table[22];
+-extern const MkFileEntry kobra_alt_file_table[22];
+-extern const MkFileEntry limei_file_table[22];
+-extern const MkFileEntry limei_alt_file_table[22];
+-extern const MkFileEntry liukang_file_table[22];
+-extern const MkFileEntry liukang_alt_file_table[22];
+-extern const MkFileEntry liukang_ghost_file_table[22];
+-extern const MkFileEntry mileena_file_table[22];
+-extern const MkFileEntry mileena_alt_file_table[22];
+-extern const MkFileEntry mkda_blaze_file_table[19];
+-extern const MkFileEntry mkda_cage_file_table[19];
+-extern const MkFileEntry mkda_drahmin_file_table[13];
+-extern const MkFileEntry mkda_frost_file_table[19];
+-extern const MkFileEntry mkda_jax_file_table[19];
+-extern const MkFileEntry mkda_jax_alt_file_table[19];
+-extern const MkFileEntry mkda_kitana_file_table[19];
+-extern const MkFileEntry mkda_kunglao_file_table[19];
+-extern const MkFileEntry mkda_nitara_file_table[19];
+-extern const MkFileEntry mkda_quanchi_file_table[19];
+-extern const MkFileEntry mkda_rayden_file_table[22];
+-extern const MkFileEntry mkda_shang_file_table[16];
+-extern const MkFileEntry mkda_sonya_file_table[19];
+-extern const MkFileEntry nightwolf_file_table[22];
+-extern const MkFileEntry nightwolf_alt_file_table[22];
+-extern const MkFileEntry noob_file_table[13];
+-extern const MkFileEntry noob_alt_file_table[13];
+-extern const MkFileEntry noobsmoke_file_table[20];
+-extern const MkFileEntry noobsmoke_alt_file_table[20];
+-extern const MkFileEntry raiden_file_table[22];
+-extern const MkFileEntry raiden_alt_file_table[22];
+-extern const MkFileEntry scorpion_file_table[22];
+-extern const MkFileEntry scorpion_alt_file_table[22];
+-extern const MkFileEntry shaokahn_file_table[21];
+-extern const MkFileEntry shaokahn_alt_file_table[21];
+-extern const MkFileEntry shujinko_file_table[22];
+-extern const MkFileEntry shujinko_alt_file_table[23];
+-extern const MkFileEntry shujinko_13_file_table[20];
+-extern const MkFileEntry sindel_file_table[22];
+-extern const MkFileEntry sindel_alt_file_table[22];
+-extern const MkFileEntry skab_file_table[22];
+-extern const MkFileEntry skab_alt_file_table[22];
+-extern const MkFileEntry smoke_file_table[17];
+-extern const MkFileEntry smoke_alt_file_table[17];
+-extern const MkFileEntry subzero_file_table[22];
+-extern const MkFileEntry subzero_alt_file_table[22];
+-extern const MkFileEntry tanya_file_table[22];
+-extern const MkFileEntry tanya_alt_file_table[22];
+-extern const MkFileEntry beetlelair_file_table[8];
+-extern const MkFileEntry kq_cr1_fight_file_table[43];
+-extern const MkFileEntry courtyard_file_table[6];
+-extern const MkFileEntry darkprison_file_table[38];
+-extern const MkFileEntry deadpool_file_table[6];
+-extern const MkFileEntry dka_file_table[6];
+-extern const MkFileEntry dragonmountain_file_table[6];
+-extern const MkFileEntry kq_er1_fight_file_table[29];
+-extern const MkFileEntry kq_er2_fight_file_table[42];
+-extern const MkFileEntry kq_ed1_fight_file_table[36];
+-extern const MkFileEntry fallingcliff_file_table[6];
+-extern const MkFileEntry fortress_file_table[6];
+-extern const MkFileEntry hellsfoundry_file_table[6];
+-extern const MkFileEntry kangtomb_file_table[7];
+-extern const MkFileEntry krypt_file_table[24];
+-extern const MkFileEntry kuatanpalace_file_table[6];
+-extern const MkFileEntry ladder_file_table[5];
+-extern const MkFileEntry livingforest_file_table[4];
+-extern const MkFileEntry lostwarriors_file_table[6];
+-extern const MkFileEntry lower_mines_file_table[6];
+-extern const MkFileEntry netherbelly_file_table[6];
+-extern const MkFileEntry kq_nr1_fight_file_table[42];
+-extern const MkFileEntry kq_nx1_fight_file_table[24];
+-extern const MkFileEntry nexus_arena_file_table[5];
+-extern const MkFileEntry kq_nexus_nis_file_table[16];
+-extern const MkFileEntry kq_or1_fight_file_table[37];
+-extern const MkFileEntry kq_ow1_fight_file_table[39];
+-extern const MkFileEntry portal_file_table[5];
+-extern const MkFileEntry pz_ladder_file_table[5];
+-extern const MkFileEntry reddragon_file_table[10];
+-extern const MkFileEntry skytemple_file_table[9];
+-extern const MkFileEntry slaughterhouse_file_table[10];
+-extern const MkFileEntry thepit_file_table[6];
+-extern const MkFileEntry yinyang_file_table[6];
+-extern const MkFileEntry gameart_file_table[5];
+-extern const MkFileEntry misc_anims_list_file_table[5];
+-extern const MkFileEntry mkchess_ingame_art_file_table[6];
+-extern const MkFileEntry msel_art_file_table[54];
+-extern const MkFileEntry pselect_file_table[31];
+-extern const MkFileEntry fatalityanims_file_table[55];
+-extern const MkFileEntry nameentryart_file_table[3];
+-extern const MkFileEntry puzzlefighter_file_table[49];
+-extern const MkFileEntry screen_engine_file_table[17];
+-extern const MkFileEntry mk_chess_file_table[43];
+-extern const MkFileEntry konquest_common_file_table[39];
+-extern const MkFileEntry kamidogu_earth_file_table[3];
+-extern const MkFileEntry kon_earthrealm_0_file_table[22];
+-extern const MkFileEntry kon_earthrealm_1_file_table[32];
+-extern const MkFileEntry kon_earthrealm_2_file_table[37];
+-extern const MkFileEntry kon_netherrealm_1_file_table[38];
+-extern const MkFileEntry kon_chaosrealm_1_file_table[27];
+-extern const MkFileEntry kon_outworld_1_file_table[23];
+-extern const MkFileEntry kon_orderrealm_1_file_table[28];
+-extern const MkFileEntry kon_edenia_1_file_table[25];
+-extern const MkFileEntry kon_nexus_1_file_table[31];
+-extern const MkFileEntry kon_unique_npcs_file_table[65];
+-extern const MkFileEntry konquest_pui_award_tgas_file_table[81];
+-extern const MkFileEntry loading_images_file_table[98];
+-extern const MkFileEntry attract_file_table[10];
+-extern const MkFileEntry bios_file_table[56];
+-extern const MkFileEntry bio_text_file_table[8];
+-extern const MkFileEntry krypt_art_file_table[406];
+-extern const MkFileEntry galleryart_file_table[16];
+-extern const MkFileEntry endings_file_table[32];
++extern const MkFileEntry ashrah_file_table[];
++extern const MkFileEntry ashrah_alt_file_table[];
++extern const MkFileEntry baraka_file_table[];
++extern const MkFileEntry baraka_alt_file_table[];
++extern const MkFileEntry boraicho_file_table[];
++extern const MkFileEntry boraicho_alt_file_table[];
++extern const MkFileEntry cassius_file_table[];
++extern const MkFileEntry cassius_alt_file_table[];
++extern const MkFileEntry dairou_file_table[];
++extern const MkFileEntry dairou_alt_file_table[];
++extern const MkFileEntry dragonking_file_table[];
++extern const MkFileEntry ermac_file_table[];
++extern const MkFileEntry ermac_alt_file_table[];
++extern const MkFileEntry freak_file_table[];
++extern const MkFileEntry goro_file_table[];
++extern const MkFileEntry goro_alt_file_table[];
++extern const MkFileEntry hotaru_file_table[];
++extern const MkFileEntry hotaru_alt_file_table[];
++extern const MkFileEntry jade_file_table[];
++extern const MkFileEntry jade_alt_file_table[];
++extern const MkFileEntry kabal_file_table[];
++extern const MkFileEntry kabal_alt_file_table[];
++extern const MkFileEntry kenshi_file_table[];
++extern const MkFileEntry kenshi_alt_file_table[];
++extern const MkFileEntry kira_file_table[];
++extern const MkFileEntry kira_alt_file_table[];
++extern const MkFileEntry kobra_file_table[];
++extern const MkFileEntry kobra_alt_file_table[];
++extern const MkFileEntry limei_file_table[];
++extern const MkFileEntry limei_alt_file_table[];
++extern const MkFileEntry liukang_file_table[];
++extern const MkFileEntry liukang_alt_file_table[];
++extern const MkFileEntry liukang_ghost_file_table[];
++extern const MkFileEntry mileena_file_table[];
++extern const MkFileEntry mileena_alt_file_table[];
++extern const MkFileEntry mkda_blaze_file_table[];
++extern const MkFileEntry mkda_cage_file_table[];
++extern const MkFileEntry mkda_drahmin_file_table[];
++extern const MkFileEntry mkda_frost_file_table[];
++extern const MkFileEntry mkda_jax_file_table[];
++extern const MkFileEntry mkda_jax_alt_file_table[];
++extern const MkFileEntry mkda_kitana_file_table[];
++extern const MkFileEntry mkda_kunglao_file_table[];
++extern const MkFileEntry mkda_nitara_file_table[];
++extern const MkFileEntry mkda_quanchi_file_table[];
++extern const MkFileEntry mkda_rayden_file_table[];
++extern const MkFileEntry mkda_shang_file_table[];
++extern const MkFileEntry mkda_sonya_file_table[];
++extern const MkFileEntry nightwolf_file_table[];
++extern const MkFileEntry nightwolf_alt_file_table[];
++extern const MkFileEntry noob_file_table[];
++extern const MkFileEntry noob_alt_file_table[];
++extern const MkFileEntry noobsmoke_file_table[];
++extern const MkFileEntry noobsmoke_alt_file_table[];
++extern const MkFileEntry raiden_file_table[];
++extern const MkFileEntry raiden_alt_file_table[];
++extern const MkFileEntry scorpion_file_table[];
++extern const MkFileEntry scorpion_alt_file_table[];
++extern const MkFileEntry shaokahn_file_table[];
++extern const MkFileEntry shaokahn_alt_file_table[];
++extern const MkFileEntry shujinko_file_table[];
++extern const MkFileEntry shujinko_alt_file_table[];
++extern const MkFileEntry shujinko_13_file_table[];
++extern const MkFileEntry sindel_file_table[];
++extern const MkFileEntry sindel_alt_file_table[];
++extern const MkFileEntry skab_file_table[];
++extern const MkFileEntry skab_alt_file_table[];
++extern const MkFileEntry smoke_file_table[];
++extern const MkFileEntry smoke_alt_file_table[];
++extern const MkFileEntry subzero_file_table[];
++extern const MkFileEntry subzero_alt_file_table[];
++extern const MkFileEntry tanya_file_table[];
++extern const MkFileEntry tanya_alt_file_table[];
++extern const MkFileEntry beetlelair_file_table[];
++extern const MkFileEntry kq_cr1_fight_file_table[];
++extern const MkFileEntry courtyard_file_table[];
++extern const MkFileEntry darkprison_file_table[];
++extern const MkFileEntry deadpool_file_table[];
++extern const MkFileEntry dka_file_table[];
++extern const MkFileEntry dragonmountain_file_table[];
++extern const MkFileEntry kq_er1_fight_file_table[];
++extern const MkFileEntry kq_er2_fight_file_table[];
++extern const MkFileEntry kq_ed1_fight_file_table[];
++extern const MkFileEntry fallingcliff_file_table[];
++extern const MkFileEntry fortress_file_table[];
++extern const MkFileEntry hellsfoundry_file_table[];
++extern const MkFileEntry kangtomb_file_table[];
++extern const MkFileEntry krypt_file_table[];
++extern const MkFileEntry kuatanpalace_file_table[];
++extern const MkFileEntry ladder_file_table[];
++extern const MkFileEntry livingforest_file_table[];
++extern const MkFileEntry lostwarriors_file_table[];
++extern const MkFileEntry lower_mines_file_table[];
++extern const MkFileEntry netherbelly_file_table[];
++extern const MkFileEntry kq_nr1_fight_file_table[];
++extern const MkFileEntry kq_nx1_fight_file_table[];
++extern const MkFileEntry nexus_arena_file_table[];
++extern const MkFileEntry kq_nexus_nis_file_table[];
++extern const MkFileEntry kq_or1_fight_file_table[];
++extern const MkFileEntry kq_ow1_fight_file_table[];
++extern const MkFileEntry portal_file_table[];
++extern const MkFileEntry pz_ladder_file_table[];
++extern const MkFileEntry reddragon_file_table[];
++extern const MkFileEntry skytemple_file_table[];
++extern const MkFileEntry slaughterhouse_file_table[];
++extern const MkFileEntry thepit_file_table[];
++extern const MkFileEntry yinyang_file_table[];
++extern const MkFileEntry gameart_file_table[];
++extern const MkFileEntry misc_anims_list_file_table[];
++extern const MkFileEntry mkchess_ingame_art_file_table[];
++extern const MkFileEntry msel_art_file_table[];
++extern const MkFileEntry pselect_file_table[];
++extern const MkFileEntry fatalityanims_file_table[];
++extern const MkFileEntry nameentryart_file_table[];
++extern const MkFileEntry puzzlefighter_file_table[];
++extern const MkFileEntry screen_engine_file_table[];
++extern const MkFileEntry mk_chess_file_table[];
++extern const MkFileEntry konquest_common_file_table[];
++extern const MkFileEntry kamidogu_earth_file_table[];
++extern const MkFileEntry kon_earthrealm_0_file_table[];
++extern const MkFileEntry kon_earthrealm_1_file_table[];
++extern const MkFileEntry kon_earthrealm_2_file_table[];
++extern const MkFileEntry kon_netherrealm_1_file_table[];
++extern const MkFileEntry kon_chaosrealm_1_file_table[];
++extern const MkFileEntry kon_outworld_1_file_table[];
++extern const MkFileEntry kon_orderrealm_1_file_table[];
++extern const MkFileEntry kon_edenia_1_file_table[];
++extern const MkFileEntry kon_nexus_1_file_table[];
++extern const MkFileEntry kon_unique_npcs_file_table[];
++extern const MkFileEntry konquest_pui_award_tgas_file_table[];
++extern const MkFileEntry loading_images_file_table[];
++extern const MkFileEntry attract_file_table[];
++extern const MkFileEntry bios_file_table[];
++extern const MkFileEntry bio_text_file_table[];
++extern const MkFileEntry krypt_art_file_table[];
++extern const MkFileEntry galleryart_file_table[];
++extern const MkFileEntry endings_file_table[];
+ 
+ extern MkFileInfo sec_pz_shared_anims;
+ extern MkFileInfo sec_reduced_shared_anims;
+diff --git a/include/runtime/mk_proc.h b/include/runtime/mk_proc.h
+index 666ab98..5442878 100644
+--- a/include/runtime/mk_proc.h
++++ b/include/runtime/mk_proc.h
+@@ -162,6 +162,10 @@ struct MkProc {
+ #define MKPROC_FLAG_DEFER_RUN      0x00000040
+ #define MKPROC_FLAG_ONE_SHOT       0x00000080
+ 
++#ifdef MKD_NATIVE
++enum { NATIVE_TINYSTACK = 0x10000, NATIVE_BIGSTACK = 0x40000 };
++#endif
++
+ extern int _paused;
+ extern MkHdr* apdata;
+ extern MkProc* aproc_nodestroy;
+diff --git a/include/runtime/sound.h b/include/runtime/sound.h
+index 6959a5e..b3f2d34 100644
+--- a/include/runtime/sound.h
++++ b/include/runtime/sound.h
+@@ -38,6 +38,9 @@ void stop_tunes(void);
+ void duck_sounds(float volume);
+ void end_music(void);
+ MslSoundHandle random_voice(int group);
++MslSoundHandle disc_snd_req(int sound_id);
++MslSoundHandle disc_random_snd_req(int group);
++MslSoundHandle disc_pan_vol_snd_req(int sound_id, float pan, float volume);
+ void set_snd_vol(MslSoundHandle handle, int sound_id, float volume);
+ int init_sounds(void);
+ void setup_sound_banks(int load_mode);
+diff --git a/include/runtime/sound_data.h b/include/runtime/sound_data.h
+index 26a015c..2654591 100644
+--- a/include/runtime/sound_data.h
++++ b/include/runtime/sound_data.h
+@@ -22,9 +22,15 @@ typedef struct RandomSoundRequest {
+     unsigned char previous;
+ } RandomSoundRequest;
+ 
++#ifdef MKD_NATIVE
++extern SoundEntry mk_sound_table[7224];
++extern SoundSubgroupVolume subgroup_volume[12];
++extern RandomSoundRequest random_sound_request[178];
++#else
+ extern SoundEntry mk_sound_table[7180];
+ extern SoundSubgroupVolume subgroup_volume[12];
+ extern RandomSoundRequest random_sound_request[181];
++#endif
+ extern float game_volume;
+ 
+ #endif
+diff --git a/src/game/ai.c b/src/game/ai.c
+index 9359200..d39a1e5 100644
+--- a/src/game/ai.c
++++ b/src/game/ai.c
+@@ -936,7 +936,7 @@ float go_into_major_pain(void) {
+             plyr_obj->flags.launched = 0;
+         }
+         if (plyr_pdata->runtime_data->pain_voice != 0) {
+-            random_snd_req(
++            disc_random_snd_req(
+                 plyr_pdata->runtime_data->pain_voice);
+         }
+         plyr_anim_pdata->step = 0.6f;
+@@ -959,7 +959,7 @@ float go_into_major_pain(void) {
+             tightrope_restrictions_off();
+             plyr_anim_pdata->step = 0.6f;
+             if (plyr_pdata->runtime_data->pain_voice != 0) {
+-                random_snd_req(
++                disc_random_snd_req(
+                     plyr_pdata->runtime_data->pain_voice);
+             }
+             plyr_anim_pdata->transition_weight = 0.5f;
+diff --git a/src/game/bgnd.c b/src/game/bgnd.c
+index d4916c0..7053292 100644
+--- a/src/game/bgnd.c
++++ b/src/game/bgnd.c
+@@ -1,3 +1,6 @@
++#ifdef MKD_NATIVE
++#include "tables.h"
++#endif
+ #include "game/bgnd.h"
+ #include "game/bgnd_npc.h"
+ #include "game/bgnd_item.h"
+@@ -1452,8 +1455,12 @@ void load_bgnd_style(int player, const char* script_name) {
+             cmdscript_loadfile_by_name(player + 12, script_name);
+         if (moveset->cmo != 0) {
+             if (moveset->cmo->table_count != 0) {
+-                moveset->definition = get_data_table(
+-                    moveset->cmo, moveset->cmo->table_count);
++                moveset->definition =
++#ifdef MKD_NATIVE
++                    native_style
++#endif
++                    (get_data_table(
++                    moveset->cmo, moveset->cmo->table_count));
+                 moveset->fighter_id =
+                     moveset->definition->animation_header;
+             }
+@@ -3964,6 +3971,21 @@ void bgnd_place_weapon_at_position(
+             item->object_id = primary_object_id;
+             item->display_sobj = obj_find_sobj_by_id(
+                 g_game_info.bgnd_obj, primary_sobj_id);
++#ifdef MKD_NATIVE
++            if (item->primary_object == 0) {    /* its moveset is not loaded: move only the one on show */
++                if (item->display_sobj == 0) return;
++                item->display_sobj->flags.pos_enabled = 1;
++                item->display_sobj->pos.x = primary_x;
++                item->display_sobj->pos.y = primary_y;
++                item->display_sobj->pos.z = primary_z;
++                item->display_sobj->flags.ang_enabled = 1;
++                item->display_sobj->ang.x = primary_angle_x;
++                item->display_sobj->ang.y = primary_angle_y;
++                item->display_sobj->ang.z = primary_angle_z;
++                update_mksobj(item->display_sobj);
++                return;
++            }
++#endif
+             item->primary_object->flags.airborne = 1;
+             item->display_sobj->flags.pos_enabled = 1;
+             item->primary_object->pos.value.x = primary_x;
+@@ -4457,14 +4479,24 @@ void bgnd_swap_level(int level) {
+     script = alloc_cmdscript();
+     previous_script = active_cmdscript;
+     active_cmdscript = script;
++#ifdef MKD_NATIVE
++    extern unsigned int native_level_count(void);
++    extern void tell_scripts(void);
++    if ((unsigned int)level < native_level_count()) {
++        g_game_info.active_level = level;
++        tell_scripts();
++#else
+     if ((unsigned int)level <
+         get_row_count_for_table_by_pointer(
+             g_game_info.cmdscript, g_game_info.section->misc) - 1) {
++#endif
+         if (g_game_info.wall_hider != 0) {
+             g_game_info.wall_hider->flag_bits.disabled = 1;
+         }
++#ifndef MKD_NATIVE
+         g_game_info.section = get_data_table(
+             g_game_info.cmdscript, g_game_info.cmdscript->table_count);
++#endif
+         g_game_info.misc = g_game_info.section->misc + level;
+ 
+         if (g_game_info.misc->lights_bgnd != 0) {
+@@ -6903,7 +6935,7 @@ void bgnd_create_named_npc_in_slot(
+     MkObj* object;
+ 
+     command = 0;
+-    npc = (BgndNpc*)get_mkhdr_generic(0x88);
++    npc = (BgndNpc*)get_mkhdr_generic(sizeof(BgndNpc));
+     npc->object = 0;
+     npc->anim_process = 0;
+     npc->animation = 0;
+diff --git a/src/game/bgnd_jmt.c b/src/game/bgnd_jmt.c
+index 44c023f..3fe1d9d 100644
+--- a/src/game/bgnd_jmt.c
++++ b/src/game/bgnd_jmt.c
+@@ -1147,7 +1147,7 @@ static void insert_rope(MkObj* model) {
+ 
+     rope_proc = MK_LIVE(rope_proc_item.proc, rope_proc_item.instance);
+     if (rope_proc != 0) {
+-        rope = (struct RopeControllerData*)get_mkpdata_generic(0x1A0);
++        rope = (struct RopeControllerData*)get_mkpdata_generic(sizeof(struct RopeControllerData));
+         if (rope != 0) {
+             mk_insert(&rope->hdr, &rope_proc->pdata_list);
+             rope_controller_init(rope, model);
+diff --git a/src/game/blood.c b/src/game/blood.c
+index d63ded9..f3c03a4 100644
+--- a/src/game/blood.c
++++ b/src/game/blood.c
+@@ -40,11 +40,16 @@
+ #define BLEED_DECAL_WATCHER_PRIORITY 0x2F
+ #endif
+ 
++struct BloodVelocityState; struct BloodSpawnStep;
+ static int obj_spawn_bld(
+     MkObj* object, struct BloodVelocityState* previous, int batch_count,
+     struct BloodSpawnStep* step, struct BloodPath* path, int point_index,
+     const Vec* position, unsigned int art_id, struct PlyrPdata* owner);
+ 
++#ifdef MKD_NATIVE
++#include "tables.h"
++#endif
++
+ #define BLOOD_SPLAT_COUNT 24
+ 
+ struct BloodSplat {
+@@ -1591,7 +1596,7 @@ void spawn_bld_fall(
+                     add_splat:
+                         splat->splat_count++;
+                         watcher->create_decal = 1;
+-                    } else {
++                    } else if (nearby_index >= 0) {      /* the original looks in front of the list here */
+                         splat = &ncs_blood_splat_list[nearby_index];
+                         if (splat->splat_count < splat_limit) {
+                             goto add_splat;
+@@ -2031,6 +2036,11 @@ void plyr_obj_load_bld_data(
+             object);
+         file = load_named_bloodpath_data_from_slot(
+             art_section, path_name);
++#ifdef MKD_NATIVE
++        source_surface = native_blood_file(file, source_paths);
++        if (source_surface == 0) return;
++        goto build;
++#endif
+         source_surface = (BloodSurface*)file;
+         if (file->relocation_marker < 0) {
+             relocate = 0;
+@@ -2070,6 +2080,9 @@ void plyr_obj_load_bld_data(
+         source_paths[9] = &scorpion_blood_bloodpath_armbackR_path;
+     }
+ 
++#ifdef MKD_NATIVE
++build:
++#endif
+     obj_bld_surface_build_polys(object, &model->surface, source_surface);
+     bld_path_build_edges(model, 0, source_paths[0], &std_bp_parms);
+     bld_path_build_edges(model, 1, source_paths[1], &std_bp_parms);
+diff --git a/src/game/ejb.c b/src/game/ejb.c
+index b822ab9..3b827da 100644
+--- a/src/game/ejb.c
++++ b/src/game/ejb.c
+@@ -823,10 +823,10 @@ void hit_START_chores(
+     float shake_ticks, float shake_strength) {
+     stop_plyr_pdata(plyr_pdata, plyr_obj);
+     if (first_sound != 0) {
+-        snd_req(first_sound);
++        disc_snd_req(first_sound);
+     }
+     if (second_sound != 0) {
+-        snd_req(second_sound);
++        disc_snd_req(second_sound);
+     }
+     if (shake_ticks != 0.0f) {
+         shake_camera(shake_ticks, shake_strength);
+@@ -867,10 +867,10 @@ void land_chores(
+     plyr_obj->flags.bit09_6 = 1;
+     plyr_obj->flags.launched = 1;
+     if (land_sound != 0) {
+-        snd_req(land_sound);
++        disc_snd_req(land_sound);
+     }
+     if (second_sound != 0) {
+-        snd_req(second_sound);
++        disc_snd_req(second_sound);
+     }
+     if (shake_ticks != 0.0f) {
+         shake_camera(shake_ticks, shake_strength);
+@@ -1396,7 +1396,7 @@ void ani_to_fall_to_frame(
+     update_bone_hierarchy(
+         plyr_obj != 0 ? as_mkhdr(&plyr_obj->hdr) : 0);
+     ground_me(plyr_obj != 0 ? as_mkhdr(&plyr_obj->hdr) : 0);
+-    snd_req(sound_id);
++    disc_snd_req(sound_id);
+     shake_camera(3, 0.03f);
+     ejb_anim_advance_to_frame(plyr_anim_pdata, target_frame);
+ }
+@@ -1406,7 +1406,7 @@ void ani_to_frame_sound(
+     if (target_frame > sound_frame) {
+         ejb_anim_advance_to_frame(plyr_anim_pdata, sound_frame);
+     }
+-    snd_req(sound_id);
++    disc_snd_req(sound_id);
+     ejb_anim_advance_to_frame(plyr_anim_pdata, target_frame);
+ }
+ 
+@@ -2562,8 +2562,8 @@ void play_sound_1(int sound) {
+ }
+ 
+ void play_sound_2(int first_sound, int second_sound) {
+-    snd_req(first_sound);
+-    snd_req(second_sound);
++    disc_snd_req(first_sound);
++    disc_snd_req(second_sound);
+ }
+ 
+ static inline void create_force_proc(
+diff --git a/src/game/fatality.c b/src/game/fatality.c
+index 2526bd8..ab04c2a 100644
+--- a/src/game/fatality.c
++++ b/src/game/fatality.c
+@@ -318,6 +318,21 @@ MkFlippedBoneMap veil_flipped_bones = {
+ 
+ static FatalityState fatality_state;
+ 
++/* Scripts read the state by its 32-bit layout and keep things of their own in its later words. */
++static unsigned int script_state[0xD4 / 4];
++static void* state_for_scripts(void) {
++    extern unsigned int player_as_told(const PlyrInfo* p);
++    void* const all[] = {0, fatality_state.attacker_object, fatality_state.process, fatality_state.animation_process,
++        fatality_state.animation_pdata, fatality_state.player, 0, fatality_state.victim_object, fatality_state.victim_proc,
++        fatality_state.victim_anim_proc, fatality_state.victim_anim_pdata, fatality_state.opponent};
++    int i;
++    for (i = 0; i < 12; i++) script_state[i] = (unsigned int)(size_t)all[i];
++    script_state[0] = player_as_told(fatality_state.context);
++    script_state[6] = player_as_told(fatality_state.player_info);
++    script_state[12] = fatality_state.mirror_camera;
++    return script_state;
++}
++
+ static float p_3d_distance_handler(void);
+ 
+ static void start_3d_projectile_iceball(MkProcEntryFn entry);
+@@ -542,7 +557,7 @@ float start_suicide(void) {
+             if (section_script != 0 && section_script->fatality_script != 0 &&
+                 g_game_info.misc->fatality_script != 0) {
+                 cmdscript_set_parameters(
+-                    active_cmdscript, 1, &fatality_state);
++                    active_cmdscript, 1, state_for_scripts());
+                 cmdscript_setup_execution(
+                     g_game_info.cmdscript, g_game_info.misc->fatality_script);
+                 cmdscript_execute(g_game_info.cmdscript);
+@@ -582,7 +597,7 @@ float start_suicide(void) {
+             FATALITY_SLEEP(1.0f);
+             fatality_state.player_info = fatality_state.context;
+             cmdscript_set_parameters(
+-                active_cmdscript, 1, &fatality_state);
++                active_cmdscript, 1, state_for_scripts());
+             if (plyr_pdata->character_id == 0x1B) {
+                 if (plyr_pdata->sidekick_active == 0) {
+                     cmdscript_setup_execution(
+@@ -649,6 +664,7 @@ static int init_fatality_world(void) {
+     memset(fatality_state.range34.reset34, 0, sizeof(fatality_state.range34.reset34));
+     memset(fatality_state.reset84, 0, sizeof(fatality_state.reset84));
+     memset(fatality_state.resetAC, 0, sizeof(fatality_state.resetAC));
++    memset(script_state, 0, sizeof script_state);
+ 
+     if (fatality_state.victim_proc != 0 &&
+         fatality_state.victim_anim_proc != 0 &&
+@@ -701,7 +717,7 @@ static void run_fatality_sequence(
+     section_script = g_game_info.section->misc;
+     if (section_script != 0 && section_script->fatality_script != 0 &&
+         g_game_info.misc->fatality_script != 0) {
+-        cmdscript_set_parameters(active_cmdscript, 1, &fatality_state);
++        cmdscript_set_parameters(active_cmdscript, 1, state_for_scripts());
+         cmdscript_setup_execution(
+             g_game_info.cmdscript,
+             g_game_info.misc->fatality_script);
+@@ -743,7 +759,7 @@ static void run_fatality_sequence(
+ 
+     if (victim_script != 0) {
+         victim_cmdscript = get_cmdscript_for_proc(fatality_state.victim_proc);
+-        cmdscript_set_parameters(victim_cmdscript, 1, &fatality_state);
++        cmdscript_set_parameters(victim_cmdscript, 1, state_for_scripts());
+         victim_cmdscript->unk28 = victim_script;
+         xfer_player_proc(
+             fatality_state.victim_proc,
+@@ -753,7 +769,7 @@ static void run_fatality_sequence(
+         }
+     }
+ 
+-    cmdscript_set_parameters(active_cmdscript, 1, &fatality_state);
++    cmdscript_set_parameters(active_cmdscript, 1, state_for_scripts());
+     cmdscript_setup_execution(plyr_pdata->cmo, main_script);
+     cmdscript_execute(plyr_pdata->cmo);
+ }
+@@ -2047,7 +2063,7 @@ static float call_fatality_script_function(void) {
+ }
+ 
+ FatalityState* get_fatality_state_ptr(void) {
+-    return &fatality_state;
++    return (FatalityState*)state_for_scripts();
+ }
+ 
+ MkObj* fatality_ashrah_get_doll(
+@@ -2072,6 +2088,7 @@ MkObj* fatality_ashrah_get_doll(
+             doll, fatality_state.attacker_object, destination_bone,
+             angles, scale, offset, 1, 0.0f);
+         fatality_state.fake_bone_matcher = matcher;
++        script_state[0x5C / 4] = (unsigned int)(size_t)matcher;
+     }
+     return doll;
+ }
+@@ -2100,6 +2117,7 @@ MkObj* fatality_boraicho_get_torch(
+             torch, fatality_state.attacker_object, destination_bone,
+             angles, 0, offset, 1, 0.0f);
+         fatality_state.fake_bone_matcher = matcher;
++        script_state[0x5C / 4] = (unsigned int)(size_t)matcher;
+         if (fatality_state.context->flags_14_bits.alternate_costume) {
+             obj_create_sobjs(torch);
+             material = obj_find_material_by_id(torch, 1);
+@@ -2208,6 +2226,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+             0,
+             0.0f);
+         fatality_state.range34.fields34.bone_matcher = matcher;
++        script_state[0x38 / 4] = (unsigned int)(size_t)matcher;
+         matcher->flags.copy_bone_matrix = 1;
+         YXZ_angles_to_MKMATRIX(
+             angles, jug->bones[0]->parent_matrix);
+diff --git a/src/game/game.c b/src/game/game.c
+index 92b1c36..8702c7f 100644
+--- a/src/game/game.c
++++ b/src/game/game.c
+@@ -973,9 +973,11 @@ void do_win_effect(void) {
+             sound_id = victor->pdata->runtime_data->win_sound_id;
+         }
+         format = get_string_by_id(0x10004);
+-        sprintf(message, format, player_name);
++        /* the PS2's text has no place for the name: it goes in front */
++        if (strchr(format, '%') == 0) snprintf(message, sizeof message, "%s%s", player_name, format);
++        else sprintf(message, format, player_name);
+         if (sound_id != 0) {
+-            snd_req(sound_id);
++            disc_snd_req(sound_id);
+         }
+     }
+ 
+@@ -2145,7 +2147,7 @@ static float p_say_finish_him(void) {
+             first->x = -((float)combined_width * first->scale_x -
+                          (float)(screen_width / 2));
+             first->y = -((float)(first->pfx2d->tex_h / 2) *
+-                         first->scale_x - (float)(screen_width / 2));
++                         first->scale_x - (float)(640 / 2));      /* was screen_width, which is wider than 640 here */
+             second->scale_x = scale;
+             second->scale_y = scale;
+             second->x = (float)first->pfx2d->tex_w * first->scale_x +
+diff --git a/src/game/jab.c b/src/game/jab.c
+index 63bd00e..8562db9 100644
+--- a/src/game/jab.c
++++ b/src/game/jab.c
+@@ -2177,6 +2177,14 @@ void initialize_clone_lights(LightDef** definitions) {
+     MkObj* light;
+ 
+     if (plyr_pdata != 0 && clone_light_list == 0) {
++        extern MkObj* load_disc_light(void* defs, int i, MkPtr** which);
++        for (int i = 0; i < 2; i++) {
++            light = load_disc_light(definitions, i, &clone_light_list);
++            if (light != 0) {
++                mk_insert(&light->hdr, &plyr_obj->child_list);
++            }
++        }
++        return;
+         get_row_count_for_table_by_pointer(plyr_pdata->cmo, definitions);
+         if (definitions[0] != 0) {
+             light = load_light(definitions[0], &clone_light_list, 0);
+diff --git a/src/game/moves.c b/src/game/moves.c
+index 678b5d2..3e401a8 100644
+--- a/src/game/moves.c
++++ b/src/game/moves.c
+@@ -4897,8 +4897,15 @@ float p_swap_levels(void) {
+         return -1.0f;
+     }
+ 
++#ifdef MKD_NATIVE
++    {
++        extern unsigned int native_level_count(void);
++        row_count = native_level_count() + 1;
++    }
++#else
+     row_count = get_row_count_for_table_by_pointer(
+         g_game_info.cmdscript, g_game_info.section->misc);
++#endif
+     current_level++;
+     if (current_level >= row_count - 1) {
+         current_level = 0;
+diff --git a/src/game/ncs.c b/src/game/ncs.c
+index 60f7c4e..7a5543c 100644
+--- a/src/game/ncs.c
++++ b/src/game/ncs.c
+@@ -1,3 +1,9 @@
++#ifdef MKD_NATIVE
++#include "tables.h"
++#define SPEAR_TABLE(t) native_weapon(t)
++#else
++#define SPEAR_TABLE(t) (t)
++#endif
+ #include "game/ncs.h"
+ #include "game/projectile.h"
+ #include "game/ejb.h"
+@@ -2458,16 +2464,16 @@ float p_sc_spear_kill(void) {
+     sc_spear_obj->flags.gravity_enabled = 0;
+     sc_spear_obj->field_60 = 0;
+     if (pdata_sc_spear->owner->character_id == 0) {
+-        sc_spear_obj->weapon_definition = get_data_table(pdata_sc_spear->owner->cmo, 0x18);
++        sc_spear_obj->weapon_definition = SPEAR_TABLE(get_data_table(pdata_sc_spear->owner->cmo, 0x18));
+     }
+     if (pdata_sc_spear->owner->character_id == 0x1C) {
+-        sc_spear_obj->weapon_definition = get_data_table(pdata_sc_spear->owner->cmo, 0x15);
++        sc_spear_obj->weapon_definition = SPEAR_TABLE(get_data_table(pdata_sc_spear->owner->cmo, 0x15));
+     }
+     if (pdata_sc_spear->owner->character_id == 0x19) {
+-        sc_spear_obj->weapon_definition = get_data_table(pdata_sc_spear->owner->cmo, 2);
++        sc_spear_obj->weapon_definition = SPEAR_TABLE(get_data_table(pdata_sc_spear->owner->cmo, 2));
+     }
+     if (pdata_sc_spear->owner->character_id == 0x1A) {
+-        sc_spear_obj->weapon_definition = get_data_table(pdata_sc_spear->owner->cmo, 2);
++        sc_spear_obj->weapon_definition = SPEAR_TABLE(get_data_table(pdata_sc_spear->owner->cmo, 2));
+     }
+     plyr_aux_weapon_grab(pdata_sc_spear->owner, sc_spear_obj);
+     pdata_sc_spear->owner->duck_reaction_active = 0;
+@@ -2989,16 +2995,16 @@ MkProc* fire_sc_spear(
+         if (weapon->field_60 == 0) {
+             weapon->field_60 = 1;
+             if (player->character_id == 0) {
+-                weapon->weapon_definition = get_data_table(player->cmo, 0x19);
++                weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 0x19));
+             }
+             if (player->character_id == 0x1C) {
+-                weapon->weapon_definition = get_data_table(player->cmo, 0x16);
++                weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 0x16));
+             }
+             if (player->character_id == 0x19) {
+-                weapon->weapon_definition = get_data_table(player->cmo, 3);
++                weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 3));
+             }
+             if (player->character_id == 0x1A) {
+-                weapon->weapon_definition = get_data_table(player->cmo, 3);
++                weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 3));
+             }
+             plyr_aux_weapon_grab(player, weapon);
+         }
+@@ -3058,16 +3064,16 @@ MkProc* fire_spear_at_camera(PlyrPdata* player, unsigned int ticks) {
+             if (weapon->field_60 == 0) {
+                 weapon->field_60 = 1;
+                 if (player->character_id == 0) {
+-                    weapon->weapon_definition = get_data_table(player->cmo, 0x19);
++                    weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 0x19));
+                 }
+                 if (player->character_id == 0x1C) {
+-                    weapon->weapon_definition = get_data_table(player->cmo, 0x16);
++                    weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 0x16));
+                 }
+                 if (player->character_id == 0x19) {
+-                    weapon->weapon_definition = get_data_table(player->cmo, 3);
++                    weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 3));
+                 }
+                 if (player->character_id == 0x1A) {
+-                    weapon->weapon_definition = get_data_table(player->cmo, 3);
++                    weapon->weapon_definition = SPEAR_TABLE(get_data_table(player->cmo, 3));
+                 }
+                 plyr_aux_weapon_grab(player, weapon);
+             }
+diff --git a/src/game/pfxscript.c b/src/game/pfxscript.c
+index 053332c..e5230d2 100644
+--- a/src/game/pfxscript.c
++++ b/src/game/pfxscript.c
+@@ -25,6 +25,15 @@
+ #include "platform/main.h"
+ #include "rw/rwcore_types.h"
+ 
++#ifdef MKD_NATIVE
++#include "tables.h"
++#include <stdio.h>
++#include <stdlib.h>
++#else
++#define native_parametric_effect(p) (p)
++#define native_step_effect(p) (p)
++#endif
++
+ #define PFX_EFFECT_BANK_HANDLE 0xDEADBABE
+ 
+ #ifdef VERSION_GQNE5D
+@@ -252,6 +261,30 @@ static struct PfxBankLatch banks[15];
+ static int cached_handle;
+ static void bank_run_fx(struct PfxBank* bank);
+ 
++#ifdef MKD_NATIVE
++/* Memory is about to be freed. An effect may still follow a bone in it; the console went on reading what was left there,
++   so the effect keeps the bone's last place. */
++void native_effects_let_go(const char* from, size_t size) {
++    static PfxMatrix last[256];
++    static unsigned int next;
++    int b, e, i;
++    for (b = 0; b < 15; b++) {
++        struct PfxBank* bank = MK_HDR_LIVE(banks[b].bank, banks[b].bank_instance);
++        for (e = 0; bank != 0 && e < bank->effect_capacity; e++) {
++            MkPfx* effect = MK_HDR_LIVE(bank->effects[e].effect, bank->effects[e].effect_instance);
++            for (i = 0; effect != 0 && i < effect->vm.emitter_count; i++) {
++                PfxVmEmitter* emitter = pfx_get_emitter(&effect->vm, i);
++                const char* at = (const char*)emitter->transform;
++                if (at < from || at >= from + size) continue;
++                if (at >= (const char*)effect && at < (const char*)(effect + 1)) continue;
++                last[next % 256] = *emitter->transform;
++                emitter->transform = &last[next++ % 256];
++            }
++        }
++    }
++}
++#endif
++
+ static unsigned int banks_find_owned_fx(
+     const char* name, unsigned int owner);
+ static void build_step_effect(
+@@ -280,7 +313,8 @@ static float p_update_effects(void);
+ static inline PfxVmEmitter* emitter_from_runtime(PfxVm* runtime, int index);
+ 
+ static inline PfxVmEmitter* emitter_from_handle(int handle) {
+-    PfxVm* runtime = &resolve_effect_handle(handle)->vm;
++    MkPfx* effect = resolve_effect_handle(handle);
++    PfxVm* runtime = effect != 0 ? &effect->vm : 0;
+     return emitter_from_runtime(runtime, (handle & 0xF0000) >> 16);
+ }
+ 
+@@ -473,6 +507,9 @@ unsigned int fx(const char* name) {
+             break;
+         }
+     }
++#ifdef MKD_NATIVE
++    if (getenv("MKD_FX")) printf("fx %s owner %x: %x\n", name, owner, banks_find_owned_fx(name, owner));
++#endif
+     return banks_find_owned_fx(name, owner);
+ }
+ 
+@@ -1053,6 +1090,7 @@ void create_multiemit_parametric_fx(struct PfxParametricEffectDescription* effec
+     char* saved;
+ 
+     if (effect != 0 && name != 0) {
++        effect = native_parametric_effect(effect);
+         saved = effect->effect_name;
+         effect->effect_name = name;
+         build_parametric_effect_from_table(
+@@ -1065,6 +1103,7 @@ void create_parametric_fx(struct PfxParametricEffectDescription* effect, char* n
+     char* saved;
+ 
+     if (effect != 0 && name != 0) {
++        effect = native_parametric_effect(effect);
+         saved = effect->effect_name;
+         effect->effect_name = name;
+         build_parametric_effect_from_table(active_cmdscript->mko, effect, 1);
+@@ -1077,6 +1116,7 @@ void create_multiemit_step_fx(struct PfxStepEffectDescription* effect,
+     char* saved;
+ 
+     if (effect != 0 && name != 0) {
++        effect = native_step_effect(effect);
+         saved = effect->effect_name;
+         effect->effect_name = name;
+         build_step_effect(active_cmdscript->mko, effect, emitter_count);
+@@ -1088,6 +1128,7 @@ void create_step_fx(struct PfxStepEffectDescription* effect, char* name) {
+     char* saved;
+ 
+     if (effect != 0 && name != 0) {
++        effect = native_step_effect(effect);
+         saved = effect->effect_name;
+         effect->effect_name = name;
+         build_step_effect(active_cmdscript->mko, effect, 1);
+@@ -1097,6 +1138,7 @@ void create_step_fx(struct PfxStepEffectDescription* effect, char* name) {
+ 
+ void create_step_effect(struct PfxStepEffectDescription* effect) {
+     if (effect != 0) {
++        effect = native_step_effect(effect);
+         build_step_effect(active_cmdscript->mko, effect, 1);
+     }
+ }
+@@ -1989,6 +2031,7 @@ void fx_bind_render_to_obj_bone(
+ 
+ void parametric_update(struct PfxParametricEffectDescription* effect) {
+     if (effect != 0) {
++        effect = native_parametric_effect(effect);
+         build_parametric_effect_from_table(
+             active_cmdscript->mko, effect, 1);
+     }
+@@ -2780,6 +2823,9 @@ static void resolve_pfx_handle(
+     int effect_index;
+     int handle_type;
+ 
++#ifdef MKD_NATIVE
++    memset(resolved, 0, sizeof(*resolved));   /* an unknown handle must not leave rubbish behind */
++#endif
+     if (cached_handle == handle) {
+         memcpy(resolved, &cached_info, sizeof(cached_info));
+         return;
+diff --git a/src/game/plyr.c b/src/game/plyr.c
+index 1198fd7..0bf97e3 100644
+--- a/src/game/plyr.c
++++ b/src/game/plyr.c
+@@ -1,3 +1,6 @@
++#ifdef MKD_NATIVE
++#include "tables.h"
++#endif
+ #include "runtime/bone_matcher.h"
+ #include "math/gxMath.h"
+ #include "runtime/anim_api_ext.h"
+@@ -1134,8 +1137,12 @@ static float p_load_plyr_model_async(void) {
+     if (script->table_count == 0) {
+         return -1.0f;
+     }
+-    data = get_data_table(
+-        script, script->table_count);
++    data =
++#ifdef MKD_NATIVE
++        native_fighter
++#endif
++        (get_data_table(
++        script, script->table_count));
+     if (alternate != 0) {
+         if (flags.bits.alternate_palette) {
+             art_section = data->alternate_palette_art_section;
+@@ -1247,9 +1254,12 @@ int load_player_style_scripts(PlyrPdata* pdata) {
+                     pdata->runtime_data->style_scripts[index]);
+             if (pdata->weapon_styles[index]->cmo->table_count != 0) {
+                 pdata->weapon_styles[index]->definition =
+-                    get_data_table(
++#ifdef MKD_NATIVE
++                    native_style
++#endif
++                    (get_data_table(
+                         pdata->weapon_styles[index]->cmo,
+-                        pdata->weapon_styles[index]->cmo->table_count);
++                        pdata->weapon_styles[index]->cmo->table_count));
+                 pdata->weapon_styles[index]->fighter_id =
+                     pdata->weapon_styles[index]
+                         ->definition->animation_header;
+@@ -1278,7 +1288,11 @@ static inline int load_player_script(PlyrPdata* pdata) {
+     if (pdata->cmo->table_count == 0) {
+         return 0;
+     }
++#ifdef MKD_NATIVE
++    pdata->runtime_data = native_fighter(get_data_table(pdata->cmo, pdata->cmo->table_count));
++#else
+     pdata->runtime_data = get_data_table(pdata->cmo, pdata->cmo->table_count);
++#endif
+     generate_ai_table_player(pdata);
+     return 1;
+ }
+@@ -2861,7 +2875,11 @@ void init_mkpdata_plyrs(void) {
+ }
+ 
+ void load_aux_weapon(WeaponDefinition* definition) {
++#ifdef MKD_NATIVE
++    MkObj* weapon = load_weapon(native_weapon(definition), plyr_obj);
++#else
+     MkObj* weapon = load_weapon(definition, plyr_obj);
++#endif
+ 
+     if (weapon != 0) {
+         plyr_aux_weapon_grab(plyr_pdata, weapon);
+diff --git a/src/game/projectile.c b/src/game/projectile.c
+index aa13611..fd0a422 100644
+--- a/src/game/projectile.c
++++ b/src/game/projectile.c
+@@ -366,7 +366,7 @@ static float p_projectile_downward(void) {
+         call_projectile_hit_gnd_script(proj_pdata);
+ 
+         if (proj_pdata->flight_sound != 0) {
+-            snd_req(proj_pdata->flight_sound);
++            disc_snd_req(proj_pdata->flight_sound);
+         }
+         aproc->vtbl->jump_sleep(p_projectile_die, 0.0f);
+         return 0.0f;
+@@ -390,12 +390,12 @@ static float p_projectile_downward(void) {
+             if (projectile->target.impaled_target->his_plyr_pdata->collision_result ==
+                 1) {
+                 if (projectile->flight_sound != 0) {
+-                    snd_req(projectile->flight_sound);
++                    disc_snd_req(projectile->flight_sound);
+                 }
+             } else if (projectile->target.impaled_target->his_plyr_pdata
+                                ->collision_result == 2 &&
+                        projectile->impact_sound != 0) {
+-                snd_req(projectile->impact_sound);
++                disc_snd_req(projectile->impact_sound);
+             }
+             aproc->vtbl->jump_sleep(p_projectile_die, 0.0f);
+             return 0.0f;
+@@ -423,7 +423,7 @@ static float p_projectile_launch_upward(void) {
+         object->pos_vel.z = -1.0f * object->pos_vel.z;
+         proj_pdata->max_ticks = 300.0f;
+         if (proj_pdata->down_sound != 0) {
+-            snd_req(proj_pdata->down_sound);
++            disc_snd_req(proj_pdata->down_sound);
+         }
+         aproc->vtbl->jump_sleep(p_projectile_downward, 0.0f);
+         return 0.0f;
+@@ -517,7 +517,7 @@ static float p_ground_target(void) {
+         object->pos.value.z;
+     if (object->pos.value.y < g_game_info.ground_height) {
+         if (proj_pdata->flight_sound != 0) {
+-            snd_req(proj_pdata->flight_sound);
++            disc_snd_req(proj_pdata->flight_sound);
+         }
+         call_projectile_hit_script(proj_pdata);
+ 
+@@ -676,7 +676,7 @@ static float p_projectile_handler(void) {
+                     0, target == g_game_info.plyr0.mirror_a);
+                 call_projectile_hit_gnd_script(proj_pdata);
+                 if (proj_pdata->flight_sound != 0) {
+-                    snd_req(proj_pdata->flight_sound);
++                    disc_snd_req(proj_pdata->flight_sound);
+                 }
+             } else {
+                 if (collision == 0 &&
+@@ -729,11 +729,11 @@ static float p_projectile_handler(void) {
+                     }
+                     if (collision_result == 1) {
+                         if (proj_pdata->flight_sound != 0) {
+-                            snd_req(proj_pdata->flight_sound);
++                            disc_snd_req(proj_pdata->flight_sound);
+                         }
+                     } else if (collision_result == 2) {
+                         if (proj_pdata->impact_sound != 0) {
+-                            snd_req(proj_pdata->impact_sound);
++                            disc_snd_req(proj_pdata->impact_sound);
+                         }
+                         call_projectile_block_script(proj_pdata);
+                     }
+@@ -1357,7 +1357,7 @@ void set_active_projectile_sound(
+     int start_sound, int flight_sound, int impact_sound) {
+     if (proj_pdata != 0) {
+         if (start_sound != 0) {
+-            proj_pdata->sound_handle = snd_req(start_sound);
++            proj_pdata->sound_handle = disc_snd_req(start_sound);
+         }
+         if (flight_sound != 0) {
+             proj_pdata->flight_sound = flight_sound;
+diff --git a/src/game/reactions.c b/src/game/reactions.c
+index 8375705..8df3287 100644
+--- a/src/game/reactions.c
++++ b/src/game/reactions.c
+@@ -177,6 +177,9 @@ ScreenObj* display_image_by_plyr(
+ 
+     image = load_named_2d_pfxobj(
+         slot, 0xC021, image_name, 0, 0x2F);
++#ifdef MKD_NATIVE
++    if (image == 0) return 0;       /* flat pictures are not ported yet */
++#endif
+     get_bone_offset_world_pos(
+         source->mirror_a, 9, &bone_offset, &world_position);
+     world_position.y = y_offset + g_game_info.ground_height;
+diff --git a/src/game/sound.c b/src/game/sound.c
+index 2a642cd..d97fee0 100644
+--- a/src/game/sound.c
++++ b/src/game/sound.c
+@@ -65,13 +65,23 @@ typedef struct SoundBankLoadMode {
+ static mslInitParam g_initDefault = {sizeof(mslInitParam), 1, 3};
+ static mslSysInitParam g_sysinitDefault = {sizeof(mslSysInitParam), 0, 0, 64, 0, 0};
+ 
++#ifdef MKD_NATIVE
++#include "src/game/sound_ps2.inc"           /* the PS2 disc's own tables; its scripts count by them */
++#else
+ #include "src/game/sound_call_tables.inc"
+ #include "src/game/sound_bank_data.inc"
++#endif
+ #include "game/ai.h"
+ #include "game/konquest.h"
+ #include "game/konquest_region.h"
+ #include "game/bgnd_mab.h"
+ 
++#ifdef MKD_NATIVE
++enum { BANK_FIGHTFX = 8, BANK_PF_FIGHTFX = 0x8D, BANK_PUZZLE = 0x8C, BANK_KONQUEST_FIRST = 0x71, VOICES_SMOKE_NOOB = 0x16 };
++#else
++enum { BANK_FIGHTFX = 7, BANK_PF_FIGHTFX = 0x72, BANK_PUZZLE = 0x71, BANK_KONQUEST_FIRST = 0x5F, VOICES_SMOKE_NOOB = 0x13 };
++#endif
++
+ enum {
+     SOUND_BANK_COUNT = sizeof(sbank_data) / sizeof(sbank_data[0]),
+     SOUND_BANK_SLOT_COUNT = sizeof(loaded_sbank_data) / sizeof(loaded_sbank_data[0]),
+@@ -142,6 +152,28 @@ static inline MslSoundHandle play_sound(int sound_id) {
+     return play_sound_vol(sound_id, 1.0f);
+ }
+ 
++#ifdef MKD_NATIVE
++/* The C code's own numbers are the GameCube's. build.sh gives every file but this one and the scripts' functions these
++   names; numbers that come from the PS2's scripts and tables go to disc_... and stay as they are. */
++#define OF_SOURCE(id) ((unsigned int)(id) < sizeof sound_from_source / sizeof sound_from_source[0] ? sound_from_source[id] : -1)
++static int group_of_source(int g) { return g < 29 ? g : g < 32 ? -1 : g - 3; }      /* three of Goro's are not on the PS2 */
++MslSoundHandle source_snd_req(int id) { return snd_req(OF_SOURCE(id)); }
++MslSoundHandle source_snd_req_vol(int id, float volume) { return snd_req_vol(OF_SOURCE(id), volume); }
++void source_snd_req_delay(int id, int delay) { snd_req_delay(OF_SOURCE(id), delay); }
++MslSoundHandle source_pan_snd_req(int id, float pan) { return pan_snd_req(OF_SOURCE(id), pan); }
++MslSoundHandle source_pan_vol_snd_req(int id, float pan, float volume) { return pan_vol_snd_req(OF_SOURCE(id), pan, volume); }
++MslSoundHandle source_pan_vol_pitch_snd_req(int id, float pan, float volume, float pitch) { return pan_vol_pitch_snd_req(OF_SOURCE(id), pan, volume, pitch); }
++void source_set_snd_vol(MslSoundHandle handle, int id, float volume) { set_snd_vol(handle, OF_SOURCE(id), volume); }
++MslSoundHandle source_random_snd_req(int g) { return random_snd_req(group_of_source(g)); }
++void source_random_snd_req_delay(int g, int delay) { random_snd_req_delay(group_of_source(g), delay); }
++MslSoundHandle source_pan_vol_pitch_random_snd_req(int g, float pan, float volume, float pitch) { return pan_vol_pitch_random_snd_req(group_of_source(g), pan, volume, pitch); }
++MslSoundHandle disc_snd_req(int id) { return snd_req(id); }
++MslSoundHandle disc_pan_vol_snd_req(int id, float pan, float volume) { return pan_vol_snd_req(id, pan, volume); }
++MslSoundHandle disc_random_snd_req(int g) { return random_snd_req(g); }
++#else
++#define OF_SOURCE(id) (id)
++#endif
++
+ void dk_voice_call(int voice_group, unsigned int cooldown_ticks) {
+     int group0[3] = {0x1C4, 0x1C4, 0x1C5};
+     int group1[3] = {0x1B4, 0x1B5, 0x1B4};
+@@ -155,13 +187,13 @@ void dk_voice_call(int voice_group, unsigned int cooldown_ticks) {
+ 
+     switch (voice_group) {
+     case 0:
+-        play_sound(group0[choice]);
++        play_sound(OF_SOURCE(group0[choice]));
+         break;
+     case 1:
+-        play_sound(group1[choice]);
++        play_sound(OF_SOURCE(group1[choice]));
+         break;
+     case 2:
+-        play_sound(group2[choice]);
++        play_sound(OF_SOURCE(group2[choice]));
+         break;
+     }
+ }
+@@ -1116,8 +1148,8 @@ static int snd_calculate_volume(struct SoundRequest* request) {
+     }
+     sound_id = request->sound_id;
+     if (sound_id >= 0 && (unsigned int)sound_id < SOUND_COUNT) {
+-        if (mode_of_play == 6 && mk_sound_table[sound_id].bank_index == 7) {
+-            bank = sbank_data[0x72].handle;
++        if (mode_of_play == 6 && mk_sound_table[sound_id].bank_index == BANK_FIGHTFX) {
++            bank = sbank_data[BANK_PF_FIGHTFX].handle;
+         } else {
+             bank = sbank_data[mk_sound_table[sound_id].bank_index].handle;
+         }
+@@ -1134,7 +1166,7 @@ static int snd_calculate_volume(struct SoundRequest* request) {
+                          subgroup_volume[subgroup_index].volume);
+                     bank_index = mk_sound_table[request->sound_id].bank_index;
+                     if (request->apply_group_volume != 0 && mode_of_play == 6 &&
+-                        bank_index != 0x71 && bank_index < 0x5F) {
++                        bank_index != BANK_PUZZLE && bank_index < BANK_KONQUEST_FIRST) {
+                         request->volume *= 0.55f;
+                     }
+                     if (request->volume < 0.0f) {
+@@ -1160,13 +1192,13 @@ MslSoundHandle plyr_snd_req_no_plyr_proc(
+     if (sound_offset >= 0 && sound_offset < 0x5C) {
+         if (fighter == g_game_info.plyr0.pdata) {
+             player_bank = loaded_sbank_data[9].active;
+-            if (player_bank == 0x13) {
++            if (player_bank == VOICES_SMOKE_NOOB) {
+                 voice_offset = p1_char_fvoice ? 0 : 0x5C;
+             }
+         }
+         if (fighter == g_game_info.plyr1.pdata) {
+             player_bank = loaded_sbank_data[10].active;
+-            if (player_bank == 0x13) {
++            if (player_bank == VOICES_SMOKE_NOOB) {
+                 voice_offset = p2_char_fvoice ? 0 : 0x5C;
+             }
+         }
+@@ -1375,8 +1407,10 @@ MslSoundHandle random_hit(int group) {
+ int init_sounds(void) {
+     current_sound_shuffle_state = 0;
+     current_konq_sound_shuffle_state = 0;
+-    g_sysinitDefault.aram_base = ARAM_MSL_GetBase();
++    #ifndef MKD_NATIVE
++g_sysinitDefault.aram_base = ARAM_MSL_GetBase();
+     g_sysinitDefault.aram_size = ARAM_MSL_GetSize();
++#endif
+     msi = mslInit(&g_initDefault, &g_sysinitDefault);
+     if (msi == 0) {
+         return 0;
+diff --git a/src/libmkparticle/fields.c b/src/libmkparticle/fields.c
+index 3bace0f..1faf7e1 100644
+--- a/src/libmkparticle/fields.c
++++ b/src/libmkparticle/fields.c
+@@ -17,13 +17,14 @@ PfxFieldDefinition properties[] = {
+     {0, 0, 0},
+ };
+ 
+-PfxFieldDefinition render_fields[6] = {
++PfxFieldDefinition render_fields[7] = {     /* the original leans on the next list's zero flag to stop */
+     {0x100, 0x002, 1},
+     {0x104, 0x100, 1},
+     {0x101, 0x010, 2},
+     {0x102, 0x020, 3},
+     {0x103, 0x040, 3},
+     {0x163, 0x200, 1},
++    {0, 0, 0},
+ };
+ 
+ PfxFieldDefinition parametric_fields[4] = {
+diff --git a/src/platform/io.c b/src/platform/io.c
+index 968307d..0f08fda 100644
+--- a/src/platform/io.c
++++ b/src/platform/io.c
+@@ -1,5 +1,12 @@
+ #include "game/switch.h"
+ #include "platform/io.h"
++#include "runtime/cstdarg.h"
++#ifdef MKD_NATIVE
++#include "runtime/wide.h"
++#define NATIVE_ADDRESS(x) WIDE(x)
++#else
++#define NATIVE_ADDRESS(x) (x)
++#endif
+ 
+ #include "game/controller.h"
+ #include "game/game_info.h"
+@@ -497,7 +504,7 @@ static void execute_scan_sequence_cmd(unsigned int action,
+     switch (execution_mode) {
+     case 0x01000000:
+         aproc->vtbl
+-            ->jump_sleep((MkProcEntryFn)action, 0.0f);
++            ->jump_sleep((MkProcEntryFn)NATIVE_ADDRESS(action), 0.0f);
+         break;
+     case 0x02000000:
+         cmdscript_reset_stack();
+diff --git a/src/runtime/cam.c b/src/runtime/cam.c
+index 4c9cb06..2ab82dd 100644
+--- a/src/runtime/cam.c
++++ b/src/runtime/cam.c
+@@ -526,6 +526,14 @@ static RwCamera* CameraCreate(int width, int height, int zbuffer) {
+         if (frame != 0) {
+             _rwObjectHasFrameSetFrame(camera, frame);
+         }
++#ifdef MKD_NATIVE
++        {   /* the renderer has its own pictures to draw into; this one only says how large the game's layout is */
++            static RwRaster size;
++            size.unk0C = width; size.unk10 = height;
++            camera->frameBuffer = &size;
++        }
++        return camera;
++#endif
+         raster = RwRasterCreate(width, height, 0, 2);
+         if (raster != 0) {
+             camera->frameBuffer = raster;
+@@ -1034,6 +1042,15 @@ void CameraSize(RwCamera* camera, RwRect* rect, float view_window, float aspect_
+     RwRect rect_storage;
+     RwRaster* raster;
+ 
++#ifdef MKD_NATIVE
++    /* The game's logic keeps the original 4:3 view; the picture itself is widened when drawn. */
++    if (camera != 0) {
++        view.x = view_window;
++        view.y = view_window / aspect_ratio;
++        RwCameraSetViewWindow(camera, &view);
++    }
++    return;
++#endif
+     if (camera != 0) {
+         RwEngineGetVideoModeInfo(&video_mode, RwEngineGetCurrentVideoMode());
+         if ((video_mode.flags & 1) != 0) {
+@@ -4330,7 +4347,7 @@ static float p_animate_camera_move(void) {
+                         }
+                         break;
+                     case 1:
+-                        pan_vol_snd_req(event->argument, event->pan,
++                        disc_pan_vol_snd_req(event->argument, event->pan,
+                                         event->volume);
+                         break;
+                     case 2:
+diff --git a/src/runtime/mk_anim.c b/src/runtime/mk_anim.c
+index 4c30020..e300d02 100644
+--- a/src/runtime/mk_anim.c
++++ b/src/runtime/mk_anim.c
+@@ -1109,11 +1109,20 @@ static inline void unpack_quat64_frame(
+ 
+     out->x = scale * (float)(short)frame->packed_xy.x;
+     word = frame->packed_yzw;
++#ifdef MKD_NATIVE
++    /* PS2 files pack the same fields from the low bits upwards. */
++    out->y = flip_factor *
++        (scale * (float)((((int)(word << 24) >> 24) * 16) +
++                         frame->packed_xy.y_low));
++    out->z = flip_factor * (scale * (float)((int)(word << 12) >> 20));
++    out->w = scale * (float)((int)word >> 20);
++#else
+     out->y = flip_factor *
+         (scale * (float)((((int)word >> 24) << 4) +
+                          frame->packed_xy.y_low));
+     out->z = flip_factor * (scale * (float)((int)(word << 8) >> 20));
+     out->w = scale * (float)((int)(word << 20) >> 20);
++#endif
+ }
+ 
+ static inline void anim_run_tag_frames(
+diff --git a/src/runtime/mk_cmdscript.c b/src/runtime/mk_cmdscript.c
+index 65b3a80..b6644df 100644
+--- a/src/runtime/mk_cmdscript.c
++++ b/src/runtime/mk_cmdscript.c
+@@ -1,3 +1,4 @@
++#include "game/game_info.h"
+ #include "runtime/mk_cmdscript.h"
+ 
+ #include "mw/mwMem.h"
+@@ -14,6 +15,13 @@
+ #include "runtime/mk_vtbl.h"
+ #include "runtime/section.h"
+ #include "runtime/script_functions.h"
++#ifdef MKD_NATIVE
++#include "runtime/wide.h"
++#include <stdio.h>
++static ScriptRawArgs* native_raw_args;      /* the arguments as they sit in the script */
++#else
++#define WIDE(x) ((void*)(x))
++#endif
+ 
+ static void fixup_data_tables(ScriptSlot* slot);
+ static float p_run_one_shot_script(void);
+@@ -70,6 +78,13 @@ static ScriptBuiltinFn builtin_script_function_table[22] = {
+ 
+ enum { SCRIPT_SLOT_COUNT = 20 };
+ 
++/* Scripts number a frame's words from its start; three come before the arguments. */
++#ifdef MKD_NATIVE
++#define STACK_WORDS(cs) ((unsigned int*)(cs)->stack_sp->args - 3)
++#else
++#define STACK_WORDS(cs) ((unsigned int*)(cs)->stack_sp)
++#endif
++
+ static ScriptSlotEntry script_slot_list[SCRIPT_SLOT_COUNT];
+ static Hashtable c_table_list;
+ CmdScript global_script_interpreter;
+@@ -92,7 +107,7 @@ static inline void* resolve_table_row(ScriptSlot* slot, unsigned int table_id) {
+     if (def->is_internal > 0) {
+         return slot->table_data + def->data_index;
+     }
+-    return (void*)def->data_index;
++    return WIDE(def->data_index);
+ }
+ 
+ static inline char* script_string(ScriptSlot* slot, int name_offset) {
+@@ -139,7 +154,18 @@ static void init_cmdscript(CmdScript* cs) {
+     memset(cs->registers, 0, sizeof(cs->registers));
+ }
+ 
++#ifdef MKD_NATIVE
++static void run_cmdscript_until_end(ScriptSlot* slot);
++static void dispatch_cmdscript_until_end(ScriptSlot* slot) {
++    extern void tell_scripts(void), hear_scripts(void);
++    tell_scripts();
++    run_cmdscript_until_end(slot);
++    hear_scripts();
++}
++static void run_cmdscript_until_end(ScriptSlot* slot) {
++#else
+ static inline void dispatch_cmdscript_until_end(ScriptSlot* slot) {
++#endif
+     unsigned int header;
+     ScriptBuiltinFn builtin;
+ 
+@@ -161,6 +187,51 @@ static inline void dispatch_cmdscript_until_end(ScriptSlot* slot) {
+             break;
+         }
+ 
++#ifdef MKD_NATIVE
++        {   /* functions stay numbers in the script; arguments are widened for the call */
++            ScriptRawArgs wide;
++            ScriptRawArgs *raw, *outer = current_args, *outer_raw = native_raw_args;
++            unsigned int function_id = *active_cmdscript->pc - 1, count, i;
++            active_cmdscript->prev_pc = active_cmdscript->pc++;
++            raw = (ScriptRawArgs*)active_cmdscript->pc++;
++            header = raw->header;
++            count = header & 0xffff;
++            wide.header = header;
++            for (i = 0; i < count && i < 24; i++) wide.slots[i].pointer = WIDE((&raw->header)[1 + i]);
++            if ((function_id & 0xff000000) == 0) {
++                extern unsigned int player_as_told(const struct PlyrInfo* p);
++                for (i = 0; i < count && i < 24; i++) {
++                    unsigned int word = (&raw->header)[1 + i];
++                    if (word == player_as_told(&g_game_info.plyr0)) wide.slots[i].pointer = &g_game_info.plyr0;
++                    if (word == player_as_told(&g_game_info.plyr1)) wide.slots[i].pointer = &g_game_info.plyr1;
++                }
++            }
++            active_cmdscript->arg_word_count = header >> 16;
++            active_cmdscript->pc += count;
++            native_raw_args = raw;
++            current_args = active_cmdscript->arg_header = &wide;
++            if (function_id & 0xff000000 ? (function_id & 0xffffff) >= 22 : function_id >= (unsigned int)number_of_script_functions || script_callable_function_table[function_id] == 0) {
++                extern void native_script_lost(ScriptSlot*, CmdScript*);
++                native_script_lost(slot, active_cmdscript);
++            }
++            if (function_id & 0xff000000) builtin = builtin_script_function_table[function_id & 0x00ffffff];
++            else {
++                extern void native_script_trace(ScriptSlot*, const char*, unsigned int, ScriptRawArgs*);
++                native_script_trace(slot, active_cmdscript->func_name, function_id, &wide);
++                builtin = (ScriptBuiltinFn)script_callable_function_table[function_id];
++            }
++            {   /* only the game's own functions change its state behind the script's back */
++                extern void tell_scripts(void), hear_scripts(void);
++                int own = (function_id & 0xff000000) == 0;
++                if (own) hear_scripts();
++                builtin();
++                if (own) tell_scripts();
++            }
++            current_args = outer;
++            native_raw_args = outer_raw;
++            continue;
++        }
++#endif
+         active_cmdscript->prev_pc = active_cmdscript->pc;
+         builtin = *(ScriptBuiltinFn*)active_cmdscript->pc++;
+         current_args = (ScriptRawArgs*)active_cmdscript->pc++;
+@@ -277,7 +348,11 @@ char* get_string_by_id(unsigned int id) {
+     if (index >= nstrings) {
+         return 0;
+     }
++#ifdef MKD_NATIVE
++    return WIDE(row[index]);
++#else
+     return ((char**)row)[index];
++#endif
+ }
+ 
+ void cmdscript_reset_stack(void) {
+@@ -296,6 +371,9 @@ void cmdscript_step_backward(void) {
+ }
+ 
+ unsigned int get_script_stack_depth(void) {
++#ifdef MKD_NATIVE
++    return (unsigned int)(active_cmdscript->stack_sp - active_cmdscript->stack_mem);
++#endif
+     return ((unsigned int)active_cmdscript->stack_sp -
+             (unsigned int)active_cmdscript->stack_mem) /
+            (sizeof(CmdScriptStackFrame) / sizeof(int)) / sizeof(int);
+@@ -312,6 +390,12 @@ void push_script_stack_frame(int keep_alive) {
+ }
+ 
+ void register_c_table(const char* name, void* table) {
++#ifdef MKD_NATIVE
++    {   /* scripts get their own copy of this one, in the layout they know */
++        extern unsigned int shadow_info[];
++        if (strcmp(name, "g_game_info") == 0) table = shadow_info;
++    }
++#endif
+     hashtable_store(&c_table_list, name, table);
+ }
+ 
+@@ -341,8 +425,8 @@ void parse_args(const char* fmt, ...) {
+             if (val == 0) {
+                 result = 0;
+             } else {
+-                result = (char*)val;
+-                strings = (char*)active_cmdscript->mko->string_base;
++                result = WIDE(val);
++                strings = WIDE(active_cmdscript->mko->string_base);
+                 if (val < (unsigned int)strings &&
+                     val < active_cmdscript->mko->string_limit) {
+                     result = strings - 1 + val;
+@@ -352,6 +436,13 @@ void parse_args(const char* fmt, ...) {
+         } else if (*fmt == 'v') {
+             void** out = va_arg(ap, void**);
+             *out = current_args->slots[arg_index - 1].pointer;
++#ifdef MKD_NATIVE
++        } else if (*fmt == 'c') {
++            ScriptBuiltinFn* out = va_arg(ap, ScriptBuiltinFn*);
++            val = current_args->slots[arg_index - 1].u;
++            *out = val == 0 ? 0 : val < (unsigned int)number_of_script_functions
++                ? (ScriptBuiltinFn)script_callable_function_table[val - 1] : (ScriptBuiltinFn)WIDE(val);
++#else
+         } else if (*fmt == 'c') {
+             ScriptBuiltinFn* out = va_arg(ap, ScriptBuiltinFn*);
+             val = current_args->slots[arg_index - 1].u;
+@@ -361,6 +452,7 @@ void parse_args(const char* fmt, ...) {
+                 val = (unsigned int)script_callable_function_table[val - 1];
+             }
+             *out = (ScriptBuiltinFn)val;
++#endif
+         }
+         fmt++;
+         arg_index++;
+@@ -384,7 +476,7 @@ char* get_script_string_arg(int index) {
+             value = strings + value - 1;
+         }
+     }
+-    return (char*)value;
++    return WIDE(value);
+ }
+ 
+ ScriptSlot* get_cmo_by_index(int index) {
+@@ -489,7 +581,7 @@ char* get_name_of_table(ScriptSlot* slot, unsigned int index) {
+     name_address = (unsigned int)slot->string_reloc;
+     name_address = name_offset + name_address;
+     name_address -= 1;
+-    return (char*)name_address;
++    return WIDE(name_address);
+ }
+ 
+ unsigned int get_table_index_by_pointer(ScriptSlot* slot, void* table) {
+@@ -761,6 +853,9 @@ ScriptSlot* cmdscript_loadfile(int slot_index, MkFileInfo* file_info) {
+ 
+ static void fixup_function_references(ScriptSlot* slot) {
+     unsigned int* walk;
++#ifdef MKD_NATIVE
++    return;     /* looked up when called */
++#endif
+ 
+     walk = slot->bytecode;
+     while (walk < slot->bytecode_end) {
+@@ -936,7 +1031,7 @@ static void fixup_data_tables(ScriptSlot* slot) {
+         if (def->is_internal != 0) {
+             unsigned int* value;
+             unsigned char* schema =
+-                (unsigned char*)(def->is_internal + slot->table_schema_base);
++                (unsigned char*)WIDE(def->is_internal + slot->table_schema_base);
+             unsigned int column_count = schema[3];
+             unsigned int row;
+ 
+@@ -1021,7 +1116,7 @@ static void _set_bit_field(void) {
+     args = current_args;
+     cs = active_cmdscript;
+     shift = args->slots[2].u;
+-    dst = (unsigned int*)*cmdscript_register_slot(cs, args->slots[0].u);
++    dst = WIDE(*cmdscript_register_slot(cs, args->slots[0].u));
+     shift >>= 16;
+     mask = args->slots[3].u;
+     src = *cmdscript_register_slot(cs, args->slots[1].u);
+@@ -1059,8 +1154,12 @@ static void _copy_stream_to_address(void) {
+ 
+     args = current_args;
+     cs = active_cmdscript;
+-    dst = (void*)*cmdscript_register_slot(cs, args->slots[0].u);
+-    size = args->slots[1].u * sizeof(args->slots[0]);
++    dst = WIDE(*cmdscript_register_slot(cs, args->slots[0].u));
++    size = args->slots[1].u * sizeof(unsigned int);
++#ifdef MKD_NATIVE
++    memcpy(WIDE(*cmdscript_register_slot(cs, args->slots[0].u)), &native_raw_args->header + 3, size);
++    return;
++#endif
+     memcpy(dst, &args->slots[2], size);
+ }
+ 
+@@ -1075,8 +1174,12 @@ static void _call_script_function(void) {
+     argument_count = (unsigned short)args->header - 1;
+     func_index = args->slots[0].u;
+     push_script_stack_frame(1);
++#ifdef MKD_NATIVE
++    memcpy(active_cmdscript->stack_sp->args, &native_raw_args->header + 2, argument_count * sizeof(unsigned int));
++#else
+     memcpy(active_cmdscript->stack_sp->args, &current_args->slots[1],
+            argument_count * sizeof(unsigned int));
++#endif
+     func_index--;
+     slot = active_cmdscript->mko;
+     active_cmdscript->pc =
+@@ -1453,7 +1556,7 @@ static void _copy_register_to_address(void) {
+     destination_index = args->slots[0].u;
+     size = args->slots[2].u;
+     value = *cmdscript_register_slot(script, source_index);
+-    memcpy((void*)*cmdscript_register_slot(script, destination_index), &value, size);
++    memcpy(WIDE(*cmdscript_register_slot(script, destination_index)), &value, size);
+ }
+ 
+ static void _copy_column_address_to_register(void) {
+@@ -1509,7 +1612,7 @@ static void _copy_column_to_register(void) {
+         unsigned int* destination_slot;
+ 
+         table += row * stride + offset;
+-        memcpy(&value, (void*)table, size);
++        memcpy(&value, WIDE(table), size);
+         destination_slot = cmdscript_mutable_register_slot(active_cmdscript, destination);
+         *destination_slot = value;
+         return;
+@@ -1523,7 +1626,7 @@ static void _copy_constant_to_variable(void) {
+ 
+     args = current_args;
+     cs = active_cmdscript;
+-    stack_words = (unsigned int*)cs->stack_sp;
++    stack_words = STACK_WORDS(cs);
+     stack_words[args->slots[0].u] = args->slots[1].u;
+ }
+ 
+@@ -1531,7 +1634,7 @@ static void _copy_register_to_variable(void) {
+     CmdScript* script = active_cmdscript;
+     int variable_index = current_args->slots[0].u;
+     int register_index = current_args->slots[1].u;
+-    unsigned int* variables = (unsigned int*)script->stack_sp;
++    unsigned int* variables = STACK_WORDS(script);
+     const ScriptRawArg* source = &script->registers[register_index];
+ 
+     variables[variable_index] = source->u;
+@@ -1539,7 +1642,7 @@ static void _copy_register_to_variable(void) {
+ 
+ static void _copy_variable_to_register(void) {
+     unsigned int* slot = &active_cmdscript->registers[current_args->slots[0].u].u;
+-    *slot = ((unsigned int*)active_cmdscript->stack_sp)[current_args->slots[1].u];
++    *slot = STACK_WORDS(active_cmdscript)[current_args->slots[1].u];
+ }
+ 
+ static void _copy_register_to_register(void) {
+@@ -1566,3 +1669,17 @@ static void _copy_register_to_instruction(void) {
+     cs = active_cmdscript;
+     cs->pc[args->slots[1].u] = *cmdscript_register_slot(cs, args->slots[0].u);
+ }
++
++#ifdef MKD_NATIVE
++/* Takes a script that is already in memory. */
++ScriptSlot* native_load_script(int slot_index, const void* data, unsigned int size) {
++    ScriptSlotEntry* entry = slot_entry_at(slot_index);
++    entry->state = 2;
++    entry->body.slot_index = slot_index;
++    entry->body.load_size = size;
++    entry->body.load_buf = game_alloc(size);
++    memcpy(entry->body.load_buf, data, size);
++    process_cmdscript_data(&entry->body);
++    return &entry->body;
++}
++#endif
+diff --git a/src/runtime/mk_obj.c b/src/runtime/mk_obj.c
+index f0a5710..a485d7c 100644
+--- a/src/runtime/mk_obj.c
++++ b/src/runtime/mk_obj.c
+@@ -2367,7 +2367,7 @@ static MkSobj* get_mksobj(RwFrame* frame, unsigned int flags) {
+     RwMatrix* frameMatrix;
+ 
+     new_sobj = _mwMemMalloc(
+-        mksobj_heap, 0x90, 0x80, 0, 0, 0);
++        mksobj_heap, sizeof(MkSobj), 0x80, 0, 0, 0);
+     if (new_sobj != 0) {
+         new_sobj->hdr.vtbl = MK_VTABLE_ADDRESS(vtbl_mksobj);
+         mk_set_instance(&new_sobj->hdr.instance);
+diff --git a/src/runtime/mk_proc.c b/src/runtime/mk_proc.c
+index c442409..748c08a 100644
+--- a/src/runtime/mk_proc.c
++++ b/src/runtime/mk_proc.c
+@@ -8,11 +8,21 @@
+ #include "runtime/mk_cmdscript.h"
+ #include "runtime/utils.h"
+ 
++#ifndef MKD_NATIVE
+ #include "runtime/asm_sequences.inc"
++#else
++#include <setjmp.h>
++extern jmp_buf native_dispatch_exit;
++#endif
+ 
+ enum {
++#ifdef MKD_NATIVE
++    MKPROC_BIGSTACK_BYTES = NATIVE_BIGSTACK,
++    MKPROC_TINYSTACK_BYTES = NATIVE_TINYSTACK,
++#else
+     MKPROC_BIGSTACK_BYTES = 0x4000,
+     MKPROC_TINYSTACK_BYTES = 0x200,
++#endif
+     MKPROC_BIGSTACK_RESERVE = 0x18,
+     MKPROC_ALLOC_FLAGS = 0x80
+ };
+@@ -39,6 +49,7 @@ float _mkproc_sleep_ticks = 0.0f;
+ MkPtr* active_proc_list = 0;
+ int network_pause_procs = 0;
+ 
++#ifndef MKD_NATIVE
+ asm void mkproc_die(void)
+ {
+     SEQ_mkproc_die();
+@@ -99,6 +110,20 @@ asm void mkproc_dispatch(void) {
+     SEQ_mkproc_dispatch();
+ }
+ 
++#else   /* the rest is in the native proc.c */
++void sleep_nostack(void) {}
++
++void system_stack_nostack(void) {}
++
++void local_stack_nostack(void) {}
++
++void system_stack_tinystack(void) {}
++
++void local_stack_tinystack(void) {}
++
++void native_dispatch_procs(MkPtr** list) { dispatch_proc_list(list); }
++#endif
++
+ static void dispatch_proc_list(MkPtr** list) {
+     MkPtr* volatile link;
+     int* volatile paused = &_paused;
+@@ -129,6 +154,12 @@ static void dispatch_proc_list(MkPtr** list) {
+             }
+             if (aproc->sleep_ticks <= 0.0f) {
+                 do {
++#ifdef MKD_NATIVE
++                    if (_setjmp(native_dispatch_exit) != 0) {
++                        deactivate_cmdscript();
++                        break;
++                    }
++#endif
+                     aproc_mkptr = first_mkptr(&aproc->pdata_list);
+                     if (aproc_mkptr == 0) {
+                         if (aproc->flags_bits.one_shot) {
+@@ -223,10 +254,18 @@ static void free_mkproc(MkProc* proc) {
+ }
+ 
+ static void free_tinystack(unsigned char* stack) {
++#ifdef MKD_NATIVE
++    extern void native_stack_freed(void*, int);
++    native_stack_freed(stack - MKPROC_TINYSTACK_BYTES, MKPROC_TINYSTACK_BYTES);
++#endif
+     _mwMemFree(stack - MKPROC_TINYSTACK_BYTES, 0, 0);
+ }
+ 
+ static void free_bigstack(unsigned char* stack) {
++#ifdef MKD_NATIVE
++    extern void native_stack_freed(void*, int);
++    native_stack_freed(stack - (MKPROC_BIGSTACK_BYTES - MKPROC_BIGSTACK_RESERVE), (MKPROC_BIGSTACK_BYTES - MKPROC_BIGSTACK_RESERVE));
++#endif
+     _mwMemFree(stack - (MKPROC_BIGSTACK_BYTES - MKPROC_BIGSTACK_RESERVE), 0, 0);
+ }
+ 
+diff --git a/src/runtime/script_functions.c b/src/runtime/script_functions.c
+index f4c1588..82d3b65 100644
+--- a/src/runtime/script_functions.c
++++ b/src/runtime/script_functions.c
+@@ -1,3 +1,6 @@
++#ifdef MKD_NATIVE
++#include "runtime/wide.h"
++#endif
+ #include "dolphin/types.h"
+ #include "runtime/script_functions.h"
+ #include "platform/main.h"
+@@ -299,8 +302,18 @@ static void _get_limb_obj(void) {
+     active_cmdscript->registers[0].pointer = object;
+ }
+ 
++#ifdef MKD_NATIVE
++/* Scripts keep these in their own variables, as two 32-bit words. */
++typedef struct ScriptLatch { unsigned int hdr, instance; } ScriptLatch;
++#define MkHdrLatch ScriptLatch
++#define LATCHED(ref) ((MkHdr*)WIDE((ref)->hdr))
++#define LATCH(x) ((unsigned int)(unsigned long)(x))
++#else
++#define LATCHED(ref) ((ref)->hdr)
++#define LATCH(x) (x)
++#endif
+ static inline MkHdr* script_live_item_object(const MkHdrLatch* ref) {
+-    MkHdr* object = ref->hdr;
++    MkHdr* object = LATCHED(ref);
+ 
+     if (object != 0) {
+         return object->instance == ref->instance ? object : 0;
+@@ -313,7 +326,7 @@ static void _destroy_item_obj(void) {
+     MkHdrLatch* ref = args->slots[0].pointer;
+ 
+     if (script_live_item_object(ref) != 0) {
+-        MkHdr* object = ref->hdr;
++        MkHdr* object = LATCHED(ref);
+         if (object->instance != 0) {
+             MkHdrVtable* vtable = object->typed_vtbl;
+             vtable->destroy(object);
+@@ -334,7 +347,7 @@ static void _init_item_obj(void) {
+ static void _ck_item_obj(void) {
+     struct ScriptRawArgs* args = current_args;
+     MkHdrLatch* ref = args->slots[0].pointer;
+-    MkHdr* object = MK_LIVE(ref->hdr, ref->instance);
++    MkHdr* object = MK_LIVE(LATCHED(ref), ref->instance);
+ 
+     active_cmdscript->registers[0].pointer = object;
+ }
+@@ -345,10 +358,12 @@ static void _insert_item_obj(void) {
+ 
+     object = current_args->slots[0].pointer;
+     ref = current_args->slots[1].pointer;
+-    ref->hdr = object;
++    ref->hdr = LATCH(object);
+     ref->instance = object->instance;
+ }
+ 
++#undef MkHdrLatch
++
+ static void _get_new_mkobj(void) {
+     active_cmdscript->registers[0].pointer =
+         get_mkobj_frame(current_args->slots[0].i, 0);
+diff --git a/src/runtime/utils.c b/src/runtime/utils.c
+index 0990f54..761bbd4 100644
+--- a/src/runtime/utils.c
++++ b/src/runtime/utils.c
+@@ -993,7 +993,7 @@ void set_string_obj_alpha(StringObj* obj, float alpha) {
+         if (scaled_alpha > 255.0f) {
+             scaled_alpha = 255.0f;
+         }
+-        obj->pfx.instance0.rgba[3] = (signed char)scaled_alpha;
++        obj->pfx.instance0.rgba[3] = (unsigned char)scaled_alpha;
+     }
+ }
+ 
+@@ -1064,7 +1064,11 @@ static void fade_screen(int frames, int color, int flag, int to_fade) {
+                 obj->x = -0x32;
+                 obj->y = -0x32;
+                 obj->flag_bits.scaled = 1;
++#ifdef MKD_NATIVE
++                obj->scale_x = 50.0f * screen_width / 640;      /* wider pictures */
++#else
+                 obj->scale_x = 50.0f;
++#endif
+                 obj->scale_y = 40.0f;
+                 obj->priority = 0x13;
+ 
+@@ -1712,7 +1716,7 @@ void blink_cursor(ScreenObj* obj, int proc_id, int on_ticks, int off_ticks) {
+     struct BlinkCursorPdata* pdata;
+ 
+     proc = _create_mkproc_generic_bigstack(
+-        proc_id, 0x1F, p_blink_cursor, 0x28, &mab_generic_pdata);
++        proc_id, 0x1F, p_blink_cursor, sizeof(struct BlinkCursorPdata), &mab_generic_pdata);
+     if (proc != 0) {
+         pdata = mab_generic_pdata;
+         pdata->obj = obj;
+@@ -1793,7 +1797,7 @@ int get_language(void) {
+ 
+ MkProc* proc_create(MkProcEntryFn proc_fn, int proc_id) {
+     return _create_mkproc_generic_bigstack(
+-        proc_id, 0x1F, proc_fn, 0x28, &mab_generic_pdata);
++        proc_id, 0x1F, proc_fn, 0x28 * sizeof(void*) / 4, &mab_generic_pdata);
+ }
+ 
+ MkObj* find_obj_by_id(int id) {
+@@ -1973,6 +1977,9 @@ void setup_fixed_block_heaps(void) {
+ }
+ 
+ int get_mkptr_count(void) {
++#ifdef MKD_NATIVE
++    return 0x4000;   /* no need to ration these by game mode */
++#endif
+     return current_heap_block_counts.mkptrCount;
+ }
+ 
+@@ -2164,6 +2171,9 @@ void display_debug_damage(PlyrInfo* player, float damage) {
+     object = string_center_xy(
+         0x209B, 0, text, screen_position.x,
+         screen_position.y, 0x1D);
++#ifdef MKD_NATIVE
++    if (object == 0) return;        /* writing on the screen is not ported yet */
++#endif
+     if (_create_mkproc_generic_nostack(
+             0x209D, 0x1F, p_debug_damage_txt,
+             sizeof(struct DebugDamagePdata), &pdata) != 0) {
+@@ -2224,3 +2234,11 @@ static float p_debug_damage_txt(void) {
+     }
+     return -1.0f;
+ }
++
++#ifdef MKD_NATIVE
++/* The part of the system start-up that arenas need. */
++void start_uv_scroll_proc(void) {
++    uv_scroll_control_list = 0;
++    create_mkproc(0x10, get_mkproc_nostack(mkproc_init_flags_none()), 0x2020, p_process_uvscrolling, 0);
++}
++#endif
