@@ -136,12 +136,12 @@ static const char shadow_source[] =
 /* Flat pictures: position, picture and colour, multiplied. */
 static const char sprite_source[] =
 "#include <metal_stdlib>\n using namespace metal;\n"
-"struct In { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float4 color [[attribute(2)]]; };\n"
-"struct Out { float4 pos [[position]]; float2 uv; float4 color; };\n"
+"struct In { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float4 color [[attribute(2)]]; float4 box [[attribute(3)]]; };\n"
+"struct Out { float4 pos [[position]]; float2 uv; float4 color; float4 box [[flat]]; };\n"
 "vertex Out sprite_vertex(In in [[stage_in]], constant float4x4& vp [[buffer(0)]]) {\n"
-"  return {vp * float4(in.pos, 1), in.uv, in.color}; }\n"
+"  return {vp * float4(in.pos, 1), in.uv, in.color, in.box}; }\n"
 "fragment float4 sprite_fragment(Out in [[stage_in]], texture2d<float> t [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
-"  return t.sample(smp, in.uv) * in.color; }\n";
+"  return t.sample(smp, clamp(in.uv, in.box.xy, in.box.zw)) * in.color; }\n";
 
 static int fail(const char* what) { fprintf(stderr, "%s: %s\n", what, SDL_GetError()); return 0; }
 
@@ -672,7 +672,8 @@ static SDL_GPUGraphicsPipeline* sprite_pipeline(int on_top, int from, int to) {
     SDL_GPUVertexAttribute attributes[] = {
         {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT3, offsetof(SpriteVertex, pos)},
         {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, offsetof(SpriteVertex, uv)},
-        {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SpriteVertex, color)}};
+        {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_UBYTE4_NORM, offsetof(SpriteVertex, color)},
+        {3, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, offsetof(SpriteVertex, box)}};
     for (int i = 0; i < count; i++) if (made[i].key == key) return made[i].pipeline;
     if (count == 32) return made[0].pipeline;
     if (vertex == 0) {
@@ -682,7 +683,7 @@ static SDL_GPUGraphicsPipeline* sprite_pipeline(int on_top, int from, int to) {
     }
     p.vertex_shader = vertex; p.fragment_shader = fragment;
     p.vertex_input_state.vertex_buffer_descriptions = &buffer; p.vertex_input_state.num_vertex_buffers = 1;
-    p.vertex_input_state.vertex_attributes = attributes; p.vertex_input_state.num_vertex_attributes = 3;
+    p.vertex_input_state.vertex_attributes = attributes; p.vertex_input_state.num_vertex_attributes = 4;
     p.multisample_state.sample_count = on_top ? SDL_GPU_SAMPLECOUNT_1 : SDL_GPU_SAMPLECOUNT_4;
     p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     p.depth_stencil_state.enable_depth_test = !on_top;
@@ -753,6 +754,18 @@ static int by_order(const void* a, const void* b) {
     return x->at - y->at;
 }
 
+/* Menus were made for a 4:3 screen: they stand in the middle of a wider one. */
+static int narrow;
+void renderer_narrow(int on) { narrow = on; }
+static float shape_width(void) { return narrow && width * 3 > height * 4 ? height * 4 / 3.0f : width; }
+static void middle(SDL_GPURenderPass* pass) {
+    float wide = shape_width();
+    int side = (int)((width - wide) / 2);
+    SDL_SetGPUViewport(pass, &(SDL_GPUViewport){side, 0, wide, height, 0, 1});
+    SDL_SetGPUScissor(pass, &(SDL_Rect){side, 0, (int)wide, height});
+}
+float renderer_shape(void) { return shape_width() / height; }
+
 /* The game's order: by priority, and see-through parts from far to near. */
 static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {
     static Sorted* sorted;
@@ -778,6 +791,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     color.clear_color = (SDL_FColor){lights->back[0], lights->back[1], lights->back[2], 1};
     z.texture = depth; z.clear_depth = 1; z.load_op = SDL_GPU_LOADOP_CLEAR; z.store_op = SDL_GPU_STOREOP_DONT_CARE;
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(c, &color, 1, &z);
+    middle(pass);
     for (int i = 0; i < count; i++) {
         SceneModel* m = models[i];
         float d = 0;
@@ -800,6 +814,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
         color = (SDL_GPUColorTargetInfo){0};
         color.texture = resolved; color.load_op = SDL_GPU_LOADOP_LOAD; color.store_op = SDL_GPU_STOREOP_STORE;
         pass = SDL_BeginGPURenderPass(c, &color, 1, 0);
+        middle(pass);
         draw_sprites(c, pass, 1, flat);
         SDL_EndGPURenderPass(pass);
     }

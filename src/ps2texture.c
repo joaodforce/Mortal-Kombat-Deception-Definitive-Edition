@@ -27,7 +27,7 @@ unsigned char* ps2_decode_texture(const unsigned char* d, unsigned int size, int
     }
     int wide = w < 16 ? 16 : w;     /* the smallest pictures sit in the corner of a wider block */
     if (image == 0 || depth != 8 || palette == image || palette_size != 1024 || image_size < (unsigned)(wide * h) ||
-        (w & 15 && w != 8) || (h & 15 && h != 8))
+        (w & 15 && w & (w - 1)) || (h & 15 && h & (h - 1)))
         return 0;
     for (i = 0; i < 256; i++) {
         unsigned int from = (i & ~0x18u) | ((i & 8) << 1) | ((i & 16) >> 1), a;

@@ -70,7 +70,7 @@ void game_free(void* p) {
     if (p == 0) return;
     b = (Block*)((char*)p - HEAD);
     native_effects_let_go(p, b->size);
-    if (b->pool == 0) __asan_poison_memory_region(p, b->size);
+    if (b->pool == 0 && b->size > 32) __asan_poison_memory_region((char*)p + 32, b->size - 32);     /* the game looks at a dead object's head to see that it is dead */
     b->next = spare[b->pool][b->kind]; spare[b->pool][b->kind] = b;
 }
 

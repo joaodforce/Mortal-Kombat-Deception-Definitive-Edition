@@ -18,7 +18,11 @@ static SpriteList lists[2];         /* 0 stands in the scene, 1 lies on top of t
 SpriteList* sprites(int on_top) { return &lists[on_top != 0]; }
 void sprites_clear(int on_top) { lists[on_top != 0].quad_count = lists[on_top != 0].batch_count = 0; }
 
+static const float whole[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
+static float box[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
+
 void sprite_add(int on_top, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]) {
+
     SpriteList* l = &lists[on_top != 0];
     const RwRaster* r = texture ? texture->raster : 0;
     SpriteBatch* b = l->batch_count ? &l->batches[l->batch_count - 1] : 0;
@@ -30,12 +34,16 @@ void sprite_add(int on_top, const RwTexture* texture, int from, int to, const Sp
         *b = (SpriteBatch){l->quad_count, 0, r ? r->unk04 : 0, r ? r->unk0C : 0, r ? r->unk10 : 0, texture ? texture->filter_flags : 0x3300, from, to};
     }
     memcpy(&l->corners[l->quad_count * 4], corners, 4 * sizeof *corners);
+    for (int i = 0; i < 4; i++) memcpy(l->corners[l->quad_count * 4 + i].box, box, sizeof box);
     l->quad_count++; b->quads++;
 }
 
 /* The game's screen is 480 high, measured here from the top; the renderer wants 0 to 1. */
+static int menu_side;       /* the game's menus are laid out for 640: over a wider fight they go in the middle */
+void native_menu_layer(int on) { menu_side = on ? (screen_width - 640) / 2 : 0; }
+
 static void on_screen(SpriteVertex* v, float x, float y) {
-    v->pos[0] = x / screen_width; v->pos[1] = y / screen_height; v->pos[2] = 0;
+    v->pos[0] = (x + menu_side) / screen_width; v->pos[1] = y / screen_height; v->pos[2] = 0;
 }
 
 /* A wider screen than 4:3: more room at the sides, with the bars together in the middle as they were drawn. */
@@ -82,6 +90,13 @@ void native2d_draw(Pfx2dObj* o) {
         v[i].uv[1] = (0.5f + (h - 1) * (1 - o->verts[i].v)) / h;
         v[i].color[0] = o->verts[i].r; v[i].color[1] = o->verts[i].g; v[i].color[2] = o->verts[i].b; v[i].color[3] = o->verts[i].a;
     }
+    if (menu_side) {        /* what dims the whole screen dims all of the wider one */
+        float least = 1, most = 0;
+        for (int i = 0; i < 4; i++) { least = fminf(least, v[i].pos[0]); most = fmaxf(most, v[i].pos[0]); }
+        float side = (menu_side + 1.0f) / screen_width;
+        if (most <= side || least >= 1 - side) return;      /* parked out of sight on a 4:3 screen */
+        if (least <= side && most >= 1 - side) for (int i = 0; i < 4; i++) v[i].pos[0] = v[i].pos[0] < 0.5f ? 0 : 1;
+    }
     sprite_add(1, o->texture, blend_from, blend_to, v);
 }
 
@@ -109,6 +124,10 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
         for (unsigned int k = 0; q && k < i->dl_size; k++, q++) {
             float xs[4] = {q->x0, q->x0, q->x1, q->x1}, ys[4] = {q->y1, q->y0, q->y0, q->y1};
             float us[4] = {q->u0, q->u0, q->u1, q->u1}, vs[4] = {q->v1, q->v0, q->v0, q->v1};
+            /* enlarged letters would show the edge of their neighbours in the picture: stay within this one's own texels */
+            const RwRaster* r = s->face ? s->face->raster : 0;
+            float iu = r && r->unk0C ? 0.5f / r->unk0C : 0, iv = r && r->unk10 ? 0.5f / r->unk10 : 0;
+            box[0] = fminf(q->u0, q->u1) + iu; box[1] = fminf(q->v0, q->v1) + iv; box[2] = fmaxf(q->u0, q->u1) - iu; box[3] = fmaxf(q->v0, q->v1) - iv;
             SpriteVertex v[4];
             for (int c = 0; c < 4; c++) {
                 float px = truncf(xs[c]), py = truncf(ys[c]);
@@ -117,6 +136,7 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
                 memcpy(v[c].color, i->rgba, 4);
             }
             sprite_add(1, s->face, blend_from, blend_to, v);
+            memcpy(box, whole, sizeof box);
         }
     }
 }

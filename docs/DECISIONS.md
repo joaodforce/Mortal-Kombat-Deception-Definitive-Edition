@@ -120,6 +120,16 @@ The PS2 game draws every finished picture once more, health bars included, as `p
 
 In the Beetle Lair, the corridor behind the closed door runs behind the windows to its left. Up close, the PS2 shows it as a dark slab outside. We draw it only where it is seen through the doorway, so the windows show sky. This is the only place where we knowingly leave the original's scenery.
 
+## Menus and the computer opponent
+
+Both are the game's own code. The menu engine reads the PS2's screen files, so layout, letters, pictures and sounds are the disc's. The PS2 and GameCube versions order the fighters differently; we use the PS2's 24 places.
+
+- Menus were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Over a fight, the dimming covers the full width.
+- The PS2 shows its opponent tower between fights. Until that is ported, a win leads straight to the next opponent, in a random arena, and the computer gets harder as it would up the tower.
+- We compared one fight with an idle player against the PS2 version at the default difficulty. The computer took health at about the same pace: a quarter to a half in 40 seconds.
+- Fighters that are not ported yet are darkened. The PS2 does this only for locked ones.
+- Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
+
 ## Controls
 
 Moves and their timing are the original's. A fatality has to be entered within 50 ticks, or 0.83 seconds. We tested all four fatalities with scripted button presses. Making the timing easier would be a change to the game, so it could only be an option.
@@ -128,7 +138,8 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
 - **Setup:** GameCube only.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
-- **Game:** the computer opponent, menus, other characters and arenas, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
+- **Game:** other characters and arenas, the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
+- **Player profiles:** "main menu" in the pause menu goes back to character select for now.
 - **Not compared with the original yet:** sound by ear, reflections on weapons, smoke and other particles side by side, and the timing of the falling cliff.
 
 ## Working on it

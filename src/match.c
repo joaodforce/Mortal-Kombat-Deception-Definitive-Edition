@@ -40,6 +40,14 @@ extern void init_bet_info_struct(void), game_init(void), reset_fight(int death_t
 GameSettings game_settings = {0.75f, 0.75f, 0.75f, 0.75f, 0.75f, 1.0f, 2, 2, 2, 2, 2, 60, 5, 3, 1, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 85};
 float game_volume = 1.0f;
 
+/* How good the computer is: the difficulty setting, 0 to 4, and how far up the ladder this fight stands, 0 to 7. */
+static int rung;
+int get_ladder_position(void) { return rung; }
+void computer_skill(int difficulty, int step) {
+    game_settings.kombat_difficulty = difficulty < 0 ? 0 : difficulty > 4 ? 4 : difficulty;
+    rung = step < 0 ? 0 : step > 7 ? 7 : step;
+}
+
 /* The pictures and letters of the fight screen; before the fighters load, as in p_gamelogic. */
 void match_art(void) {
     static const int fonts[] = {5, 4, 0, 1, 3, 0x11, 7};
@@ -54,14 +62,28 @@ void match_art(void) {
 }
 
 /* What outlives a rematch. It is copied out of the game's variables, put aside on the host's stack, and copied back. */
-static int asked, begun;
+static int asked, begun, to_menu, menu_due;
+extern int g_GameLossesInARow;
+extern float p_ladder_select(void), p_gamelogic(void);
+void fight_leaves_for_menu(int yes) { to_menu = yes; }
+int fight_wants_menu(void) { int m = menu_due; menu_due = 0; return m; }
 int fight_restarted(void) { int b = begun; begun = 0; return b; }
 
 /* Where the game leaves the fight for a menu; here it is a rematch, from before the first round. */
 static float p_wait(void) { return 1000.0f; }
 void gamelogic_jump(int mode, MainProcEntryFn entry) {
-    asked = 1;
+    int on = entry == p_ladder_select;
+    if (menu_running()) menu_done(on || entry == p_gamelogic); else asked = on ? 2 : 1;
     aproc->vtbl->jump_sleep(p_wait, 1000.0f);
+}
+
+void game_back_to_clean(void) {
+    unsigned int seed = genlrand();
+    int losses = g_GameLossesInARow, up = rung;      /* the computer goes easier on someone who keeps losing */
+    if (!snapshot_restore(SNAPSHOT_CLEAN)) return;
+    g_GameLossesInARow = losses; rung = up;
+    sgenrand(seed); reload_rnd_tbl();
+    sound_forget();
 }
 
 /* Between ticks, when no process is running. */
@@ -69,7 +91,8 @@ void match_restart_if_asked(void) {
     int wins[2] = {g_game_info.plyr0.field_44, g_game_info.plyr1.field_44};
     unsigned int seed = genlrand();
     if (!asked) return;
-    if (!snapshot_restore()) { fprintf(stderr, "no rematch\n"); return; }
+    if (to_menu) { menu_due = asked; asked = 0; return; }
+    if (!snapshot_restore(SNAPSHOT_MATCH)) { fprintf(stderr, "no rematch\n"); return; }
     g_game_info.plyr0.field_44 = wins[0]; g_game_info.plyr1.field_44 = wins[1];
     sgenrand(seed); reload_rnd_tbl();
     sound_forget();

@@ -18,9 +18,9 @@ SOURCES = [   # folder, address, version
 GC_DOL = 'ef001212c6cd4da3194c041d24956a61bc5e9fcd'
 PS2_ELF = '7657eff03bbfd816c541693812ab6bea076f0cf9'
 PS2_FILES = '''beetlelair fallingcliff scorpion scorpion_alt subzero subzero_alt
-    gameart fatalityanims misc_anims_list permanent_strings'''.split()
+    gameart fatalityanims misc_anims_list permanent_strings pselect screen_engine'''.split()
 PS2_SOUNDS = '''permanent fightfx1 announcr announcr_names bg_beetle_lair bg_kollapsing_kliffs c_scorpion c_subzero
-    fighter_scorp fighter_sz fs_concrete fs_dirt fs_marble fs_wood music_fatality music_tune_3 music_tune_7'''.split()
+    fighter_scorp fighter_sz fs_concrete fs_dirt fs_marble fs_wood shell music_fatality music_tune_3 music_tune_7'''.split()
 
 def say(text): print('==', text, flush=True)
 def stop(text): sys.exit('setup: ' + text)
@@ -58,8 +58,11 @@ def fetch():
             stop(f'{folder} is not at version {version[:7]}; move it away and run setup again')
     for folder, patch in (('game', 'mk-deception'), ('game/extern/gameware', 'gameware')):
         patch = path('patches', patch + '.patch'); apply = ['git', 'apply', '--unidiff-zero']
-        if subprocess.run([*apply, '--check', '-R', patch], cwd=path(folder), capture_output=True).returncode == 0: continue
-        run(*apply, patch, cwd=path(folder))
+        used = os.path.join(path(folder), '.git', 'applied.patch')      # what an earlier setup put in, to take out again after an update
+        if subprocess.run([*apply, '--check', '-R', patch], cwd=path(folder), capture_output=True).returncode:
+            if os.path.exists(used): run(*apply, '-R', used, cwd=path(folder))
+            run(*apply, patch, cwd=path(folder))
+        shutil.copy(patch, used)
 
 def from_gamecube(image):
     """Tables that the decompiled source leaves out, from the program on the disc, by the decompilation's own tools."""

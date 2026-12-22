@@ -49,6 +49,8 @@ static unsigned int held[2];        /* what each pad holds now, in the game's ow
 
 void fight_buttons(int pad, unsigned int buttons) { held[pad] = buttons; }
 
+const char* fighter_name(int number) { return global_player_data[number].name; }
+
 static int character(const char* name) {
     for (int i = 0; i < 30; i++) if (!strcasecmp(global_player_data[i].name, name)) return i;
     fprintf(stderr, "no fighter called %s\n", name);
@@ -83,9 +85,9 @@ void fight_prepare(unsigned int seed) {
     match_art();        /* before the arena, whose flames use its pictures */
 }
 
-extern void match_start(void);
+extern void match_start(void), init_screen_engine(void);
 
-int fight_start(const char* first, const char* second, int first_look, int second_look, int practice) {
+int fight_start(const char* first, const char* second, int first_look, int second_look, int practice, int computer) {
     const char* names[2] = {first, second};
     int looks[2] = {first_look, second_look};
     PlyrInfo* players[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
@@ -104,7 +106,7 @@ int fight_start(const char* first, const char* second, int first_look, int secon
         PlyrInfo* p = players[i];
         p->player_index = character(names[i]);
         if (p->player_index < 0) return 0;
-        p->player_state = 2;                                /* a person; 0 would be the computer */
+        p->player_state = computer >> i & 1 ? 0 : 2;         /* the computer, or a person */
         p->flags_14_bits.alternate_costume = looks[i] >> 1; /* 0 to 3: costume, then colours */
         p->flags_14_bits.alternate_palette = looks[i] & 1;
         p->max_life = p->life = 1.0f;
@@ -121,8 +123,9 @@ int fight_start(const char* first, const char* second, int first_look, int secon
     active_cmdscript = 0;
     for (int i = 0; i < 2; i++) xfer_proc(players[i]->idle_proc, p_plyr_start);
     g_game_info.flag_bits.load_complete = 1;
+    init_screen_engine();       /* for the screens shown over a fight */
     match_start();
-    snapshot_take();
+    snapshot_take(SNAPSHOT_MATCH);
     return 1;
 }
 

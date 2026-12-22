@@ -125,6 +125,59 @@ index 9da116b..db27ab6 100644
 -
 -#endif
 +#include_next <math.h>
+diff --git a/include/mw/mwMemNewDelete.h b/include/mw/mwMemNewDelete.h
+index 1c6b134..ed6bdcd 100644
+--- a/include/mw/mwMemNewDelete.h
++++ b/include/mw/mwMemNewDelete.h
+@@ -3,8 +3,10 @@
+ 
+ #include "mw/mwMem.h"
+ 
++#ifndef MKD_NATIVE
+ void operator delete(void* pointer);
+ void* operator new(size_t size);
++#endif
+ void* operator new(size_t size, _mwMemHeap* heap, mwMemFlags flags,
+                    const char* file, const char* function,
+                    unsigned int line);
+diff --git a/include/mwScreenEngine/Screen.h b/include/mwScreenEngine/Screen.h
+index 011316e..5b1e327 100644
+--- a/include/mwScreenEngine/Screen.h
++++ b/include/mwScreenEngine/Screen.h
+@@ -18,7 +18,7 @@ struct SEAnimEffects_t {
+ };
+ 
+ #define SEAnimEffectAtOffset(list, byteOffset) \
+-    (*(ScreenAnimEffect**)((char*)(list) + 4 + (byteOffset)))
++    (*(ScreenAnimEffect**)((char*)(list)->effects + (byteOffset)))
+ 
+ struct SEAnimTrack_t {
+     unsigned int unk00;
+@@ -34,7 +34,7 @@ struct SEAnimSceneData_t {
+ };
+ 
+ #define SEAnimTrackAtOffset(data, byteOffset) \
+-    ((SEAnimTrack_t*)((char*)(data) + 0x0C + (byteOffset)))
++    ((SEAnimTrack_t*)((char*)(data)->tracks + (byteOffset)))
+ 
+ struct SEAnimBlock_t {
+     int count;
+diff --git a/include/mwScreenEngine/ScreenObject.h b/include/mwScreenEngine/ScreenObject.h
+index 9ad705f..7eb2626 100644
+--- a/include/mwScreenEngine/ScreenObject.h
++++ b/include/mwScreenEngine/ScreenObject.h
+@@ -45,7 +45,11 @@ struct SEBaseElement_t {
+ 
+ struct SEBaseAttribute_T {
+     int type;
++#ifdef MKD_NATIVE
++    unsigned long value;
++#else
+     unsigned int value;
++#endif
+ };
+ 
+ struct SEAttributes_t {
 diff --git a/include/runtime/light.h b/include/runtime/light.h
 index 4ec02ed..1f8228a 100644
 --- a/include/runtime/light.h
@@ -517,6 +570,39 @@ index 26a015c..2654591 100644
  extern float game_volume;
  
  #endif
+diff --git a/src/game/acb.c b/src/game/acb.c
+index e0c8d4d..5bdf976 100644
+--- a/src/game/acb.c
++++ b/src/game/acb.c
+@@ -26,7 +26,12 @@
+ #define MOVELIST_PROC_PRIORITY 0x1E
+ #endif
+ 
+-#ifdef VERSION_GQNE5D
++#ifdef MKD_NATIVE
++#include "runtime/wide.h"
++/* a row as it stands in the PS2's scripts */
++typedef struct DiscMovelistRow { int style_index; unsigned int name, button_text, rewrite_src, rewrite_buf; int special_arg; } DiscMovelistRow;
++static const char movelist_charmap[] = "LRlrABXY...../.:.";
++#elif defined(VERSION_GQNE5D)
+ static const char movelist_charmap[] = "lrRLYBAX...../.:.";
+ #endif
+ 
+@@ -262,6 +267,14 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
+     move_table = table_container->move_table;
+     if (move_table != 0) {
+         row_count = get_row_count_for_table_by_pointer(cmo, move_table);
++#ifdef MKD_NATIVE
++        for (row_index = 0; row_index < row_count; row_index++) {
++            DiscMovelistRow* row = (DiscMovelistRow*)move_table + row_index;
++            strcpy(WIDE(row->rewrite_buf), WIDE(row->rewrite_src));
++            add_move_desc(row->style_index, WIDE(row->name), WIDE(row->button_text), WIDE(row->rewrite_buf), row->special_arg);
++        }
++        row_count = 0;
++#endif
+         for (row_index = 0; row_index < row_count; row_index++) {
+ #ifdef VERSION_GQNE5D
+             row_rewrite_src = move_table[row_index].rewrite_src;
 diff --git a/src/game/ai.c b/src/game/ai.c
 index 9359200..d39a1e5 100644
 --- a/src/game/ai.c
@@ -1290,6 +1376,99 @@ index aa13611..fd0a422 100644
          }
          if (flight_sound != 0) {
              proj_pdata->flight_sound = flight_sound;
+diff --git a/src/game/pselect.c b/src/game/pselect.c
+index 5afc6cb..0c4c917 100644
+--- a/src/game/pselect.c
++++ b/src/game/pselect.c
+@@ -34,8 +34,19 @@
+ #include "game/minigames.h"
+ #include "game/mk_chess.h"
+ 
++#ifdef MKD_NATIVE   /* the PS2's grid: 3 rows of 8 */
++#define PSELECT_CELLS 0x18
++#define PSELECT_COLS 8
++#define PSELECT_P2_START 5
++extern RwTexture* native_locked_head(int slot, const char* locked, const char* open);
++#else
++#define PSELECT_CELLS 0x1B
++#define PSELECT_COLS 9
++#define PSELECT_P2_START 6
++#endif
++
+ #ifdef VERSION_GQNE5D
+-#define PSELECT_HEAD_COUNT 0x1B
++#define PSELECT_HEAD_COUNT PSELECT_CELLS
+ #define PSELECT_HEAD_COLORS(out) ((out).colors)
+ #define PSELECT_HEAD_SET_ALPHA(out, i, tex) ((out).alphas[i] = (tex))
+ #endif
+@@ -359,7 +370,7 @@ void pselect_random_select(int player) {
+     if (pselect_mode == 2) {
+         pdata->num_chars = 0xC;
+     } else {
+-        pdata->num_chars = 0x1B;
++        pdata->num_chars = PSELECT_CELLS;
+     }
+ 
+     plyr = &(&g_game_info.plyr0)[player];
+@@ -1147,7 +1158,7 @@ void get_pselect_body_textures(PselectTexOut out) {
+         n = 0xC;
+         tbl = pselect_pz_char_tbl;
+     } else {
+-        n = 0x1B;
++        n = PSELECT_CELLS;
+         tbl = pselect_char_tbl;
+     }
+ 
+@@ -1195,7 +1206,7 @@ int get_num_pselect_body_textures(void) {
+ static RwTexture* find_bg_texture_by_pchr(int pchr, int alpha) {
+     int slot;
+ 
+-    for (slot = 0; slot < 0x1B; slot++) {
++    for (slot = 0; slot < PSELECT_CELLS; slot++) {
+         if (pselect_char_tbl[slot].char_id == pchr) {
+             if (alpha != 0) {
+                 return load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT,
+@@ -1304,7 +1315,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
+ 
+     for (i = 0; i < n; i++) {
+         if (is_char_locked(get_char_from_tbl(i), 0)) {
++#ifdef MKD_NATIVE
++            PSELECT_HEAD_COLORS(out)[i] = native_locked_head(PSELECT_SEC_SLOT, tbl[i].head_lock, tbl[i].head_name);
++#else
+             PSELECT_HEAD_COLORS(out)[i] = load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].head_lock);
++#endif
+             PSELECT_HEAD_SET_ALPHA(out, i, load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT, tbl[i].head_lock));
+         } else if (tbl[i].head_name != 0) {
+             PSELECT_HEAD_COLORS(out)[i] = load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].head_name);
+@@ -1754,8 +1769,8 @@ void pselect_update_selbox_pos(int player, int new_pos) {
+         n_cells = 0xC;
+         break;
+     default:
+-        cols = 9;
+-        n_cells = 0x1B;
++        cols = PSELECT_COLS;
++        n_cells = PSELECT_CELLS;
+         break;
+     }
+ 
+@@ -2298,7 +2313,7 @@ static void init_startup_selboxes(void) {
+ 
+     mop = mode_of_play;
+     p1_selbox_start_pos = 2;
+-    p2_selbox_start_pos = 6;
++    p2_selbox_start_pos = PSELECT_P2_START;
+     if (mop == 6) {
+         p1_selbox_start_pos = 0;
+         p2_selbox_start_pos = 5;
+@@ -2309,7 +2324,7 @@ static void init_startup_selboxes(void) {
+         max_col = 6;
+         break;
+     default:
+-        max_col = 9;
++        max_col = PSELECT_COLS;
+         break;
+     }
+ 
 diff --git a/src/game/reactions.c b/src/game/reactions.c
 index 8375705..8df3287 100644
 --- a/src/game/reactions.c
@@ -1305,7 +1484,7 @@ index 8375705..8df3287 100644
          source->mirror_a, 9, &bone_offset, &world_position);
      world_position.y = y_offset + g_game_info.ground_height;
 diff --git a/src/game/sound.c b/src/game/sound.c
-index 2a642cd..d97fee0 100644
+index 2a642cd..e22b8e3 100644
 --- a/src/game/sound.c
 +++ b/src/game/sound.c
 @@ -65,13 +65,23 @@ typedef struct SoundBankLoadMode {
@@ -1337,9 +1516,9 @@ index 2a642cd..d97fee0 100644
  }
  
 +#ifdef MKD_NATIVE
-+/* The C code's own numbers are the GameCube's. build.sh gives every file but this one and the scripts' functions these
++/* 0x10000 marks a number that is the PS2's already. The C code's own numbers are the GameCube's. build.sh gives every file but this one and the scripts' functions these
 +   names; numbers that come from the PS2's scripts and tables go to disc_... and stay as they are. */
-+#define OF_SOURCE(id) ((unsigned int)(id) < sizeof sound_from_source / sizeof sound_from_source[0] ? sound_from_source[id] : -1)
++#define OF_SOURCE(id) ((id) & 0x10000 ? (id) & 0xFFFF : (unsigned int)(id) < sizeof sound_from_source / sizeof sound_from_source[0] ? sound_from_source[id] : -1)
 +static int group_of_source(int g) { return g < 29 ? g : g < 32 ? -1 : g - 3; }      /* three of Goro's are not on the PS2 */
 +MslSoundHandle source_snd_req(int id) { return snd_req(OF_SOURCE(id)); }
 +MslSoundHandle source_snd_req_vol(int id, float volume) { return snd_req_vol(OF_SOURCE(id), volume); }
@@ -1446,6 +1625,112 @@ index 3bace0f..1faf7e1 100644
  };
  
  PfxFieldDefinition parametric_fields[4] = {
+diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
+index 6cdebcd..994af43 100644
+--- a/src/mw/mwScreenEngineGlue.cpp
++++ b/src/mw/mwScreenEngineGlue.cpp
+@@ -1139,6 +1139,11 @@ PfxFontSlot* mkScreenEngineClient::load_custom_font(ScreenSet* set, char* fontNa
+         fontName[0x3C] = 0;
+     }
+     face = load_named_tga_from_slot(this->slot, fontName);
++#ifdef MKD_NATIVE
++    if (face == 0) {        /* some texts name no font; the console wrote to address 0 without harm */
++        return 0;
++    }
++#endif
+     sprintf(metName, "%s_MET", fontName);
+     metrics = load_named_binary_block(this->slot, metName, &metSize);
+     face->filter_flags = (face->filter_flags & 0xFFFFFF00) | 1;
+@@ -1166,6 +1171,11 @@ int ScreenText::InstanceText() {
+     StringObj* created;
+     ScreenColor color;
+ 
++#ifdef MKD_NATIVE
++    if (this->font == 0) {
++        return 0;
++    }
++#endif
+     se = this->seData;
+     created = create_wrapped_string(kScreenTextStringOid, this->font, this->string,
+                                     se->posX, 480.0f - se->posY, se->wrapW,
+@@ -2349,16 +2359,16 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
+ 
+         value.word = info->colorScale.x *
+                 (255.0f * info->colorTranslation.x + (float)(unsigned int)this->verts[i].rgba[0]);
+-        dst->r = value.bytes[3];
++        dst->r = (unsigned char)value.word;
+         value.word = info->colorScale.y *
+                 (255.0f * info->colorTranslation.y + (float)(unsigned int)this->verts[i].rgba[1]);
+-        dst->g = value.bytes[3];
++        dst->g = (unsigned char)value.word;
+         value.word = info->colorScale.z *
+                 (255.0f * info->colorTranslation.z + (float)(unsigned int)this->verts[i].rgba[2]);
+-        dst->b = value.bytes[3];
++        dst->b = (unsigned char)value.word;
+         value.word = info->colorScale.w *
+                 (255.0f * info->colorTranslation.w + (float)(unsigned int)this->verts[i].rgba[3]);
+-        dst->a = value.bytes[3];
++        dst->a = (unsigned char)value.word;
+     }
+ 
+     pfx2d_render(pfx);
+@@ -2536,6 +2546,9 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
+ 
+     if (mkobj != 0) {
+         mkobj->flags.hidden = 0;
++#ifdef MKD_NATIVE       /* drawn with the scene, behind everything flat */
++        return;
++#endif
+         render_mkobj(mkobj);
+         render_transl_atomics();
+         mkobj->flags.hidden = 1;
+@@ -5955,6 +5968,9 @@ void* get_screen_pdata(void) {
+     return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
+ }
+ 
++#ifdef MKD_NATIVE
++extern "C" void native_menu_layer(int on);
++#endif
+ void screen_engine_render(void) {
+     int saved_x;
+     int saved_y;
+@@ -5967,6 +5983,9 @@ void screen_engine_render(void) {
+     get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
+     pfxsystem_widescreen_offset(0, 0);
+     current_render_state = 0;
++#ifdef MKD_NATIVE
++    native_menu_layer(1);
++#endif
+     screen_manager.Render();
+ 
+     state = current_render_state;
+@@ -5980,6 +5999,9 @@ void screen_engine_render(void) {
+ 
+     current_render_state = 0;
+     pfxsystem_widescreen_offset(saved_x, saved_y);
++#ifdef MKD_NATIVE
++    native_menu_layer(0);      /* only now: the last picture is drawn by the calls above */
++#endif
+ }
+ 
+ void screen_engine_cleanup(void) {
+diff --git a/src/mwScreenEngine/ScreenInstancer.cpp b/src/mwScreenEngine/ScreenInstancer.cpp
+index 6a44186..5071987 100644
+--- a/src/mwScreenEngine/ScreenInstancer.cpp
++++ b/src/mwScreenEngine/ScreenInstancer.cpp
+@@ -234,6 +234,7 @@ int ScreenInstancer::CreateElements(ScreenMgr* mgr, Screen* screen, ScreenObject
+     return 1;
+ }
+ 
++#ifndef MKD_NATIVE       /* src/screens.cpp */
+ void PatchTextObject(SEBaseElement_t* baseElem, unsigned char*,
+                      SEStringTable_t* strings) {
+     SEText_t* elem = (SEText_t*)baseElem;
+@@ -652,3 +653,4 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int,
+     blob->magic = kMagicDONE;
+     return ok;
+ }
++#endif
 diff --git a/src/platform/io.c b/src/platform/io.c
 index 968307d..0f08fda 100644
 --- a/src/platform/io.c

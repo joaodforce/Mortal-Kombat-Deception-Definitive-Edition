@@ -233,6 +233,15 @@ void* load_binary_block(int handle, unsigned int id, int* size) {
     return s->data + s->members[id & 0xFFFF].offset;
 }
 
+void* load_named_binary_block_from_file(int handle, int file, const char* name, int* size) {     /* files count from 1 */
+    Section* s = nth(handle, file);
+    for (int i = 0; s && i < s->count; i++) if (!strcmp(member_name(s->data, s->members, s->count, i), name)) {
+        if (size) *size = s->members[i].size;
+        return s->data + s->members[i].offset;
+    }
+    return 0;
+}
+
 static RwTexture* picture(Section* s, int i) {
     if (s == 0 || (s->members[i].type & 0x3FFFFFFF) - 2 > 1) return 0;      /* 2 a picture, 3 a model's texture */
     if (s->textures[i] == 0) s->textures[i] = read_texture(s->data, s->members, i);
@@ -245,6 +254,7 @@ RwTexture* load_tga(int handle, unsigned int id) {
     return s ? picture(s, id & 0xFFFF) : 0;
 }
 RwTexture* load_named_tga_from_slot(int handle, const char* name) {
+    if (getenv("MKD_NAMES")) { Section* t; if (look(handle, name, &t) < 0) fprintf(stderr, "no picture %s in %x\n", name, handle); }
     Section* s; int i = look(handle, name, &s);
     return i < 0 ? 0 : picture(s, i);
 }
@@ -286,6 +296,7 @@ MkObj* load_named_model_from_slot(int handle, const char* name, int type, int se
     if (i >= 0) return add_scene_object(load_model_from(s->data, s->members, s->count, i), type);
     return load_arena_model(name, type);    /* the arena's file is read by arena.c */
 }
+MkObj* load_named_model_for_bgnd(const char* name, int type, int see_through) { return load_arena_model(name, type); }
 /* Weapons and the like: lit as the fighters are. */
 MkObj* load_named_model_for_player(const char* name, PLYR_NUM player, int type, int flags) {
     extern int fighters_light;

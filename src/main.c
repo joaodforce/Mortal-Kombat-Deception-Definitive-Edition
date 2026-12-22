@@ -11,6 +11,7 @@
 #include "host_data.h"
 #include "msl.h"
 #include "scene.h"
+#include "snapshot.h"
 
 static float eye_matrix[4][4];
 static int in_arena;
@@ -110,12 +111,12 @@ static unsigned int scripted(const char* list, int tick) {
         if (tick % 7 == 0) {
             seed[which] = seed[which] * 1103515245u + 12345u;
             unsigned int r = seed[which] >> 8;
-            held[which] = (r & 3 ? 0x1000u << (r >> 2 & 3) : 0) | (r >> 4 & 1 ? 1u << (r >> 5 & 7) : 0);
+            held[which] = (r >> 9 & 63 ? 0 : PAD_START) | (r & 3 ? 0x1000u << (r >> 2 & 3) : 0) | (r >> 4 & 1 ? 1u << (r >> 5 & 7) : 0);
         }
         return tick < 20 ? 0 : held[which];
     }
-    static const char names[] = "udlr1234bstix";
-    static const unsigned int bits[] = {PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_1, PAD_2, PAD_3, PAD_4, PAD_BLOCK, PAD_STYLE, PAD_THROW, PAD_ITEM, 0};
+    static const char names[] = "udlr1234bstipx";
+    static const unsigned int bits[] = {PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_1, PAD_2, PAD_3, PAD_4, PAD_BLOCK, PAD_STYLE, PAD_THROW, PAD_ITEM, PAD_START, 0};
     unsigned int now = 0;
     while (list && *list) {
         char* end;
@@ -138,7 +139,8 @@ static unsigned int keyboard(int player) {
         {{SDL_SCANCODE_J, SDL_SCANCODE_KP_4}, PAD_1}, {{SDL_SCANCODE_I, SDL_SCANCODE_KP_8}, PAD_2},
         {{SDL_SCANCODE_K, SDL_SCANCODE_KP_5}, PAD_3}, {{SDL_SCANCODE_L, SDL_SCANCODE_KP_6}, PAD_4},
         {{SDL_SCANCODE_SPACE, SDL_SCANCODE_KP_0}, PAD_BLOCK}, {{SDL_SCANCODE_U, SDL_SCANCODE_KP_7}, PAD_STYLE},
-        {{SDL_SCANCODE_O, SDL_SCANCODE_KP_9}, PAD_THROW}, {{SDL_SCANCODE_Y, SDL_SCANCODE_KP_1}, PAD_ITEM}};
+        {{SDL_SCANCODE_O, SDL_SCANCODE_KP_9}, PAD_THROW}, {{SDL_SCANCODE_Y, SDL_SCANCODE_KP_1}, PAD_ITEM},
+        {{SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PAD_START}};
     unsigned int b = 0;
     for (size_t i = 0; i < SDL_arraysize(keys); i++) {
         SDL_Scancode k = keys[i].key[player];
@@ -156,7 +158,7 @@ static unsigned int controller(int player) {
         {SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT},
         {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT}, {SDL_GAMEPAD_BUTTON_WEST, PAD_1}, {SDL_GAMEPAD_BUTTON_NORTH, PAD_2},
         {SDL_GAMEPAD_BUTTON_SOUTH, PAD_3}, {SDL_GAMEPAD_BUTTON_EAST, PAD_4}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, PAD_STYLE},
-        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_THROW}};
+        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_THROW}, {SDL_GAMEPAD_BUTTON_START, PAD_START}};
     SDL_Gamepad* g = gamepads[player];
     unsigned int b = 0;
     if (g == 0) return 0;
@@ -184,6 +186,7 @@ static void pretend(const char* pad, const char* keys, int tick) {
         {PAD_1, SDL_GAMEPAD_BUTTON_WEST, SDL_SCANCODE_KP_4}, {PAD_2, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_KP_8},
         {PAD_3, SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_KP_5}, {PAD_4, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_KP_6},
         {PAD_STYLE, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_KP_7}, {PAD_THROW, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_KP_9},
+        {PAD_START, SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_KP_ENTER},
         {PAD_BLOCK, -1, SDL_SCANCODE_KP_0}, {PAD_ITEM, -2, SDL_SCANCODE_KP_1}};
     static SDL_Joystick* made;
     static unsigned int before;
@@ -247,17 +250,52 @@ static void sound_tick(int last) {
 static void game_view(float vp[4][4], SceneLights* lights, float shape) {
     float eye[4][4] = {{0}}, window[2];
     fight_camera(eye, window);
+    if (getenv("MKD_EYE")) for (int i = 0; i < 4; i++) printf("eye %g %g %g window %g %g\n", eye[i][0], eye[i][1], eye[i][2], window[0], window[1]);
     window[0] = window[1] * shape;
     look_through(eye, window, vp, lights);
+}
+
+extern int get_ladder_position(void);
+/* From the select screen into a fight and back. The game's memory goes back to how it was before either. */
+static float window_shape;
+static int hard = 2;     /* the computer, 0 to 4 */
+static void menu_shape(int menu) { renderer_narrow(menu); screen_shape(menu ? 4 / 3.0f : window_shape); }
+
+static int menus;       /* 1 against the computer, 2 two people; 0: the command line says who fights */
+static int moved_on(SceneLights* lights) {
+    static MenuChoice playing;
+    MenuChoice c;
+    int next = 0, chosen = 0, step = 0, wants;
+    if (!menus) return 0;
+    if (!menu_running()) chosen = menu_choice(&c);
+    wants = chosen ? 0 : fight_wants_menu();
+    if (chosen == 1) next = 1;
+    if (wants == 2 && get_ladder_position() < 7) {      /* a win: the next opponent, a step harder */
+        c = playing;
+        menu_next_opponent(&c); step = get_ladder_position() + 1; next = 1;
+    }
+    if (!next && !wants && !chosen) return 0;
+    game_back_to_clean();
+    menu_shape(!next);
+    fight_leaves_for_menu(1);
+    if (next) {
+        computer_skill(hard, step);
+        if (!arena_load(c.arena, lights) || !fight_start(fighter_name(c.fighter[0]), fighter_name(c.fighter[1]), c.look[0], c.look[1], 0, c.computer[0] | c.computer[1] << 1)) exit(1);
+        c.ready = 0; playing = c;
+    } else {
+        menu_start(menus == 1);
+        arena_none(lights, 0.6f);
+    }
+    return 1;
 }
 
 int main(int argc, char** argv) {
     setvbuf(stdout, 0, _IOLBF, 0);
     const char *made_pad = 0, *made_keys = 0;
     int window_test = 0;
-    const char *file = "data/scorpion.ssf", *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
+    const char *file = 0, *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
     const char *one = 0, *two = 0, *input[2] = {0, 0};
-    int looks[2] = {0, 0}, report = 0, practice = 0;
+    int looks[2] = {0, 0}, report = 0, practice = 0, computer = 0, select = 0;
     int dump_which = 0, palette = 0, second_palette = 0;
     float second_frame = -1;
     int w = 1920, h = 1080, bench = 0, before = 0, draw_from = 0;
@@ -266,11 +304,15 @@ int main(int argc, char** argv) {
     setvbuf(stdout, 0, _IOLBF, 0);
         const char* v = i + 1 < argc ? argv[i + 1] : "0";
         if (!strcmp(argv[i], "--fight") && i + 2 < argc) { one = argv[++i]; two = argv[++i]; continue; }
+        else if (!strcmp(argv[i], "--select")) { select = 1; continue; }        /* against the computer */
+        else if (!strcmp(argv[i], "--versus")) { select = 2; continue; }        /* two people */
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(); continue; }
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;
         else if (!strcmp(argv[i], "--input2")) input[1] = v;
+        else if (!strcmp(argv[i], "--cpu")) computer = atoi(v);
+        else if (!strcmp(argv[i], "--skill")) { int step = 3; sscanf(v, "%d,%d", &hard, &step); computer_skill(hard, step); }
         else if (!strcmp(argv[i], "--report")) report = atoi(v);
         else if (!strcmp(argv[i], "--shot")) shot = v;
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);
@@ -302,27 +344,30 @@ int main(int argc, char** argv) {
     if (!shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
         fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
     }
-    fighting = one != 0;
-    if (fighting) { if (!engine_start()) return 1; screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
+    if (one == 0 && !file && !second) select = 1;      /* just the game */
+    if (!file) file = "data/scorpion.ssf";
+    fighting = one != 0 || select;
+    if (fighting) { if (!engine_start()) return 1; screen_shape(window_shape = (float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
     if (!fighting && !stage_start(file, stance, palette)) return 1;
     if (!fighting && second && !stage_start(second, second_stance, second_palette)) return 1;
     SceneLights* lights = stage_lights();
+    if (select) { snapshot_take(SNAPSHOT_CLEAN); menus = select; menu_shape(1); menu_start(menus == 1); arena_none(lights, 0.6f); fight_leaves_for_menu(1); arena = 0; }
     if (arena && !arena_load(arena, lights)) return 1;
-    in_arena = arena != 0;
-    if (fighting && !fight_start(one, two, looks[0], looks[1], practice)) return 1;
+    in_arena = arena != 0 || select;
+    if (fighting && !select && !fight_start(one, two, looks[0], looks[1], practice, computer)) return 1;
     if (view && !load_view(view, vp, lights)) { fprintf(stderr, "cannot read %s\n", view); return 1; }
     int model_count;
     SceneModel** models = scene(&model_count);
     if (draw_from && !renderer_start(w, h, 0)) return 1;
     for (int i = 0; fighting && i < before; i++) {
         fight_buttons(0, scripted(input[0], i)); fight_buttons(1, scripted(input[1], i));
-        fight_step(); if (fight_restarted() && draw_from) renderer_forget(); sound_tick(0);
-        arena_update(eye_matrix);
-        if (report && i % report == 0) fight_report(i);
+        fight_step(); if ((moved_on(lights) || fight_restarted()) && draw_from) renderer_forget(); sound_tick(0);
+        if (in_arena) arena_update(eye_matrix);
+        if (report && !menu_running() && i % report == 0) fight_report(i);
         if (draw_from && i >= draw_from && i + 1 < before) {       /* as in play: a picture for every tick */
-            game_view(vp, lights, (float)w / h);
-            if (arena) arena_camera(eye_matrix);
-            arena_update(eye_matrix);
+            game_view(vp, lights, renderer_shape());
+            if (in_arena) arena_camera(eye_matrix);
+            if (in_arena) arena_update(eye_matrix);
             models = scene(&model_count);
             sprites_gather();
             renderer_draw(models, model_count, lights, vp);
@@ -336,11 +381,11 @@ int main(int argc, char** argv) {
     if (dump) return !stage_dump(dump_which, dump);
     if (window_test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a hidden window never has the focus */
     if (!draw_from && !renderer_start(w, h, window_test ? 2 : !shot && !bench)) return 1;
-    if (fighting) game_view(vp, lights, (float)w / h); else if (!view) camera(vp, lights);
-    if (arena) arena_camera(eye_matrix);
+    if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
+    if (in_arena) arena_camera(eye_matrix);
     if (frame >= 0) stage_play(2, frame, second_frame);
-    arena_update(eye_matrix);
-    for (int i = 0; i < before; i++) { stage_step(1); arena_update(eye_matrix); }
+    if (in_arena) arena_update(eye_matrix);
+    for (int i = 0; i < before; i++) { stage_step(1); if (in_arena) arena_update(eye_matrix); }
     if (fighting) sprites_gather();
     if (shot) {
         renderer_draw(models, model_count, lights, vp);
@@ -348,7 +393,7 @@ int main(int argc, char** argv) {
     }
     if (bench) {
         Uint64 t = SDL_GetTicksNS();
-        for (int i = 0; i < bench; i++) { stage_step(1); arena_update(eye_matrix); }
+        for (int i = 0; i < bench; i++) { stage_step(1); if (in_arena) arena_update(eye_matrix); }
         printf("animation and arena: %.3f ms a frame\n", (SDL_GetTicksNS() - t) / 1e6 / bench);
         printf("drawing %dx%d, 4x edge smoothing: %.3f ms a frame\n", w, h, renderer_gpu_ms(bench, models, model_count, lights, vp));
     }
@@ -376,14 +421,14 @@ int main(int argc, char** argv) {
                 for (owed += step; owed >= 1; owed -= 1) {
                     for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i));
                     fight_step();
-                    if (fight_restarted()) renderer_forget();
+                    if (moved_on(lights) || fight_restarted()) renderer_forget();
                     ticks++;
-                    if (report && ticks % report == 0) fight_report(ticks);
+                    if (report && !menu_running() && ticks % report == 0) fight_report(ticks);
                 }
             } else if (step > 0) stage_step(step);
-            if (fighting) game_view(vp, lights, (float)w / h); else if (!view) camera(vp, lights);
-            if (arena) arena_camera(eye_matrix);
-            arena_update(eye_matrix);
+            if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
+            if (in_arena) arena_camera(eye_matrix);
+            if (in_arena) arena_update(eye_matrix);
             models = scene(&model_count);
             if (fighting) sprites_gather();
             renderer_draw(models, model_count, lights, vp);

@@ -6,9 +6,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 ## What works today
 
-This is an early version, not the whole game: practice fights between Scorpion and Sub-Zero in two arenas (Beetle Lair and Falling Cliffs), for one or two people, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music.
+This is an early version, not the whole game: fights between Scorpion and Sub-Zero in two arenas (Beetle Lair and Falling Cliffs), against the computer or another person, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music. The original's character select, arena picker, pause menu and move list work.
 
-There are no menus, other characters or computer opponent yet. It runs only on Macs with Apple silicon; Windows is planned.
+The other characters are dark on the select screen and can't be chosen yet. There is no main menu, opponent tower or other game mode. It runs only on Macs with Apple silicon; Windows is planned.
 
 ## Which discs you need
 
@@ -45,10 +45,19 @@ There are no menus, other characters or computer opponent yet. It runs only on M
 
    ```sh
    ./build.sh
-   ./scorpion --arena data/beetlelair.ssf --fight SCORPION SUB-ZERO
+   ./scorpion
    ```
 
-The other arena is `data/fallingcliff.ssf`. Swap the two names to play as Sub-Zero.
+After updating with `git pull`, run steps 3 and 4 again.
+
+This opens the character select against the computer. A second player joins there by pressing Start.
+
+| Option | What it does |
+|---|---|
+| `--versus` | Character select for two players |
+| `--skill 0` to `--skill 4` | How hard the computer fights; 2 is the original's default |
+| `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the other arena is `data/fallingcliff.ssf` |
+| `--deep-blacks` | Darker blacks than the PS2 version |
 
 ## Controls
 
@@ -60,6 +69,9 @@ The other arena is `data/fallingcliff.ssf`. Swap the two names to play as Sub-Ze
 | Change style | U | Keypad 7 | L1 |
 | Throw | O | Keypad 9 | R1 |
 | Pick up | Y | Keypad 1 | L2 |
+| Start, pause | Return | Keypad Enter | Start |
+
+In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. On the select screen, throw opens the arena picker.
 
 Controllers go to player 1 first, then player 2. Esc quits.
 

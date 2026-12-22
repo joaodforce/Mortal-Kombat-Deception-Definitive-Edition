@@ -217,7 +217,7 @@ static Bank* load(const char* name) {
     f = SDL_LoadFile(path, &size);
     b = calloc(1, sizeof *b);
     snprintf(b->name, sizeof b->name, "%s", name);
-    if (f == 0 || size < 20 || memcmp(f, "BANK", 4)) { fprintf(stderr, "no sounds in %s\n", path); SDL_free(f); }
+    if (f == 0 || size < 20 || memcmp(f, "BANK", 4)) { if (!strstr(path, "shell_music")) fprintf(stderr, "no sounds in %s\n", path); SDL_free(f); }     /* the PS2 streams that one */
     else {
         b->wave_count = f[1]; b->sound_count = f[2]; b->command_count = f[3]; b->id_count = f[4];
         b->waves = (Wave*)(f + 5); b->sounds = (Sound*)(b->waves + f[1]); b->commands = (Command*)(b->sounds + f[2]);

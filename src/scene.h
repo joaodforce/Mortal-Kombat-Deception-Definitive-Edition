@@ -55,7 +55,7 @@ typedef struct SceneModel {
 
 
 /* sprites.c: flat pictures, particles and text, in the order they were asked for */
-typedef struct SpriteVertex { float pos[3], uv[2]; unsigned char color[4]; } SpriteVertex;
+typedef struct SpriteVertex { float pos[3], uv[2]; unsigned char color[4]; float box[4]; /* the part of the picture to stay in */ } SpriteVertex;
 typedef struct SpriteBatch {
     int first, quads;
     const unsigned char* pixels;    /* 0 is plain white */
@@ -82,10 +82,11 @@ int engine_start(void);             /* assets.c; once, before anything is loaded
 
 /* fight.c: the game's own fighting code; look is 0 to 3: costume times two, plus one for the other colours */
 enum { PAD_ITEM = 1, PAD_BLOCK = 2, PAD_STYLE = 4, PAD_THROW = 8, PAD_2 = 0x10, PAD_4 = 0x20, PAD_3 = 0x40, PAD_1 = 0x80,
-       PAD_START_ = 0x800, PAD_UP = 0x1000, PAD_RIGHT = 0x2000, PAD_DOWN = 0x4000, PAD_LEFT = 0x8000 };
+       PAD_START = 0x800, PAD_UP = 0x1000, PAD_RIGHT = 0x2000, PAD_DOWN = 0x4000, PAD_LEFT = 0x8000 };
 void fight_prepare(unsigned int seed);           /* before the arena */
 void fight_walls(void);
-int fight_start(const char* first, const char* second, int first_look, int second_look, int practice);
+void computer_skill(int difficulty, int step);      /* 0 to 4, as in the game's settings, and 0 to 7 up the ladder */
+int fight_start(const char* first, const char* second, int first_look, int second_look, int practice, int computer);   /* computer: 1 for the first fighter, 2 for the second, 3 for both */
 void fight_buttons(int pad, unsigned int buttons);
 void fight_step(void);              /* a 60th of a second */
 int fight_restarted(void);          /* true once after a rematch began */
@@ -93,8 +94,21 @@ void fight_report(int tick);
 void fight_middle(float at[3], float* apart);
 void fight_camera(float eye[4][4], float window[2]);
 
+/* menus.c: the select screen; the arena's file, and for each side the fighter's number in the game's list, costume and colours, and whether the computer plays it */
+typedef struct MenuChoice { int ready, fighter[2], look[2], computer[2]; const char* arena; } MenuChoice;
+void menu_start(int against_computer);
+int menu_running(void);
+void menu_done(int chosen);             /* 0: the player went back */
+int menu_choice(MenuChoice* to);        /* 1 once everything is chosen, 2 to show the screen anew */
+void menu_next_opponent(MenuChoice* now);
+const char* fighter_name(int number);
+void fight_leaves_for_menu(int yes);    /* after a match, back to the select screen instead of a rematch */
+void game_back_to_clean(void);          /* before any menu or arena */
+int fight_wants_menu(void);             /* 1 once when it is time for that, 2 when a win against the computer leads to the next fight */
+
 /* arena.c */
 int arena_load(const char* file, SceneLights* lights);
+void arena_none(SceneLights* lights, float light);      /* for menus */
 void arena_camera(const float eye[4][4]);
 void arena_update(const float eye[4][4]);
 void arena_state(void);
@@ -109,6 +123,8 @@ int renderer_save(const char* path);
 void renderer_deep_blacks(void);       /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);
+void renderer_narrow(int on);      /* 4:3 in the middle, for menus */
+float renderer_shape(void);
 int renderer_height(void);
 void renderer_stop(void);
 #endif

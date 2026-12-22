@@ -1,0 +1,242 @@
+/* The menus' screens, as the PS2 disc has them: tables that point at each other with 32-bit offsets. The console turned
+   the offsets into addresses in place; an address takes twice the room here, so the tables are built anew
+   (ScreenInstancer::LoadSetData and what it calls). Texts and animation keys hold no addresses and are used where they are. */
+#include "mwScreenEngine/Screen.h"
+#include "mwScreenEngine/ScreenObject.h"
+#include "mwScreenEngine/ScreenPoly.h"
+#include "mwScreenEngine/ScreenSet.h"
+#include "mwScreenEngine/ScreenText.h"
+#include "mwScreenEngine/ScreenUtil.h"
+#include <stdio.h>
+#include <string.h>
+
+extern "C" { void* game_alloc(size_t size); void game_free(void* p); }
+
+/* What the menus make with new lives in the game's memory, so that a snapshot holds it too. */
+void* operator new(size_t size) { return game_alloc(size); }
+extern "C" void __cxa_pure_virtual(void) { fprintf(stderr, "a menu part without its code was called\n"); __builtin_trap(); }
+void operator delete(void* p) throw() { game_free(p); }
+
+typedef unsigned int Off;       /* an offset from the start of its screen; 0 is nothing */
+
+namespace {
+
+struct Reader {
+    unsigned char* base;
+    SEStringTable_t* strings;
+    struct Seen { Off at; void* made; }* seen;       /* what was read already: things are pointed at from several places */
+    int count, room;
+
+    Off word(Off at) const { Off v; memcpy(&v, base + at, 4); return v; }
+    void* find(Off at) const { for (int i = at & (room - 1); room && seen[i].at; i = (i + 1) & (room - 1)) if (seen[i].at == at) return seen[i].made; return 0; }
+    void keep(Off at, void* made) {
+        if (count * 2 >= room) {
+            Seen* old = seen; int had = room;
+            room = room ? room * 2 : 1024; seen = (Seen*)game_alloc(room * sizeof *seen); count = 0;
+            for (int i = 0; i < had; i++) if (old[i].at) keep(old[i].at, old[i].made);
+            game_free(old);
+        }
+        int i = at & (room - 1);
+        while (seen[i].at) i = (i + 1) & (room - 1);
+        seen[i].at = at; seen[i].made = made; count++;
+    }
+    /* room for a thing that ends in a list of n; its first entry is part of the thing */
+    template <class T> T* make(Off at, size_t more = 0) { T* t = (T*)game_alloc(sizeof(T) + more); keep(at, t); return t; }
+    char* text(Off number) const { return number < strings->count ? strings->strings[number] : 0; }
+
+    SEStringTable_t* string_table(Off at) {
+        Off n = word(at);
+        SEStringTable_t* t = make<SEStringTable_t>(at, n * sizeof(char*));
+        t->count = n;
+        for (Off i = 0; i < n; i++) { Off s = word(at + 4 + 4 * i); t->strings[i] = s ? (char*)base + s : 0; }
+        return t;
+    }
+
+    SEAttributes_t* attributes(Off at) {
+        if (at == 0) return 0;
+        if (void* known = find(at)) return (SEAttributes_t*)known;
+        Off n = word(at);
+        SEAttributes_t* list = make<SEAttributes_t>(at, n * sizeof(void*));
+        list->count = n;
+        for (Off i = 0; i < n; i++) {
+            Off a = word(at + 4 + 4 * i), type = word(a), value = word(a + 4);
+            SEBaseAttribute_T* one = (SEBaseAttribute_T*)game_alloc(sizeof *one);
+            one->type = type; one->value = value;
+            if (type == 4 || type == 7) one->value = (unsigned long)text(value);
+            if (type == 5 || type == 6) one->value = (unsigned long)element(value);
+            list->attributes[i] = one;
+        }
+        return list;
+    }
+
+    ScreenEventList* events(Off at) {
+        if (at == 0) return 0;
+        Off n = word(at);
+        ScreenEventList* list = (ScreenEventList*)game_alloc(sizeof *list + n * sizeof(void*));
+        list->count = n;
+        for (Off i = 0; i < n; i++) {
+            Off e = word(at + 4 + 4 * i), actions = e ? word(e + 4) : 0;
+            if (e == 0) continue;
+            SEEvent_t* event = (SEEvent_t*)game_alloc(sizeof *event + actions * sizeof(SEAction_t));
+            memcpy(event, base + e, 12);
+            for (Off k = 0; k < actions; k++) {
+                memcpy(&event->actions[k], base + e + 12 + 16 * k, 12);
+                event->actions[k].attrs = attributes(word(e + 12 + 16 * k + 12));
+            }
+            list->events[i] = (ScreenEvent*)event;
+        }
+        return list;
+    }
+
+    SEElements_t* elements(Off at) {
+        if (at == 0) return 0;
+        if (void* known = find(at)) return (SEElements_t*)known;
+        Off n = word(at);
+        SEElements_t* list = make<SEElements_t>(at, n * sizeof(void*));
+        list->count = n;
+        for (Off i = 0; i < n; i++) list->entries[i] = element(word(at + 4 + 4 * i));
+        return list;
+    }
+
+    SEBaseElement_t* element(Off at) {
+        if (at == 0) return 0;
+        if (void* known = find(at)) return (SEBaseElement_t*)known;
+        switch (word(at)) {
+        case kScreenTagOBJ: case kScreenTagGROP: {
+            SEObject_t* o = make<SEObject_t>(at);
+            memcpy(o, base + at, 8);
+            o->flags = word(at + 12);
+            o->events = events(word(at + 16));
+            if (word(at + 20)) { o->transform = (SETransform*)game_alloc(sizeof(SETransform)); memcpy(o->transform, base + word(at + 20), sizeof(SETransform)); }
+            o->children = elements(word(at + 24));
+            if (Off c = word(at + 28)) {
+                o->classInfo = (SEObjectClassInfo*)game_alloc(sizeof(SEObjectClassInfo));
+                o->classInfo->typeId = word(c);
+                o->classInfo->params = attributes(word(c + 4));
+            }
+            return (SEBaseElement_t*)o;
+        }
+        case kScreenTagPOLY: {
+            SEPoly_t* p = make<SEPoly_t>(at);
+            memcpy(p, base + at, 8);
+            memcpy(&p->flags, base + at + 12, 0x70 - 12);
+            p->textureString = text(word(at + 0x70));
+            return (SEBaseElement_t*)p;
+        }
+        case kScreenTagTEXT: {
+            SEText_t* t = make<SEText_t>(at);
+            memcpy(t, base + at, 8);
+            t->unk0c = word(at + 12);
+            t->string0 = text(word(at + 16)); t->string1 = text(word(at + 20));
+            memcpy(&t->posX, base + at + 24, 26);
+            return (SEBaseElement_t*)t;
+        }
+        default: {      /* a particle or a model: numbers after the first three words */
+            SEBaseElement_t* e = make<SEBaseElement_t>(at, 64);
+            memcpy(e, base + at, 8);
+            memcpy(e + 1, base + at + 12, 64);
+            return e;
+        }
+        }
+    }
+
+    SEAnimControls_t* controls(Off at) {
+        Off n = word(at);
+        SEAnimControls_t* list = (SEAnimControls_t*)game_alloc(sizeof *list + n * sizeof(void*));
+        list->count = n;
+        for (Off i = 0; i < n; i++) {
+            Off c = word(at + 4 + 4 * i), k = word(c + 24), keys = word(k);
+            ScreenAnimControl* control = (ScreenAnimControl*)game_alloc(sizeof *control);
+            memcpy(control, base + c, 24);
+            control->m_keys = (SEAnimKeys_t*)game_alloc(sizeof(SEAnimKeys_t) + keys * sizeof(void*));
+            control->m_keys->count = keys;
+            for (Off j = 0; j < keys; j++) control->m_keys->keys[j] = (ScreenAnimKey*)(base + word(k + 4 + 4 * j));
+            list->controls[i] = control;
+        }
+        return list;
+    }
+
+    SEAnimSceneData_t* movement(Off at) {
+        if (void* known = find(at)) return (SEAnimSceneData_t*)known;
+        Off n = word(at + 8);
+        SEAnimSceneData_t* d = make<SEAnimSceneData_t>(at, n * sizeof(SEAnimTrack_t));
+        d->flags = 1; d->trackCount = n;
+        for (Off i = 0; i < n; i++) {
+            Off t = at + 12 + 12 * i, e = word(t + 8), count = word(e);
+            SEAnimEffects_t* list = (SEAnimEffects_t*)game_alloc(sizeof *list + count * sizeof(void*));
+            memcpy(&d->tracks[i], base + t, 8);
+            d->tracks[i].effects = list;
+            list->count = count;
+            for (Off k = 0; k < count; k++) {
+                Off f = word(e + 4 + 4 * k);
+                list->effects[k] = (ScreenAnimEffect*)game_alloc(sizeof(ScreenAnimEffect));
+                memcpy(list->effects[k], base + f, 12);
+                list->effects[k]->m_tracks = controls(word(f + 12));
+            }
+        }
+        return d;
+    }
+
+    SEAnimBlock_t* scenes(Off at) {
+        if (at == 0) return 0;
+        Off n = word(at);
+        SEAnimBlock_t* b = (SEAnimBlock_t*)game_alloc(sizeof *b + n * sizeof(ScreenAnimScene));
+        b->count = n;
+        for (Off i = 0; i < n; i++) {
+            Off s = at + 4 + 24 * i;
+            memcpy(&b->scenes[i], base + s, 12);
+            b->scenes[i].m_flags = 0x20;
+            b->scenes[i].m_elements = elements(word(s + 16));
+            b->scenes[i].m_data = movement(word(s + 20));
+            b->scenes[i].CalculateMaxTime();
+        }
+        return b;
+    }
+
+    SEScreen_t* screen() {
+        SEScreen_t* s = (SEScreen_t*)game_alloc(sizeof *s);
+        memcpy(s, base, 12);
+        strings = s->strings = string_table(word(20));
+        s->objects = (SEObject_t*)element(word(12));
+        s->animScenes = scenes(word(16));
+        return s;
+    }
+};
+
+}
+
+int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, void* unused) {
+    unsigned char* file = (unsigned char*)data;
+    unsigned int head[5];
+    Screen blank;
+    if (data == 0) return 0;
+    memcpy(head, file, sizeof head);        /* 'SSET', version, where the screens' list is, texts, how many */
+    if (head[0] != 'SSET') { fprintf(stderr, "%s is not a set of screens\n", set->GetName()); return 0; }
+    int n = head[4];
+    SEScreenSet_t* made = (SEScreenSet_t*)game_alloc(sizeof *made + n * sizeof(char*));
+    made->magic = 'DONE'; made->numScreens = n;
+    made->screens = (SEScreen_t**)game_alloc(n * sizeof(void*));
+    set->m_numScreens = n;
+    set->m_screens = (Screen*)ScreenUtil::Malloc(n * sizeof(Screen), 0, (char*)"SS-Screens");
+    for (int i = 0; i < n; i++) {
+        unsigned int name, at;
+        Screen* screen = &set->m_screens[i];
+        memcpy(&name, file + 20 + 4 * i, 4);
+        memcpy(&at, file + head[2] + 4 * i, 4);
+        memcpy((void*)screen, (void*)&blank, sizeof blank);
+        made->names[i] = (char*)file + name;
+        screen->SetName(made->names[i]);
+        screen->m_set = set;
+        if (at == 0) continue;
+        Reader r = {file + at, 0, 0, 0, 0};
+        SEScreen_t** to = &made->screens[i];
+        *to = r.screen();
+        game_free(r.seen);
+        screen->m_data = *to;
+        CreateScreen(screen, *to);
+    }
+    set->m_inited = 1;
+    set->m_setData = made;
+    set->DoneLoadingScreens();
+    return 1;
+}

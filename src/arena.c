@@ -480,6 +480,15 @@ static void load_arena_effects(MkObj* back) {
     active_cmdscript = before;
 }
 
+/* No place at all, for menus that show a model of their own, evenly lit. */
+void arena_none(SceneLights* lights, float light) {
+    scene_lights = lights;
+    lights->near_clip = 0.25f; lights->far_clip = 125;     /* as init_camera sets them */
+    memset(lights->scenery_shine_color, 0, 16);
+    for (int i = 0; i < 3; i++) lights->scenery_ambient[i] = light;
+    start_uv_scroll_proc();
+}
+
 int arena_load(const char* path, SceneLights* lights) {
     unsigned char *keep = asset_file, *data = 0;
     unsigned int* head;
@@ -676,7 +685,7 @@ void arena_update(const float eye[4][4]) {
     memcpy(scene_lights->shadow_axes[2], &ShadowDirectionMatrix.at, 12);
     scene_lights->shadow_strength = ShadowStrength;
     show_glows();
-    if (table->flags70 & 1) scene_lights->shadow_floor = level->ground;
+    if (table && table->flags70 & 1) scene_lights->shadow_floor = level->ground;
     if (getenv("MKD_STATE") && listed++ == 0) list_state();
 }
 
@@ -687,6 +696,11 @@ static void list_state(void) {
         printf("object %d %x sobjs %p %p frames %p %p %p flags %x pos %.2f %.2f %.2f frame at %.2f %.2f %.2f\n", i, owners[i]->oid, mine, first, owners[i]->frame, first ? first->frame : 0,
                atomics[i]->object.parent, first ? first->flags_word_08 : 0, first ? first->pos.x : 0, first ? first->pos.y : 0, first ? first->pos.z : 0,
                owners[i]->frame->modelling.pos.x, owners[i]->frame->modelling.pos.y, owners[i]->frame->modelling.pos.z);
+    }
+    for (int i = 0; getenv("MKD_BOUNDS") && i < count; i++) {
+        NativeMesh* m = list[i].mesh; float a[3] = {1e9f, 1e9f, 1e9f}, b[3] = {-1e9f, -1e9f, -1e9f};
+        for (unsigned v = 0; m && v < m->vertex_count; v++) for (int k = 0; k < 3; k++) { float x = m->vertices[v].pos[k]; if (x < a[k]) a[k] = x; if (x > b[k]) b[k] = x; }
+        printf("part %d: %g..%g %g..%g %g..%g hidden %d\n", i, a[0], b[0], a[1], b[1], a[2], b[2], list[i].hidden);
     }
     for (int i = 0; i < count; i++) {
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomics[i]);
