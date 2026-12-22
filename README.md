@@ -75,4 +75,4 @@ Fatalities work as in the original: when the opponent is dizzy, enter the whole 
 ## More
 
 - [Decisions](docs/DECISIONS.md): why the port is built this way, how it works, and what is missing.
-- [NOTICE](NOTICE.md): where the code comes from and who owns what.
+- [NOTICE](NOTICE.md): where the code comes from and who owns what. Our own code is under the [MIT licence](LICENSE).

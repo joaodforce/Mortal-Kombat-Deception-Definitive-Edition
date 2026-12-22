@@ -18,4 +18,4 @@ What this repository does contain from others:
 
 [ps2-native-recomp](docs/DECISIONS.md#why-not-a-recompilation) (GPL-3.0) served as a reference for how the PS2 version looks. None of its code is here.
 
-No licence has been chosen yet for the code written for this project.
+The code written for this project is under the [MIT licence](LICENSE). That covers only our own work: not the original game, not the projects above, and not the parts of theirs that `patches/` and `src/borrowed.c` quote or follow.
