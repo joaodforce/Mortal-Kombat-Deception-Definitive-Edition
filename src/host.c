@@ -6,6 +6,8 @@
 #include "platform/main.h"
 #include "runtime/mk_mem.h"
 #include "runtime/wide.h"
+#include "platform/display.h"
+#include "platform/fog.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,4 +83,9 @@ int __abs(int x) { return x < 0 ? -x : x; }
 /* The size the game lays its screen out in. */
 int screen_width = 640, screen_height = 480;
 
-
+/* The picture's empty background and its distance fog, set by arenas and by fatalities (platform/display.c, fog.c). */
+RwRGBA background_color = {0, 0, 0, 0};
+void set_background_color(int red, int green, int blue, int alpha) {
+    background_color.red = red; background_color.green = green; background_color.blue = blue; background_color.alpha = 255;
+}
+int is_pal_mode(void) { return 0; }         /* both discs are the USA ones */

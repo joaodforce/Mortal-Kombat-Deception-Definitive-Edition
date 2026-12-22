@@ -81,6 +81,8 @@ The game assumes that an address fits in 32 bits, and its scripts and tables sto
 
 Instead, all of the game's memory sits in the same 4 GB region as the program. The upper half of every address is then the same, and `WIDE()` in `compat/runtime/wide.h` puts it back. Structures that scripts share with C get 32-bit twins.
 
+Byte order matters too. Scripts set an object's flags by number, and the GameCube counts them from the other end of the word than a Mac or PS2 does.
+
 Two more pieces depend on the machine:
 
 - **Processes.** The game runs hundreds of small tasks that can sleep in the middle of a function. The original switched between them in assembly, and `src/proc.c` does the same for Apple silicon.
@@ -93,6 +95,8 @@ Two more pieces depend on the machine:
 - A fighter on the right side is the same model with everything mirrored.
 - The strength of the ice reflection comes from the PS2 code. How it mixes and mirrors was fitted to pictures of the PS2 version.
 - In the practice arena, we checked all 136 parts against the original's memory.
+
+- During a finishing move the scenery fades to black with distance, over half a second. Fighters and blood keep their full colour. We checked this against a finishing move in the PS2 version.
 
 "Finish him" is placed relative to the original 640-wide screen. Following the window's width had pushed it up over the health bars.
 
@@ -109,7 +113,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **Setup:** GameCube only.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
 - **Game:** the computer opponent, menus, other characters and arenas, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
-- **Picture:** point lights (the glow of impacts and projectiles), cloth that moves, swaying flags, highlights on scenery, animated flames, glass shards and arena background colours.
+- **Picture:** point lights (the glow of impacts and projectiles), the lamp on torn-off pieces, cloth that moves, swaying flags, highlights on scenery, animated flames and glass shards.
 - **Not compared with the original yet:** sound by ear, reflections on weapons, and the timing of the falling cliff.
 
 ## Working on it

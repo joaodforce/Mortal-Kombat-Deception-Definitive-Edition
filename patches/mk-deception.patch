@@ -1921,7 +1921,7 @@ index c442409..748c08a 100644
  }
  
 diff --git a/src/runtime/script_functions.c b/src/runtime/script_functions.c
-index f4c1588..82d3b65 100644
+index f4c1588..cd949d9 100644
 --- a/src/runtime/script_functions.c
 +++ b/src/runtime/script_functions.c
 @@ -1,3 +1,6 @@
@@ -1931,7 +1931,67 @@ index f4c1588..82d3b65 100644
  #include "dolphin/types.h"
  #include "runtime/script_functions.h"
  #include "platform/main.h"
-@@ -299,8 +302,18 @@ static void _get_limb_obj(void) {
+@@ -220,12 +223,19 @@ static void _anim_pdata_for_proc(void) {
+     active_cmdscript->registers[0].pointer = pdata;
+ }
+ 
++/* A flag's number is its place in the structure. Big-endian compilers fill a word from the top bit, others from the bottom. */
++#ifdef MKD_NATIVE
++#define FLAG_SHIFT(n) (n)
++#else
++#define FLAG_SHIFT(n) (31 - (n))
++#endif
++
+ static void _set_bonematcher_flag(void) {
+     BoneMatcherState* matcher;
+     int shift;
+ 
+     matcher = current_args->slots[0].pointer;
+-    shift = 31 - current_args->slots[1].i;
++    shift = FLAG_SHIFT(current_args->slots[1].i);
+     if (current_args->slots[2].i != 0) {
+         matcher->flags_word_08 = matcher->flags_word_08 | (1U << shift);
+     } else {
+@@ -239,8 +249,7 @@ static void _get_bonematcher_flag(void) {
+     int shift;
+ 
+     args = current_args;
+-    shift = 31;
+-    shift -= args->slots[1].i;
++    shift = FLAG_SHIFT(args->slots[1].i);
+     matcher = args->slots[0].pointer;
+     active_cmdscript->registers[0].i =
+         (matcher->flags_word_08 & (1U << shift)) != 0;
+@@ -256,8 +265,7 @@ static void _get_plyr_pdata_flag(void) {
+     int shift;
+ 
+     args = current_args;
+-    shift = 31;
+-    shift -= args->slots[1].i;
++    shift = FLAG_SHIFT(args->slots[1].i);
+     pdata = args->slots[0].pointer;
+     active_cmdscript->registers[0].i =
+         (pdata->state_flags_word & (1U << shift)) != 0;
+@@ -268,7 +276,7 @@ static void _set_obj_flag(void) {
+     int shift;
+ 
+     object = current_args->slots[0].pointer;
+-    shift = 31 - current_args->slots[1].i;
++    shift = FLAG_SHIFT(current_args->slots[1].i);
+     if (current_args->slots[2].i != 0) {
+         object->flags_word_08 = object->flags_word_08 | (1U << shift);
+     } else {
+@@ -282,8 +290,7 @@ static void _get_obj_flag(void) {
+     int shift;
+ 
+     args = current_args;
+-    shift = 31;
+-    shift -= args->slots[1].i;
++    shift = FLAG_SHIFT(args->slots[1].i);
+     object = args->slots[0].pointer;
+     active_cmdscript->registers[0].i =
+         (object->flags_word_08 & (1U << shift)) != 0;
+@@ -299,8 +306,18 @@ static void _get_limb_obj(void) {
      active_cmdscript->registers[0].pointer = object;
  }
  
@@ -1951,7 +2011,7 @@ index f4c1588..82d3b65 100644
  
      if (object != 0) {
          return object->instance == ref->instance ? object : 0;
-@@ -313,7 +326,7 @@ static void _destroy_item_obj(void) {
+@@ -313,7 +330,7 @@ static void _destroy_item_obj(void) {
      MkHdrLatch* ref = args->slots[0].pointer;
  
      if (script_live_item_object(ref) != 0) {
@@ -1960,7 +2020,7 @@ index f4c1588..82d3b65 100644
          if (object->instance != 0) {
              MkHdrVtable* vtable = object->typed_vtbl;
              vtable->destroy(object);
-@@ -334,7 +347,7 @@ static void _init_item_obj(void) {
+@@ -334,7 +351,7 @@ static void _init_item_obj(void) {
  static void _ck_item_obj(void) {
      struct ScriptRawArgs* args = current_args;
      MkHdrLatch* ref = args->slots[0].pointer;
@@ -1969,7 +2029,7 @@ index f4c1588..82d3b65 100644
  
      active_cmdscript->registers[0].pointer = object;
  }
-@@ -345,10 +358,12 @@ static void _insert_item_obj(void) {
+@@ -345,10 +362,12 @@ static void _insert_item_obj(void) {
  
      object = current_args->slots[0].pointer;
      ref = current_args->slots[1].pointer;

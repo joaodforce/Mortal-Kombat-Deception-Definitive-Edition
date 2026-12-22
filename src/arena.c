@@ -12,6 +12,8 @@
 #include "runtime/mk_pebble.h"
 #include "game/game_info.h"
 #include "game/bgnd_types.h"
+#include "platform/display.h"
+#include "platform/fog.h"
 #include "runtime/cam.h"
 #include "rw/rwengine.h"
 #include "rw/rpmatfx.h"
@@ -469,7 +471,7 @@ int arena_load(const char* path, SceneLights* lights) {
         ShadowStrength = level->shadow_strength;
         lights->shadow_floor = level->ground;
     }
-    for (int c = 0; c < 3; c++) lights->back[c] = table->back[c] / 255.0f;
+    set_background_color(table->back[0], table->back[1], table->back[2], table->back[3]);
     lights->near_clip = table->near_clip; lights->far_clip = table->far_clip2 > table->far_clip ? table->far_clip2 : table->far_clip;    /* the sky is further */
 
     native_missing_ok = 1;
@@ -525,6 +527,10 @@ void arena_update(const float eye[4][4]) {
             m->right.x = m->at.z; m->right.y = 0; m->right.z = -m->at.x;
         }
     }
+    scene_lights->back[0] = background_color.red / 255.0f; scene_lights->back[1] = background_color.green / 255.0f; scene_lights->back[2] = background_color.blue / 255.0f;
+    /* full fog at the end of the camera's view, which fatalities pull in to 10 units */
+    for (int c = 0; c < 3; c++) scene_lights->fog[c] = fog_color_real[c];
+    scene_lights->fog[3] = fog_on != 0 && Camera != 0; scene_lights->fog_from = fog_distance; if (Camera) scene_lights->fog_to = Camera->farPlane;
     forget_dead();
     update_objects();
     for (int i = 0; i < count; i++) {

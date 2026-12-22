@@ -25,6 +25,7 @@ typedef struct SceneLights {
     float ambient[4];
     float shine_dir[4], shine_color[4];     /* the light the highlights come from */
     float scenery_ambient[4], back[4], near_clip, far_clip;
+    float fog[4], fog_from, fog_to;         /* scenery fades to this colour with distance; w is 1 when it does */
     /* the fighters' shadows: the lamp's right, up and forward, how dark, and the floor they fall on */
     float shadow_axes[3][4], shadow_strength, shadow_floor;
 } SceneLights;

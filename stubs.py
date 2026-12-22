@@ -21,9 +21,9 @@ static long missing(const char* name, int* told, int process) {
     if (process) __asm__ volatile("fmov s0, #-1.0" ::: "d0"); else __asm__ volatile("movi d0, #0" ::: "d0");
     return 0;
 }''')
-# Not needed in a fight: training mode's and Konquest's bookkeeping, a debug clock, the ladder, and drawing set-up that
-# our own renderer replaces. They answer 0 without a word.
-quiet = re.compile('trial_|get_konquest_|get_ladder_position$|debug_get_usec_timer$|init_shadow_system$|SetupShadowPlayerPipeline$|update_camera_facing_matrix$')
+# Not needed in a fight: training mode's and Konquest's bookkeeping, a debug clock, the ladder, the Krypt's
+# wagers, the attract mode's pages, and drawing set-up that our own renderer replaces. They answer 0 without a word.
+quiet = re.compile('trial_|get_konquest_|get_ladder_position$|debug_get_usec_timer$|init_shadow_system$|SetupShadowPlayerPipeline$|update_camera_facing_matrix$|ck_restore_kiddy$|atm_reset_current_page$|update_fog_render_states$|set_render_state$')
 for name in missing:
     if name == 'native_missing_ok': continue
     if quiet.match(name) and name in calls: print(f'long {name}(void) {{ __asm__ volatile("movi d0, #0" ::: "d0"); return 0; }}')

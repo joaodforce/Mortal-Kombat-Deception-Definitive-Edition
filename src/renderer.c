@@ -19,7 +19,7 @@ typedef struct VertexFrame {
     float bones[160][4][4];
 } VertexFrame;
 
-typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4]; } SceneryFrame;
+typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4]; } SceneryFrame;
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
 
@@ -68,19 +68,21 @@ static const char shader_source[] =
 "  if (t.a * s.color.a <= 0.0) discard_fragment();\n"
 "  return float4(t.rgb * in.light + s.shine.rgb * (t.a * spot), t.a * s.color.a); }\n"
 /* scenery: colours baked into the vertices, plus the arena's ambient light */
-"struct SceneryFrame { float4x4 vp, world; float4 color, ambient, slide; };\n"
+"struct SceneryFrame { float4x4 vp, world; float4 color, ambient, slide, fog, fog_range; };\n"
 "struct SIn { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float2 uv2 [[attribute(2)]]; float4 color [[attribute(3)]]; };\n"
-"struct SOut { float4 pos [[position]]; float2 uv, uv2; float4 color; };\n"
+"struct SOut { float4 pos [[position]]; float2 uv, uv2; float4 color; float clear; };\n"
 "vertex SOut scenery_vertex(SIn v [[stage_in]], constant SceneryFrame& f [[buffer(0)]]) {\n"
 "  SOut o; o.pos = f.vp * (f.world * float4(v.pos, 1)); o.uv = v.uv + f.slide.xy; o.uv2 = v.uv2 + f.slide.zw;\n"
 /* a baked 128 is full strength, so colours can go to twice the picture's own */
 "  float4 baked = v.color * (255.0 / 128.0);\n"
-"  o.color = float4(min(baked.rgb * f.ambient.a + f.ambient.rgb, 255.0 / 128.0), min(baked.a, 1.0)) * f.color; return o; }\n"
+"  o.color = float4(min(baked.rgb * f.ambient.a + f.ambient.rgb, 255.0 / 128.0), min(baked.a, 1.0)) * f.color;\n"
+/* distance fog; fighters, blood and pools do not get it, as on the PS2 */
+"  o.clear = f.fog.w > 0 ? (f.fog_range.y - o.pos.w) * f.fog_range.x : 1.0; return o; }\n"
 "fragment float4 scenery_fragment(SOut in [[stage_in]], texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]],\n"
-"    texture2d<float> shadow [[texture(1)]], sampler shadow_smp [[sampler(1)]]) {\n"
+"    texture2d<float> shadow [[texture(1)]], sampler shadow_smp [[sampler(1)]], constant SceneryFrame& f [[buffer(0)]]) {\n"
 "  float4 c = base.sample(smp, in.uv) * in.color;\n"
 "  if (c.a <= 0.0) discard_fragment();\n"
-"  return float4(c.rgb * shadow.sample(shadow_smp, in.uv2).a, c.a); }\n";
+"  return float4(mix(f.fog.rgb, c.rgb * shadow.sample(shadow_smp, in.uv2).a, saturate(in.clear)), c.a); }\n";
 
 static const char shadow_source[] =
 "#include <metal_stdlib>\n using namespace metal;\n"
@@ -353,7 +355,7 @@ int renderer_start(int w, int h, int show_window) {
     SDL_ReleaseGPUShader(gpu, p.vertex_shader);
     SDL_ReleaseGPUShader(gpu, p.fragment_shader);
     scenery_vertex = shader("scenery_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
-    scenery_fragment = shader("scenery_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 2);
+    scenery_fragment = shader("scenery_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 2);
     if (!scenery_vertex || !scenery_fragment) return fail("scenery shaders");
     return 1;
 }
@@ -569,6 +571,9 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     ModelBuffers* b = model->mesh->gpu;
     memcpy(frame.view_projection, vp, sizeof frame.view_projection);
     memcpy(frame.world, model->world, sizeof frame.world);
+    memcpy(frame.fog, lights->fog, sizeof frame.fog);
+    float depth = lights->fog_to - lights->fog_from;
+    frame.fog_range[0] = depth > 0 ? 1 / depth : 1; frame.fog_range[1] = lights->fog_to;
     SDL_BindGPUGraphicsPipeline(pass, scenery_pipeline(model));
     bind_mesh(pass, b);
     for (int i = 0; i < model->mesh->sub_count; i++) {
