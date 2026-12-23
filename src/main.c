@@ -19,7 +19,9 @@ enum { ON_TV = 0 };
 #include <unistd.h>
 #endif
 #include "host_data.h"
+#include "agree.h"
 #include "msl.h"
+#include "rewind.h"
 #include "savefile.h"
 #include "scene.h"
 #include "snapshot.h"
@@ -441,6 +443,28 @@ static bool SDLCALL leaving(void* user, SDL_Event* e) {
     return true;
 }
 
+/* For tests, without a window. MKD_AGREE=1 prints after each tick what two players' games must agree on. MKD_BACK=7 does what online
+   play does after a wrong guess: every fifteen ticks it goes back seven, plays them with other buttons, goes back again and plays them right. */
+static void test_agree(int tick) { unsigned int a[3]; agree(a); printf("A %d %08x %08x %08x\n", tick, a[0], a[1], a[2]); }
+static unsigned int pressed[2][256];     /* what the last ticks were played with */
+static void test_step(int tick, unsigned int other) {
+    for (int p = 0; p < 2; p++) fight_buttons(p, other ? other << p : pressed[p][tick & 255]);
+    fight_step(); moved_on();
+}
+static void test_back(int now, int ticks) {
+    static Uint64 spent; static int times;
+    if (now < 200 || now % 15) return;
+    for (int again = 0; again < 2; again++) {
+        Uint64 t = SDL_GetTicksNS();
+        if (!rewind_back(ticks)) { printf("cannot go back from %d\n", now); return; }
+        spent += SDL_GetTicksNS() - t; times++;
+        sound_back(); renderer_went_back();
+        for (int i = now - ticks; i < now; i++) { if (i > now - ticks) rewind_mark(); test_step(i, again ? 0 : 0x1000u << (i / 3 & 3) | 1u << (i / 5 & 7)); sound_ticked(); }
+        if (again) sound_settled();         /* in between is not heard */
+    }
+    if (times % 80 == 0) printf("going back takes %.2f ms\n", spent / 1e6 / times);
+}
+
 int deep_blacks;        /* asked for at the start; else the Video page says */
 int filter_asked;       /* the same for the texture filter */
 int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Apple TV is not measured yet */
@@ -539,11 +563,17 @@ int main(int argc, char** argv) {
     SceneModel** models = scene(&model_count);
     if (every && !draw_from) draw_from = 1;
     if (draw_from && !renderer_start(w, h, 0)) return 1;
+    int back = getenv("MKD_BACK") ? atoi(getenv("MKD_BACK")) : 0, agreeing = getenv("MKD_AGREE") != 0;
+    if (back) rewind_start();
+    if (back || agreeing) sound_by_ticks(1);
     for (int i = 0; fighting && i < before; i++) {
+        if (back) { test_back(i, back); static Uint64 t; t -= SDL_GetTicksNS(); rewind_mark(); t += SDL_GetTicksNS(); if (i % 600 == 599) printf("noting a tick takes %.2f ms\n", t / 1e6 / (i + 1)); }
         unsigned int clicks = scripted_mouse(made_mouse, i) | scripted_remote(made_remote, i);
-        for (int p = 0; p < 2; p++) fight_buttons(p, scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
+        for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
         ticks_done = i; fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
+        if (back || agreeing) sound_ticked();
+        if (agreeing) test_agree(i);
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
         if (turn_every && draw_from && i > draw_from && i % turn_every == 0) filter_turn();

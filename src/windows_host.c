@@ -33,6 +33,12 @@ void* windows_section(const char* name, size_t* size) {
     *size = 0; return 0;
 }
 
+int windows_written(void* from, size_t size, void** pages, size_t* count) {
+    ULONG_PTR n = *count; DWORD grain;
+    if (GetWriteWatch(WRITE_WATCH_FLAG_RESET, from, size, pages, &n, &grain) || grain != 4096) return 0;
+    *count = n; return 1;
+}
+
 /* Says where the program stopped: addresses for addr2line, the last calls first. */
 static LONG WINAPI stopped(EXCEPTION_POINTERS* e) {
     const CONTEXT* c = e->ContextRecord;

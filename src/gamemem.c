@@ -37,7 +37,7 @@ __attribute__((constructor)) static void open_heap(void) {
     size_t room;
     for (room = (size_t)768 << 20; base == 0 && room >= (size_t)192 << 20; room -= (size_t)64 << 20)
 #ifdef _WIN32
-    for (uintptr_t at = 0x20000000; at + room <= 0x80000000 && base == 0; at += 0x1000000) base = VirtualAlloc((void*)at, room, 0x3000 /* reserve and commit */, 4 /* read and write */);     /* the top bit stays free: some numbers are signed */
+    for (uintptr_t at = 0x20000000; at + room <= 0x80000000 && base == 0; at += 0x1000000) base = VirtualAlloc((void*)at, room, 0x203000 /* reserve, commit, and note what is written to, for rewind.c */, 4 /* read and write */);     /* the top bit stays free: some numbers are signed */
 #else
     for (uintptr_t at = 0x104000000; at + room <= 0x180000000 && base == 0; at += 0x1000000) {
         void* p = mmap((void*)at, room, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
@@ -52,6 +52,7 @@ __attribute__((constructor)) static void open_heap(void) {
 
 /* The part in use, in whole words. */
 void game_heap(void** from, size_t* size) { *from = base; *size = top - base; }
+size_t game_heap_room(void) { return end - base; }
 
 /* The game looks at things it has destroyed to see whether their number still matches, so space from one of its fixed
    pools (1 and up) is only used again by that pool. */
