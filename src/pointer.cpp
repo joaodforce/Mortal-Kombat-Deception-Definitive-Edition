@@ -419,7 +419,7 @@ int pointer_wanted(void) {
 
 int pointer_wraps(int direction) {
     ScreenMgr* m = native_screens();
-    if (!screen_open()) return 0;
+    if (!screen_open() || pause_options_up()) return 0;
     int pad = pointer_pad(), user = g_game_info.pads[pad].player ? g_game_info.pads[pad].player->plyr_num + 1 : 0;
     int id = direction == PAD_UP ? SE_EVT_DPAD_UP : direction == PAD_DOWN ? SE_EVT_DPAD_DOWN : direction == PAD_LEFT ? SE_EVT_DPAD_LEFT : SE_EVT_DPAD_RIGHT;
     Chain c;
@@ -515,6 +515,7 @@ unsigned int pointer_step(const Pointer* p) {
     bool menu = asked;
     asked = false;
     mouse = *p;
+    if (pause_options_up()) { moved = pressed = fresh = dragging = false; hold = 0; wheel_left = 0; return pause_options_point(p); }
     mouse_x = p->x * screen_width - (screen_width - 640) / 2; mouse_y = p->y * 480;
     if (part.left) part.left--;
     if (part.board_left) part.board_left--;

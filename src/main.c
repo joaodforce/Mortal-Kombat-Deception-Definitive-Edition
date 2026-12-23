@@ -622,7 +622,7 @@ int main(int argc, char** argv) {
             static Uint64 due; if (due == 0) due = net_ns();
             due += 16666667; while (due > net_ns() + 200000) SDL_DelayNS(100000); if (due + 100000000 < net_ns()) due = net_ns();
             if (!online_on()) { online_wait(); if (asked_at_start) { i--; continue; } if (online_on()) { i--; continue; } goto alone; }
-            if (!online_step(scripted(input[0], i))) { i--; if (!online_on()) { printf("%s\n", online_said()); if (asked_at_start) break; } continue; }
+            if (!online_step(scripted(input[0], i))) { i--; if (!online_on()) { printf("%s\n", online_said()); if (asked_at_start && !getenv("MKD_AFTER")) break; } continue; }
             if (i % 600 == 599) online_report();
             goto stepped;
         }
