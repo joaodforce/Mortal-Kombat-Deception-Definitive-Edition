@@ -73,6 +73,7 @@ void sprites_clear(int which);
 void sprites_gather(void);
 void sprites_behind(void);
 void screen_shape(float wide_over_high);
+void menus_fill(int on);
 
 /* game side (stage.c) */
 int stage_start(const char* file, const char* stance, int palette);
@@ -104,7 +105,7 @@ const char* fighter_name(int number);
 
 /* flow.c: the game's screens */
 void flow_start(int with);          /* 0 from the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits */
-int flow_is_wide(void);               /* the screen fills a wide picture; the menus are drawn for 4:3 */
+float flow_shape(void);         /* a menu's width for its height; 0: it fills the window */
 int flow_changed(void);             /* true once after a new screen, or a rematch, began */
 int match_again(void);
 int menu_running(void);             /* one of the game's flat screens and not a fight or the tower */
@@ -130,7 +131,7 @@ int renderer_save(const char* path);
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);
-void renderer_narrow(int on);      /* 4:3 in the middle, for menus */
+void renderer_narrow(float widest);     /* a wider window shows the picture in its middle, this wide for its height; 0: all of it */
 float renderer_shape(void);
 int renderer_height(void);
 void renderer_stop(void);

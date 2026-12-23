@@ -373,6 +373,33 @@ static int known_count;
 static ModelBuffers** sent;
 static int sent_count;
 
+/* A cut-out picture has some colour, mostly white or black, where nothing shows. Enlarging a picture mixes neighbours, and
+   that colour would line the edges. So what does not show takes the colour of what shows next to it. */
+static int cut_out;         /* the picture to send is one that lies on the screen by its alpha */
+static unsigned char* clean_edges(const unsigned char* pixels, int w, int h) {
+    unsigned char *to = malloc((size_t)w * h * 4), *shows = malloc((size_t)w * h);
+    int* edge = malloc((size_t)w * h * sizeof *edge);
+    memcpy(to, pixels, (size_t)w * h * 4);
+    for (int i = 0; i < w * h; i++) shows[i] = pixels[i * 4 + 3];
+    for (int round = 0; round < 2; round++) {
+        int count = 0;
+        for (int i = 0; i < w * h; i++) if (shows[i] == 0) {
+            int x = i % w, y = i / w, sum[3] = {0, 0, 0}, all = 0;
+            for (int v = y > 0 ? y - 1 : 0; v <= y + 1 && v < h; v++) for (int u = x > 0 ? x - 1 : 0; u <= x + 1 && u < w; u++) {
+                int k = v * w + u, much = shows[k];
+                for (int c = 0; c < 3; c++) sum[c] += to[k * 4 + c] * much;
+                all += much;
+            }
+            if (all == 0) continue;
+            for (int c = 0; c < 3; c++) to[i * 4 + c] = sum[c] / all;
+            edge[count++] = i;
+        }
+        for (int i = 0; i < count; i++) shows[edge[i]] = 1;
+    }
+    free(shows); free(edge);
+    return to;
+}
+
 /* Scenery parts share pictures, so each is sent once. */
 static SDL_GPUTexture* shared_texture(const unsigned char* pixels, int w, int h) {
     for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) {
@@ -382,7 +409,10 @@ static SDL_GPUTexture* shared_texture(const unsigned char* pixels, int w, int h)
     known = realloc(known, (known_count + 1) * sizeof *known);
     known[known_count].pixels = pixels; known[known_count].changed = 0; known[known_count].full = 1;
     for (int i = 0; pixels && i < w * h; i++) if (pixels[i * 4 + 3] != 255) { known[known_count].full = 0; break; }
-    return known[known_count++].texture = make_texture(pixels, w, h);
+    unsigned char* clean = cut_out && pixels && !known[known_count].full ? clean_edges(pixels, w, h) : 0;
+    known[known_count].texture = make_texture(clean ? clean : pixels, w, h);
+    free(clean);
+    return known[known_count++].texture;
 }
 
 /* What a changed picture lets through is not looked at again, so it no longer counts as full. */
@@ -720,7 +750,12 @@ static void send_sprites(SDL_GPUCommandBuffer* c, int which) {
     SpriteList* l = sprites(which);
     Uint32 size = l->quad_count * 4 * sizeof *l->corners;
     if (l->quad_count == 0) return;
-    for (int i = 0; i < l->batch_count; i++) shared_texture(l->batches[i].pixels, l->batches[i].width, l->batches[i].height);
+    for (int i = 0; i < l->batch_count; i++) {
+        SpriteBatch* b = &l->batches[i];
+        cut_out = which == 1 && b->blend_from == 5;
+        shared_texture(b->pixels, b->width, b->height);
+    }
+    cut_out = 0;
     if (l->quad_count > sprite_index_room) {
         Uint32* list = malloc((sprite_index_room = l->quad_count * 2) * 6 * sizeof *list);
         static const int corner[6] = {0, 1, 2, 0, 2, 3};
@@ -770,10 +805,10 @@ static int by_order(const void* a, const void* b) {
     return x->at - y->at;
 }
 
-/* Menus were made for a 4:3 screen: they stand in the middle of a wider one. */
-static int narrow;
-void renderer_narrow(int on) { narrow = on; }
-static float shape_width(void) { return narrow && width * 3 > height * 4 ? height * 4 / 3.0f : width; }
+/* Menus are made for one shape: they stand in the middle of a wider window. */
+static float narrow;
+void renderer_narrow(float widest) { narrow = widest; }
+static float shape_width(void) { return narrow && width > height * narrow ? height * narrow : width; }
 static void middle(SDL_GPURenderPass* pass) {
     float wide = shape_width();
     int side = (int)((width - wide) / 2);

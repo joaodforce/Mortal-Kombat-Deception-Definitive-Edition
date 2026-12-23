@@ -236,18 +236,21 @@ flat = lambda item: item[0] & 0x3FFFFFFF == 2 and item[1].startswith((b'HEAD_', 
 size = lambda item: item[2][:8]
 bodies = [(new_part('sec_body_' + n, 'body_%s.sec' % n, 'pselect'), cube_part('pselect', 'body_%s.sec' % n)) for n in ('goro_alt', 'shaokahn_alt')]
 change_file('pselect', {n: with_more('pselect', n, flat) for n in ('pselect_art.sec', 'bg_pselect_art.sec')}, bodies)
+PORTRAITS = [n for _, n, _, _ in parts(source, 'msel_art')[1:] if 'goro' in n or 'shao_kahn' in n]       # the main menu picks one of the fighters to show
+change_file('msel_art', {}, [(new_part('sec_' + n[:-4], n, 'msel_art'), cube_part('msel_art', n)) for n in PORTRAITS])
 TRIANGLE, B = 0x3F9, 0x3F7         # the buttons that go back
 def screen(d):
     old, new = Section(d), Section(cube_part('screen_engine', 'scr_p_select.sec')); new.head = old.head
     items, before = [], b''
     for i in new.items:
         same, again, before = old.find(i[1]), i[1] == before, i[1]
-        if i[1] == b'SCREEN': i[2] = events(i[2])
+        if i[1] == b'SCREEN': i[2] = ps2_sky(events(i[2]), old.find(b'SCREEN')[2])
         elif i[1] != b'STRINGS' and same and (size(same) == size(i) or i[1].startswith(b'SCARECROW')) and not i[1].startswith(b'PS_FRAME'):      # the frame is wider
             if again: continue          # the GameCube keeps the alpha in a second picture of the same name
             i[2] = same[2]
         items.append(i)
     new.items = items
+    items += [old.find(n) for n in (b'LAYER_1_COPY_3', b'LONGCLOUDBANK', b'VERTLIGHTNING', b'VERTLIGHTNING2', b'VERTLIGHTNING3', b'VERTLIGHTNING4')]        # see ps2_sky
     back = old.find(b'PS2_TRIANGLE_BTN'); items.append([back[0], b'GC_B_BTN', back[2]])        # its name is too long to put into the screen
     return new.bytes()
 def events(d):
@@ -267,6 +270,78 @@ def events(d):
         if base: element(base, u32(d, base + 12)[0])
     for cube, ps2 in (b'gc_minionCond_14', b'minionCond_14'), (b'GC_A_btn', b'Ps2_x_btn'), (b'press_start_XBOX', b'press_start_PS2'):       # the letters with this disc's buttons
         d = d.replace(cube + b'\0\0\0\0', ps2 + bytes(len(cube) + 4 - len(ps2)))
+    return bytes(d)
+def ps2_sky(d, ps2):
+    """The VS and the sky behind it move on the PS2: rays turn behind the VS, lightning hits it when a fighter is chosen, it
+    grows and fades at the end, clouds pass. The GameCube keeps little of that. This puts the PS2's in its place.
+    A screen is things that point at each other, with offsets from its start; what is new goes to the end."""
+    d = bytearray(d + bytes(-len(d) % 4))
+    def start(f): return next(u32(f, u32(f, 8)[0] + 4 * i)[0] for i in range(u32(f, 16)[0]) if f[u32(f, 20 + 4 * i)[0]:].startswith(b'p_select\0'))
+    here, there = start(d), start(ps2)
+    old = lambda at, n=1: u32(ps2, there + at, n)
+    now = lambda at, n=1: u32(d, here + at, n)
+    in_list = lambda f, at: f(at + 4, f(at)[0]) if at else []
+    def add(*words, more=b''):
+        at = len(d) - here; b = struct.pack('<%dI' % len(words), *words) + more; d.extend(b + bytes(-len(b) % 4)); return at
+    def add_list(offsets): return add(len(offsets), *offsets)
+    raw = lambda at, n: ps2[there + at:there + at + n]
+    MOVED = -1, -11         # the VS is a little higher here
+    def moved(b, n, by):    # n points of three numbers
+        b = bytearray(b)
+        for i in range(n): x, y = struct.unpack_from('<2f', b, 12 * i); struct.pack_into('<2f', b, 12 * i, x + by[0], y + by[1])
+        return bytes(b)
+    texts = in_list(now, now(20)[0]); of_text = {}
+    def text(n):
+        if n not in of_text:
+            o = there + in_list(old, old(20)[0])[n]; of_text[n] = len(texts); texts.append(add(more=ps2[o:ps2.index(b'\0', o) + 1]))
+        return of_text[n]
+    SCENES = {10: 10, 21: 18, 11: 113, 12: 114, 13: 115}        # a movement's number there and here
+    def actions(e):
+        head, out = old(e, 3), []
+        for k in range(head[1]):
+            a = old(e + 12 + 16 * k, 4); values = [old(v, 2) for v in in_list(old, a[3])]; assert not {t for t, _ in values} & {4, 5, 6, 7}
+            if {0x3F8, 0x3FC, 0x3FE} & set(a[:3]): values[0][1] = SCENES[values[0][1]]
+            out += a[:3] + [add_list([add(*v) for v in values])]
+        return add(*head, *out)
+    made = {}
+    def element(at, by=(0, 0)):
+        w = old(at, 8); kind = struct.pack('>I', w[0])
+        if kind == b'POLY': made[at] = add(*w[:4], more=moved(raw(at + 16, 48), 4, by) + raw(at + 64, 48) + struct.pack('<I', text(old(at + 112)[0])))
+        else:
+            assert kind in (b'OBJ ', b'GROP') and w[7] == 0
+            if w[4]: w[4] = add_list([actions(e) if e else 0 for e in in_list(old, w[4])])
+            if w[5]: w[5] = add(more=raw(w[5], 24) + moved(raw(w[5] + 24, 12), 1, by) + raw(w[5] + 36, 44))
+            w[6] = add_list([element(e) for e in in_list(old, w[6])]); made[at] = add(*w)
+        return made[at]
+    def effect(at, by=(0, 0)):
+        def key(k): n = old(k + 28)[0]; b = raw(k + 32, 4 * n); return add(more=raw(k, 32) + (moved(b, 1, by) if n >= 3 and by != (0, 0) else b))
+        def control(c): w = old(c, 7); w[6] = add_list([key(k) if w[0] == 0 or by == (0, 0) else add(more=raw(k, 32 + 4 * old(k + 28)[0])) for k in in_list(old, w[6])]); return add(*w)
+        w = old(at, 4); w[3] = add_list([control(c) for c in in_list(old, w[3])]); return add(*w)
+    def scene(n):
+        w = old(old(16)[0] + 4 + 24 * n, 6); how = old(w[5], 3); tracks = []
+        for i in range(how[2]): t = old(w[5] + 12 + 12 * i, 3); tracks += t[:2] + [add_list([effect(e) for e in in_list(old, t[2])])]
+        return w[:4] + [add_list([made[e] for e in in_list(old, w[4])]), add(*how, *tracks)]
+
+    top, top_there = now(now(12)[0] + 24)[0], old(old(12)[0] + 24)[0]
+    group, group_there = in_list(now, top)[0], in_list(old, top_there)[0]
+    ours, theirs = in_list(now, now(group + 24)[0]), in_list(old, old(group_there + 24)[0]); assert (len(ours), len(theirs)) == (37, 39)
+    behind, behind_there = in_list(now, now(ours[3] + 24)[0]), in_list(old, old(theirs[3] + 24)[0]); assert (len(behind), len(behind_there)) == (4, 11)
+    # the dark top, lightning at the left, twice the mountains, then what hits the VS and the VS itself
+    put(d, here + ours[3] + 24, add_list([behind[0], element(behind_there[1]), *behind[1:3], *(element(e, MOVED) for e in behind_there[4:])]))
+    ours[21] = element(theirs[24], MOVED)       # the large lightning
+    put(d, here + group + 24, add_list(ours[:4] + [element(theirs[4])] + ours[4:8] + [element(theirs[9])] + ours[8:]))     # clouds behind and before the fighters
+    scenes = now(16)[0]; assert now(scenes)[0] == 113
+    slots = now(scenes + 4, 6 * 113) + [0] * 18
+    for a, b in SCENES.items(): slots[6 * b:6 * b + 6] = scene(a)
+    # the end: the VS is the first thing in the list that movement 3 is for
+    first = lambda f, at: next((at + 12 + 12 * t, i, e) for t in range(f(at + 8)[0]) for i, e in enumerate(in_list(f, f(at + 12 + 12 * t + 8)[0])) if f(e)[0] == 0)
+    track, i, _ = first(now, slots[3 * 6 + 5]); put(d, here + now(track + 8)[0] + 4 + 4 * i, effect(first(old, old(old(16)[0] + 4 + 24 * 3 + 20)[0])[2], MOVED))
+    put(d, here + slots[3 * 6 + 4] + 4, made[behind_there[5]])
+    put(d, here + 16, add(116, *slots))
+    # when the screen opens
+    opens = lambda f, root: next(i for i, e in enumerate(in_list(f, f(root + 16)[0])) if e and f(e)[0] == 0x3EA)
+    a, b = now(12)[0], old(12)[0]; put(d, here + now(a + 16)[0] + 4 + 4 * opens(now, a), actions(in_list(old, old(b + 16)[0])[opens(old, b)]))
+    put(d, here + 20, add_list(texts))
     return bytes(d)
 change_file('screen_engine', {'scr_p_select.sec': screen})
 every = re.search(r'const MkFileEntry\* const native_disc_files\[\] = \{(.*?), 0\};\n', listing); listing = listing.replace(every[0], '')

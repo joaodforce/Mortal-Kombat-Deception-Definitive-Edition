@@ -22,6 +22,7 @@
 #include "snapshot.h"
 #include "msl.h"
 #include "movies.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,7 +32,8 @@ extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void),
     init_screen_engine(void), init_sounds(void), init_switch_log(void), init_port_info_struct(void), init_bet_info_struct(void),
     init_player_switch_maps(void), reset_game_state(void), push_game_state(int state), open_everything(void), name_voices(void);
 extern float p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
-extern int init_memcard(void);
+extern int init_memcard(void), screen_width, screen_height;
+extern float p_soundtrack(void), p_bg_pselect(void), p_game_options(void), p_controller_config(void);
 
 typedef struct Kept {
     struct { int pad, number, state, look, f40, wins, f48, fighter; float life, most; } player[2];
@@ -75,7 +77,7 @@ extern int screen_width, screen_height;
 static OUTLIVES float wide;     /* the window's shape */
 
 int flow_is_puzzle(void) { return puzzle; }
-int flow_is_wide(void) { return wide_screen; }
+float flow_shape(void) { return wide_screen ? 0 : (float)screen_width / screen_height; }
 int menu_running(void) { return !only_fights && !in_3d; }
 int flow_changed(void) { int c = changed; changed = 0; return c; }
 
@@ -98,11 +100,21 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
     return entry;
 }
 
+/* The screens with a background that goes on to the sides (Places in screens.cpp). The others stay 4:3. */
+static int fills_screen(MainProcEntryFn entry) {
+    static const MainProcEntryFn all[] = {p_main_menu, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (all[i] == entry) return 1;
+    return 0;
+}
+
 static void begin(MainProcEntryFn entry) {
     puzzle = entry == p_puzzle_fighter;
     in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || puzzle;
     wide_screen = in_3d || entry == p_champion_screen;
-    screen_shape(wide_screen ? wide : 4 / 3.0f);      /* before anything is placed on it */
+    if (renderer_height()) wide = (float)renderer_width() / renderer_height();      /* the window may have changed */
+    int fills = fills_screen(entry);
+    screen_shape(wide_screen ? wide : fills ? fminf(wide, 16 / 9.0f) : 4 / 3.0f);      /* before anything is placed on it */
+    menus_fill(fills);
     init_screen_engine();
     init_sounds();
     reset_game_state(); push_game_state(1);
