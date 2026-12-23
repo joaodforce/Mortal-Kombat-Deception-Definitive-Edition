@@ -5,6 +5,7 @@
 #include "platform/display_metrics.h"
 #include "platform/fast_rw.h"
 #include "rw/rwcore_types.h"
+#include "game/settings.h"
 #include "places.h"
 #include "scene.h"
 #include <math.h>
@@ -14,7 +15,7 @@
 
 /* ---- the lists ---- */
 
-static SpriteList lists[3];         /* 0 stands in the scene, 1 lies on top of the picture, 2 behind the scene */
+static SpriteList lists[SPRITE_LISTS];      /* scene.h says what each holds */
 static int layer = 1;               /* where the flat pictures go */
 
 SpriteList* sprites(int which) { return &lists[which]; }
@@ -223,22 +224,31 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
 /* Everything flat that the game wants on the screen now. */
 void sprites_gather(void) {
     extern void render_2d_objs(int layer), particles_gather(void);
-    sprites_clear(1);
+    sprites_clear(1); sprites_clear(4);
     native_menu_layer(0);
     particles_gather();
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
 }
 
-/* Puzzle Kombat's boards, with the little fighters in front of them. Once every tick, because drawing them also moves them along. */
+/* Puzzle Kombat's place and boards. Once every tick, because drawing them also moves them along. */
 void sprites_behind(void) {
     extern void render_2d_objs(int layer), render_minigame_list(void);
     extern int __mini_game_display_ctrl;
-    sprites_clear(2);
+    sprites_clear(2); sprites_clear(3);
     if (!__mini_game_display_ctrl) return;
     native_menu_layer(0);
-    layer = 2; blend_from = 5; blend_to = 6;
+    layer = 3; blend_from = 5; blend_to = 6;
     render_2d_objs(1);
+    layer = 3;
     render_minigame_list();
     layer = 1;
+}
+/* image.c, for each picture: the place itself (object 0x601C) stays behind the fighters whatever the boards do. */
+void native_picture(int oid) { if (layer != 1) layer = oid == 0x601C ? 2 : 3; }
+
+/* Whether the boards and pieces cover the fighters. During a fatality they are only a dark backdrop to it. */
+int boards_in_front(void) {
+    extern int puzzle_fatality(void);
+    return !(game_settings.extras & EXTRA_PUZZLE_BEHIND) && !puzzle_fatality();
 }

@@ -201,6 +201,8 @@ Flat effects such as sparks turn to face the camera. They look up where it is in
 
 A script can hide a fighter, as when the statue in Golden Desert lands on them. `src/stage.c` passes that on to the renderer.
 
+Jade's boomerang and Ashrah's wooden doll are models with a single bone that the game never sets up. RenderWare then draws the model as one stiff piece, and so does `src/arena.c`; for a while it left them out.
+
 ## The PS2's lighter picture
 
 The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Deep Blacks in Game Options, Video leaves it out.
@@ -226,6 +228,7 @@ These are the game's own code. The menu engine reads the disc's screen files, so
 - Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
 - Entries for parts that are not ported yet are still in the menus. Choosing one leads back to the main menu.
 - The PS2's Kontent list has a demo of another game, Area 51. The GameCube's leaves it out and moves the credits up, and we do the same to the PS2's (`KontentList` in `src/screens.cpp`).
+- **Quit Game** is a line of our own below the main menu's last one, because a console has a power button instead. It is a copy of the Puzzle Kombat line (`QuitLine` in `src/screens.cpp`), and the original's lines stay where they were. It fades out and closes the game without asking, since nothing is unsaved in the main menu.
 - **Edges.** Cut-out pictures have a colour, mostly white or black, where nothing shows. Enlarging them for a modern screen mixed it into their edges, as thin pale lines on roofs and hills. The renderer now gives those dots the colour of the picture next to them (`clean_edges` in `src/renderer.c`).
 - **Fighting style names** at the start of a fight are skipped while a loading picture is still up. Ours could end a moment after the fight began, so the fight now waits for it.
 
@@ -242,13 +245,14 @@ The original keeps finishing moves out of its move list. We added a page for the
 
 ### Options of our own
 
-Game Options, Gameplay ends with three lines the original does not have. Reset puts them back to their defaults.
+Game Options, Gameplay ends with four lines the original does not have. Reset puts them back to their defaults.
 
 | Line | Default | What it does |
 |---|---|---|
 | Dark Fatalities | On | The original darkens the arena during finishing moves. Off keeps it lit |
 | Skip Loading | Off | On goes through a short black screen in place of the loading pictures, which the original keeps up for a set time |
 | Detailed Tower | On | [The arcade tower with full models](#the-arcade-tower). Off is the original's |
+| Puzzle in Front | On | Puzzle Kombat's boards and pieces cover the fighters. Off draws them behind the fighters, as the original does |
 
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
@@ -286,6 +290,7 @@ The rules, the computer's play, the spells and the camera are the game's own cod
 - Seven texts are in the PS2's program and not in its text file, such as "TAKES THE SQUARE". We supply them for the PS2's files (`mk_chess_string` in `mk_chess.c`).
 - Both consoles draw the results picture so low that its foot is cut off. We moved it up, and its texts with it.
 - Goro and Shao Kahn can be pieces with either disc. `tools/bosses.py` adds them to the PS2's list of pieces.
+- The board's music is named in the board's own table in the disc's script, so its number is the disc's own and is not translated (`CHESS_MUSIC` in `mk_chess.c`).
 - The console keeps parts of the board's files in memory during a fight. Here every change of screen starts from a clean state, so those parts are loaded again, and `OUTLIVES` marks what the match has to remember.
 
 ### Puzzle Kombat
@@ -294,7 +299,7 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 
 - **Shape.** The board is laid out for 480 lines as on the GameCube, with the PS2's pictures, so its pieces are square. The PS2 has 448 lines, which makes everything about 7% taller on a TV.
 - **Wide windows.** The boards stay in the middle, and the place behind them grows evenly to fill the width, so a little of its top and bottom is cut. The Puzzle Champion picture shows its full width, a part of which the console cut, with black at the sides. Filling the width would have cut the logo.
-- **Order of drawing.** The boards lie behind the fighters, so there is a third list of flat pictures, drawn before the scene.
+- **Order of drawing.** The original draws the boards and pieces behind the fighters, who sometimes hide the playing field. We draw them in front, and the option Puzzle in Front turns that off. The place itself always stays behind the fighters, and so do the boards during a fatality, when they are only a dark backdrop. `sprites()` in `src/scene.h` lists the layers.
 - **All twelve fighters** are open from the start, like the fighters of the other modes.
 - **Idle players.** When nobody presses a button for a whole round, the match ends and the title loop starts. The original does this too.
 - **The GameCube's weights** in the Beetle Lair are blank. "1 TON" is written only on the PS2's.

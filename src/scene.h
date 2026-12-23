@@ -71,7 +71,9 @@ typedef struct SpriteBatch {
     int width, height, sampling, blend_from, blend_to;
 } SpriteBatch;
 typedef struct SpriteList { SpriteVertex* corners; int quad_count, quad_room; SpriteBatch* batches; int batch_count, batch_room; } SpriteList;
-SpriteList* sprites(int which);    /* 0: in the scene, in its own space; 1: over the picture, 0 to 1 from the top left; 2: the same, behind the scene */
+enum { SPRITE_LISTS = 5 };
+SpriteList* sprites(int which);    /* 0: in the scene, in its own space; 1: over the picture, 0 to 1 from the top left; the same for Puzzle Kombat: 2: its place, behind the scene, 3: its boards, 4: its pieces */
+int boards_in_front(void);         /* 3 and 4 go over the scene and not behind it */
 void sprites_clear(int which);
 void sprites_gather(void);
 void sprites_behind(void);

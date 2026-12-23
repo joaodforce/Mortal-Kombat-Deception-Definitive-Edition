@@ -857,8 +857,10 @@ void arena_update(const float eye[4][4]) {
         if (m->bones && !m->hidden && RpSkinGeometryGetSkin(atomic->geometry)) {
             RpHAnimHierarchy* skeleton = 0;
             find_skeleton(owners[i]->clumps[0]->object.parent, &skeleton);
-            if (skeleton == 0 || owners[i]->bones == 0) m->hidden = 1;
-            else for (int b = 0; b < m->bone_count; b++) {
+            if (skeleton == 0 || owners[i]->bones == 0) {        /* the game never set up its bones: it moves as one stiff piece, such as Jade's boomerang */
+                memset(m->bones, 0, m->bone_count * sizeof *m->bones);
+                for (int b = 0; b < m->bone_count; b++) for (int k = 0; k < 4; k++) m->bones[b][k][k] = 1;
+            } else for (int b = 0; b < m->bone_count; b++) {
                 RwMatrix bone;
                 RwMatrixMultiply(&bone, &RpSkinGeometryGetSkin(atomic->geometry)->skinToBoneMatrices[b], &skeleton->pMatrixArray[b]);
                 to_columns(m->bones[b], &bone);
