@@ -6,9 +6,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 ## What works today
 
-Arcade mode, from the main menu up the opponent tower to the ending and credits, plus versus and practice. All 26 fighters and all 22 arenas are open, with weapons, throws, blood, fatalities, hara-kiris, sound and music. Chess Kombat and Puzzle Kombat work too, against the computer or a second player. Player profiles, options, the pause menu, move lists and the title videos work, and your progress is saved.
+Arcade mode, from the main menu up the opponent tower to the ending and credits, plus versus and practice. All 26 fighters and all 22 arenas are open, with weapons, throws, blood, fatalities, hara-kiris, sound and music. Chess Kombat and Puzzle Kombat work too, against the computer or a second player. In the Krypt you can spend the koins you win, and see what you found under Kontent. Player profiles, options, the pause menu, move lists and the title videos work, and your progress is saved.
 
-Konquest, the Krypt and online play are in the menu but not ported yet.
+Konquest and online play are in the menu but not ported yet. 73 of the Krypt's 400 koffins need keys from Konquest.
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 
@@ -45,7 +45,7 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
    cd mk-deception-definitive-edition
    ```
 
-3. Point setup at your game: a disc image, or a `.7z` or `.zip` archive with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB.
+3. Point setup at your game: a disc image, or a `.7z` or `.zip` archive with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB, or 2.5 GB with the PS2 disc.
 
    ```sh
    python3 setup.py --gamecube "path/to/gamecube game"

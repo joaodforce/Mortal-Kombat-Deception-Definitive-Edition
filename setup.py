@@ -23,8 +23,9 @@ GC_DOL = 'ef001212c6cd4da3194c041d24956a61bc5e9fcd'
 PS2_ELF = '7657eff03bbfd816c541693812ab6bea076f0cf9'
 PS2_FILES = '''ashrah ashrah_alt attract baraka baraka_alt beetlelair bio_text bios boraicho boraicho_alt cassius
     cassius_alt courtyard dairou dairou_alt darkprison deadpool dka dragonking dragonmountain endings ermac
-    ermac_alt fallingcliff fatalityanims fortress freak gameart hellsfoundry hotaru hotaru_alt jade
-    jade_alt kabal kabal_alt kangtomb katakombs kenshi kenshi_alt kira kira_alt kobra kobra_alt kuatanpalace ladder
+    ermac_alt fallingcliff fatalityanims fortress freak galleryart gameart hellsfoundry hotaru hotaru_alt jade
+    jade_alt kabal kabal_alt kangtomb katakombs kenshi kenshi_alt kira kira_alt kobra kobra_alt kon_unique_npcs krypt krypt_art
+    kuatanpalace ladder
     limei limei_alt liukang liukang_alt livingforest loading_images lostwarriors lower_mines mileena mileena_alt
     misc_anims_list mk_chess mkchess_ingame_art msel_art netherbelly nexus_arena nightwolf nightwolf_alt noob noob_alt noobsmoke
     noobsmoke_alt permanent_strings pfx_debug portal pselect puzzlefighter pz_ladder raiden raiden_alt reddragon scorpion scorpion_alt
@@ -59,6 +60,11 @@ GAMECUBE_MOVIES = 'ARCADE.SFD CHESS.SFD KONQUEST.SFD PUZZLE.SFD LOGON.sfd titlen
 GAMECUBE_FILES = [f for f in PS2_FILES if f != 'permanent_strings'] + ['goro', 'goro_alt', 'shaokahn', 'shaokahn_alt']
 GAMECUBE_SOUNDS = [f for f in PS2_SOUNDS if not re.fullmatch(r'music_tune_.*|music_boss_fight|konq_..\d_mission|announcr_names|fighter_(hotaru|jade|raiden)', f)] + [
     'c_goro', 'c_shao_kahn', 'fighter_goro', 'fighter_sk', 'shell_music']
+
+# The videos in the Krypt's koffins, which the Kontent pages play. Both discs have them under the same names.
+KRYPT_MOVIES = '''V_MK4FLY V_MKDASK V_MKDATV V_MKDRSB V_MKDTPC V_MKDTRE V_MKDTRL V_MKDTRS V_MKD_OA V_MKMOUT V_MKMPRO V_MKMSZD
+    V_MKMTMP V_QCSKLW V_QCVCST V_RAIDLT VP_CHOU VP_CHOY VP_GOJ VP_HUA VP_MIA VP_MNK VP_MOI VP_SIL VP_VAL VP_ZHA'''.split()
+CARD_MOVIES = 'VTC_BARA VTC_GORO VTC_JAX VTC_KITA VTC_RAID VTC_SCOR VTC_SHUJ VTC_SIND VTC_SONY VTC_SUBZ'.split()
 
 BOSS_FILES = '''goro goro_alt shaokahn shaokahn_alt mk_chess misc_anims_list fatalityanims pselect screen_engine dairou dairou_alt kenshi
     kenshi_alt subzero subzero_alt'''.split()        # all that tools/bosses.py looks into
@@ -148,7 +154,8 @@ def files_from_gamecube(image, folder):
     say('reading models, textures, scripts, sounds and music from the GameCube disc')
     empty_data(); convert_from_gamecube(image, folder, GAMECUBE_FILES, GAMECUBE_SOUNDS, path('data'))
     say('reading videos from the GameCube disc')
-    for f in GAMECUBE_MOVIES: run(path('game/build/tools/dtk' + EXE), 'vfs', 'cp', '-q', f'{image}:files/moviegc/{f}', path('data/movies', f.upper()))
+    for f in GAMECUBE_MOVIES + [f'KRYPT/{n}.sfd' for n in KRYPT_MOVIES] + [n + '.sfd' for n in CARD_MOVIES]:
+        run(path('game/build/tools/dtk' + EXE), 'vfs', 'cp', '-q', f'{image}:files/moviegc/{f}', path('data/movies', os.path.basename(f).upper()))
     os.makedirs(path('geninclude/src/runtime'), exist_ok=True)      # the source has the disc's list of files; the port wants to go through it
     s = open(path('game/src/runtime/mk_fileinfo_data.inc')).read()
     tables = re.findall(r'^const MkFileEntry (\w+_file_table)\[', s, re.M)
@@ -201,7 +208,8 @@ def from_ps2(image, folder, bosses):
     empty_data()
     for name in PS2_FILES: open(path('data', name + '.ssf'), 'wb').write(iso.read(*names[name + '.ssf']))
     say('reading videos from the PS2 disc')
-    for name in MOVIES: iso.copy(f'MOVIEPS2/{name}.SFD', path('data/movies', name + '.SFD'))
+    for name in MOVIES + [f'KRYPT/{n}' for n in KRYPT_MOVIES] + CARD_MOVIES:
+        iso.copy(f'MOVIEPS2/{name}.SFD', path('data/movies', os.path.basename(name) + '.SFD'))
     say('reading sounds and music from the PS2 disc')
     parts = []
     for name in ('SLUS_208.81', 'SNDSPS2/MSLASSET.MS2', 'SNDSPS2/MSLASSET.MS4'):

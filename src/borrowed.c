@@ -35,3 +35,9 @@ void specskin_initialize_clump(RpClump* clump) { RpClumpForAllAtomics(clump, mak
 void specskin_force_clipping_clump(RpClump* clump, int value) {}    /* the PC clips everything */
 
 void set_texture_mipmap_KL_manual(void* texture, int k, float l) {}     /* how a console picks smaller pictures; the renderer does it its own way */
+
+/* konquest_npc.c and konquest.c: the simple bodies of Konquest, which also walk through the Krypt */
+int konquest_human_bones[17] = {16, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 0};
+static int konquest_bones_mirrored[16] = {0, 2, 1, 3, 5, 4, 6, 8, 7, 11, 10, 9, 13, 12, 15, 14};
+MkFlippedBoneMap flipped_konquest_human_bones = {16, konquest_bones_mirrored};
+struct GroundCollisionEntry monk_ground_colls[3] = {{7, {0, 0, 0}, 0.1f}, {8, {0, 0, 0}, 0.1f}, {-1, {0, 0, 0}, 0}};

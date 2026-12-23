@@ -13,7 +13,7 @@ def text(a):
     o=at(a)
     if o is None: return None
     e=elf.find(b'\0',o,o+64); t=elf[o:e] if e>0 else b''
-    return t.decode() if re.fullmatch(rb'[\w.\-/ ]+',t) else None
+    return t.decode() if re.fullmatch(rb"[\w.\-/ &'(),+!#%]+",t) else None
 infos={}; tables=[]
 for v,o,n in segs:
     for q in range(0,n-12,4):
@@ -34,7 +34,7 @@ for v,o,n in segs:
 names={}; used=set()
 def cname(a):
     if a not in names:
-        t,_,ty=infos[a]; s=re.sub(r'\W','_',re.sub(r'\.\w+$','',t)); s={4:'ssf_'}.get(ty,'sec_' if t.endswith('.sec') else 'cmo_')+s
+        t,_,ty=infos[a]; s=re.sub(r'\W','_',re.sub(r'\.\w+$','',t)); s={4:'ssf_'}.get(ty,'sec_' if t.endswith(('.sec', '.bin')) else 'cmo_')+s
         while s in used: s+='_'
         used.add(s); names[a]=s
     return names[a]

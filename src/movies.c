@@ -46,6 +46,8 @@ static void send_sound(void) {      /* keeps half a second ready */
 }
 
 int film_start(const char* name, float volume) {
+    const char* folder = strrchr(name, '\\');
+    if (folder) name = folder + 1;      /* KRYPT\V_...: ours are all in one folder */
     film_stop();
     whole.file = open_film(name);
     if (whole.file == 0) return 0;

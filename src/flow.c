@@ -8,6 +8,7 @@
 #include "game/game_info.h"
 #include "game/ladder.h"
 #include "game/menu.h"
+#include "game/memcard.h"
 #include "game/plyrprofile.h"
 #include "game/pselect.h"
 #include "game/settings.h"
@@ -22,6 +23,7 @@
 #include "msl.h"
 #include "movies.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick_ctr;
@@ -88,7 +90,7 @@ void gamelogic_jump(int mode, MainProcEntryFn entry) {
 /* The parts the port does not have yet lead back to the main menu. */
 static MainProcEntryFn there_is(MainProcEntryFn entry) {
     static const struct { MainProcEntryFn entry; const char* name; } missing[] = {
-        {p_konquest_mode, "Konquest"}, {p_krypt_mode, "the Krypt"}, {p_kontent, "what the Krypt unlocks"}};
+        {p_konquest_mode, "Konquest"}};
     for (size_t i = 0; i < sizeof missing / sizeof *missing; i++) if (missing[i].entry == entry) {
         printf("not ported yet: %s\n", missing[i].name);
         return g_game_info.feature_flags.powerbars_locked ? p_atm_loop : p_main_menu;       /* that flag: the game is showing itself off */
@@ -98,7 +100,7 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 
 static void begin(MainProcEntryFn entry) {
     puzzle = entry == p_puzzle_fighter;
-    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || puzzle;
+    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || puzzle;
     wide_screen = in_3d || entry == p_champion_screen;
     screen_shape(wide_screen ? wide : 4 / 3.0f);      /* before anything is placed on it */
     init_screen_engine();
@@ -156,12 +158,19 @@ void flow_start(int with) {
     update_storage_status(0);
     load_game_settings();
     summarize_unlocked_items();
+    const char* number = getenv("MKD_PROFILE");        /* for tests: this one of the saved profiles is player one's from the start */
+    if (number && storage_status[0].profiles[atoi(number) & 7].active) {
+        p1_profile_status = 1; p1_profile_device = 0; p1_profile_slot = atoi(number) & 7;
+        memory_load_profile(0, &storage_status[0].profiles[p1_profile_slot]);
+        mark_profile_as_in_use(0, p1_profile_slot);
+    }
     if (with == 2 || with == 3 || with == 9 || with == 10) {
         int people = with < 4 ? with - 1 : with - 8;
         mode_of_play = with < 4 ? with - 2 : 6;
         for (int i = 0; i < people; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
         one_player_ladder_init();
     }
+    if (with == 11) { bind_player_to_port(&g_game_info.players[0], 0); g_game_info.players[0].player_state = 1; }
     if (with >= 5 && with <= 8) {
         mode_of_play = 9;
         for (int i = 0; i < 7 - with; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
@@ -170,5 +179,5 @@ void flow_start(int with) {
         begin(p_mk_chess);
         return;
     }
-    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with >= 9 ? p_pz_pselect : p_pselect);
+    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with >= 9 ? p_pz_pselect : p_pselect);
 }

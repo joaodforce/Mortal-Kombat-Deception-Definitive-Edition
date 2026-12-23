@@ -557,8 +557,8 @@ void scripts_start(void) {
 
 /* The arena's pictures and particle effects, for fights only; bgnd.c does the same. */
 static int arena_number;
-extern int mode_of_play;        /* 9 is the chess board, 10 a fight for one of its squares */
-#define ART_SLOT (arena_number == 22 ? 0x18006D : mode_of_play == 9 || mode_of_play == 10 ? 0x8003D : 0x2001E)       /* the tower stays in memory next to an arena, and the chess pieces too */
+extern int mode_of_play;        /* 9 is the chess board, 10 a fight for one of its squares, 11 the Krypt */
+#define ART_SLOT (arena_number == 22 ? 0x18006D : mode_of_play == 9 || mode_of_play == 10 ? 0x8003D : mode_of_play == 11 ? 0x140064 : 0x2001E)       /* the tower stays in memory next to an arena, and the chess pieces too; the Krypt has a place of its own */
 static void load_arena_effects(MkObj* back) {
     LoadBgndCtx context = {0};
     CmdScript* before = active_cmdscript;

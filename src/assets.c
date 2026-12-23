@@ -102,7 +102,8 @@ static int alpha_follows(unsigned char* data, Member* m, int i) {
     unsigned int count = ((unsigned int*)data)[4], type = m[i].type & 0x3FFFFFFF;
     if (i + 1 >= (int)count || type != (m[i + 1].type & 0x3FFFFFFF)) return 0;
     const unsigned char *a = data + m[i].offset, *b = data + m[i + 1].offset;
-    if (type == 2) return !strcmp(member_name(data, m, count, i), member_name(data, m, count, i + 1));
+    if (type == 2) return ((unsigned int*)data)[2] && !strcmp(member_name(data, m, count, i), member_name(data, m, count, i + 1))
+        && strcmp(member_name(data, m, count, i), "HUD_IMAGE");      /* what the Krypt calls every picture it hides */
     return type == 3 && a[0] && b[0] == a[0] + 6 && !strncasecmp((const char*)a + 1, (const char*)b + 1, a[0]) && !strncasecmp((const char*)b + 1 + a[0], "_alpha", 6);
 }
 

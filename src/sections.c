@@ -38,8 +38,7 @@ void* mk_hwfile_read_async(MkHwFileRequest* r, int offset, void* to, int length)
     File* f = r ? open_files[slot_of(r)].file : 0;
     if (f == 0 || offset < 0 || (size_t)offset > f->size) return 0;
     if ((size_t)offset + length > f->size) length = (int)(f->size - offset);
-    memcpy(to, f->data + offset, length);
-    return &done;
+    return disc_read(f, to, offset, length) ? &done : 0;
 }
 int mk_hwfile_read(MkHwFileRequest* r, void* to, int length) {
     int at = mk_hwfile_tell(r);
@@ -102,7 +101,7 @@ static Section* add(int handle, MkFileInfo* info) {
     s = calloc(1, sizeof *s);
     s->info = info;
     s->data = game_alloc(e->size);
-    memcpy(s->data, f->data + e->offset, e->size);
+    if (!disc_read(f, s->data, e->offset, e->size)) { game_free(s->data); free(s); return 0; }
     s->members = (Member*)(s->data + 28);
     s->count = ((unsigned int*)s->data)[4];
     s->textures = calloc(s->count, sizeof *s->textures);

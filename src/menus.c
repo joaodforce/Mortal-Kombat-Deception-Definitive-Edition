@@ -25,7 +25,7 @@ extern void init_screen_engine(void), number_functions_as_ps2(void), scripts_sta
     reset_game_state(void), push_game_state(int state), init_bet_info_struct(void), init_sounds(void), native_fill_move_tables(void), init_2d_obj_lists(void);
 extern float p_pselect(void);
 extern int mode_of_play, native_missing_ok, menu_player, force_bgnd_num, display_off;
-extern ProfileUnlockBits64 default_char_bits, default_alt_char_bits, default_bgnd_bits, default_pz_char_bits;
+extern ProfileUnlockBits64 default_char_bits, default_alt_char_bits, default_bgnd_bits, default_pz_char_bits, default_pz_bgnd_bits;
 extern void set_process_as_scriptable(MkProc* p), set_game_speed(float speed);
 
 /* ---- what the port has so far ---- */
@@ -38,13 +38,14 @@ enum { ROSTER = sizeof roster, SOURCE_ROSTER = 27 };
 typedef struct Entry { int number, voice; const char* texts[8]; } Entry;
 extern Entry pselect_char_tbl[SOURCE_ROSTER], pselect_pz_char_tbl[12];
 
-/* The console has some of them to be won in Konquest and the Krypt, which the port lacks so far. */
+/* The console has some of them to be won in Konquest, which the port lacks so far, and in the Krypt with keys from there. */
 void open_everything(void) {
     default_char_bits.value = default_alt_char_bits.value = 0;
     for (int i = 0; i < ROSTER; i++) default_char_bits.value |= 1ull << roster[i];
     default_alt_char_bits = default_char_bits;
     default_bgnd_bits.value = (1ull << ARENAS) - 1;
     for (int i = 0; i < 12; i++) default_pz_char_bits.value |= 1ull << pselect_pz_char_tbl[i].number;
+    default_pz_bgnd_bits.value |= 1ull << 9 | 1ull << 21;       /* Liu Kang's Tomb and Yin Yang; the other four are open already */
 }
 
 /* The PS2 says the names from a bank of its own. */

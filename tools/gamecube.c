@@ -211,8 +211,21 @@ static void screens(u8* p, uint32_t size, const char* name) {
 
 /* ---- section files ---- */
 
+/* What is in the Krypt's koffins: ten numbers each, two of them places in the text that follows. */
+enum { KOFFINS = 0x1B7, KOFFIN = 40 };
+static int koffins(u8* s, uint32_t size) {
+    if (size <= KOFFINS * KOFFIN) return 0;
+    for (uint32_t i = 0, text = size - KOFFINS * KOFFIN; i < KOFFINS; i++) if (big(s + i * KOFFIN + 20) >= text || big(s + i * KOFFIN + 36) >= text) return 0;
+    words(s, s + KOFFINS * KOFFIN);
+    return 1;
+}
+
 enum { MAGIC = 0x53454320 };
 static void section(u8* s, uint32_t size) {
+    if (size >= 28 && big(s) != MAGIC && (!strcmp(file_name, "krypt.ssf") || !strcmp(file_name, "galleryart.ssf"))) {
+        if (!koffins(s, size) && size > KOFFINS * KOFFIN) complain("is not a list of koffins", "a section");
+        return;         /* the smaller ones list Konquest's items, which nothing reads yet */
+    }
     if (size < 28 || big(s) != MAGIC) { complain("is not a list of items", "a section"); return; }
     uint32_t count = big(s + 16);
     if (28 + (size_t)count * 16 > size) { complain("has items outside of it", "a section"); return; }

@@ -255,6 +255,20 @@ The original shows simplified models from Konquest on the tower, and Onaga only 
 - Each stands on a ledge at a different height, so cloth there stops at the wearer's own ledge and not at the arena's floor.
 - It adds about 37 MB and one frame of about 80 ms while the screen is black. Drawing takes less than a fight does.
 
+### The Krypt and Kontent
+
+The Krypt, its prices, its prizes and the Kontent pages are the game's own code and data. We compared the stones, the wallet, the dialogs, a reward page, and Kontent's pictures and biographies with the PS2 version in an emulator.
+
+- **Differences between the discs.** The two consoles' versions differ in lettering, brightness, buttons and the list of prizes. With the PS2's files we follow the PS2: gold and silver lettering, letters and koins on the stones at about half the GameCube's brightness, triangle to leave, and biographies in larger letters in a narrower column. With the GameCube disc alone, those details are the GameCube's.
+- **Koins** come from arcade fights, only with a profile, as in the original. A whole tower pays 2,250 at the default difficulty.
+- **Koffins that stay shut.** 73 of the 400 need a key found in Konquest, which is not ported.
+  - 51 of them hold something the port has open anyway: fighters, second costumes and arenas, those of Puzzle Kombat too, and Shujinko's moves.
+  - The other 22 hold ten biographies, six pieces of music, five practice videos and a storyboard.
+- **Wide windows.** The open wallet covered the labels next to it on a 4:3 screen. On a wide one they would stick out, so they are hidden while it is open.
+- **Kontent's pictures** have 448 lines, like the champion picture, and are enlarged to the full height in the same way.
+- **A bug of the original's:** the longest descriptions in Kontent are over twice the size of the space the game writes them to. The space is larger here (`temp_string_buf`).
+- **Memory.** The Krypt's pictures fill 175 MB. Files over 64 MB are read piece by piece and not kept in memory (`src/files.c`).
+
 ### Chess Kombat
 
 The rules, the computer's play, the spells and the camera are the game's own code. We compared the board, the menus and the way into a fight with the PS2 version.
@@ -279,7 +293,7 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 
 ### Saving
 
-Profiles and options are saved when the original saves them: every five fights, when you quit to the menu, after an ending, and when you confirm options or a controller layout.
+Profiles and options are saved when the original saves them, with one change: after every arcade fight you win and every versus match, not every fifth. The original spared a slow memory card, and closing the window could have lost the last koins. It also saves when a koffin is opened, when you quit to the menu, after an ending, and when you confirm options or a controller layout.
 
 - The game still thinks it writes to a memory card with room for eight profiles, as on the PS2. Behind it is one file of about 12 KB, `profiles.mkd`, in the folder the system gives programs for this: `~/Library/Application Support/Mortal Kombat Deception Definitive Edition` on a Mac, `%APPDATA%` on Windows. With either disc the file is the same.
 - Each save writes a new file first and keeps the one before as `profiles.mkd.old`. A damaged file is put aside and the older one is used.
@@ -301,7 +315,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Game:** Konquest, the Krypt and what it unlocks under Kontent, and playing online.
+- **Game:** Konquest, and playing online. Without Konquest, [73 koffins](#the-krypt-and-kontent) cannot be opened.
 - **Options:** screen brightness can be changed but does nothing.
 - **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
@@ -320,8 +334,9 @@ Moves and their timing are the original's. A fatality has to be entered within 5
   ```
 
   `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
-- `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits, 9 and 10 Puzzle Kombat's character select for one or two players.
+- `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits, 9 and 10 Puzzle Kombat's character select for one or two players, 11 the Krypt.
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
+- `MKD_PROFILE=0` to `7` makes that saved profile player one's from the start. The main menu lets go of it again, as in the original.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower, also Puzzle Kombat's. `MKD_PUZZLE=place,super` picks one of its six places (-1 for any) and gives the first player that super move.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
