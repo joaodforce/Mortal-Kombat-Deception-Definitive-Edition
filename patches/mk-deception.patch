@@ -446,6 +446,38 @@ index cb969d15..dbdd00da 100644
  extern float __float_max[];
  #define MK_FLT_MAX (__float_max[0])
  #endif
+diff --git a/include/math/mk_math.h b/include/math/mk_math.h
+index 58116813..a6d95792 100644
+--- a/include/math/mk_math.h
++++ b/include/math/mk_math.h
+@@ -7,7 +7,11 @@
+ 
+ #define MK_FABS(value) ((value) >= 0.0f ? (value) : -(value))
+ 
++#ifndef MKD_NATIVE
+ typedef Vec MKVECTOR __attribute__((aligned(16)));
++#else
++typedef Vec MKVECTOR;
++#endif
+ 
+ extern Vec Xaxis;
+ extern Vec Yaxis;
+diff --git a/include/math/mk_math_types.h b/include/math/mk_math_types.h
+index ce161fbd..d9d23fdc 100644
+--- a/include/math/mk_math_types.h
++++ b/include/math/mk_math_types.h
+@@ -3,7 +3,11 @@
+ 
+ #include "rw/rtquat.h"
+ 
++#ifndef MKD_NATIVE
+ typedef RwMatrix MKMATRIX __attribute__((aligned(16)));
++#else
++typedef RwMatrix MKMATRIX;      /* the game also passes matrices of bones, which stand on 8 bytes; a PC crashes on a wrong promise */
++#endif
+ 
+ struct _MKV3D {
+     float x;
 diff --git a/include/movie/MkMovies.h b/include/movie/MkMovies.h
 index ee097e92..178406d6 100644
 --- a/include/movie/MkMovies.h
@@ -3388,7 +3420,7 @@ index b1024b7f..56dac93c 100644
  
  static float p_hero_use_portal(void) {
 diff --git a/src/game/konquest_interior.c b/src/game/konquest_interior.c
-index 1a9625cc..22b3b5c3 100644
+index 1a9625cc..e5834a6d 100644
 --- a/src/game/konquest_interior.c
 +++ b/src/game/konquest_interior.c
 @@ -22,7 +22,7 @@
@@ -3406,7 +3438,7 @@ index 1a9625cc..22b3b5c3 100644
      float angle;
 -    MkPtr* collision_list;
 -    KonquestRoomObjectTexture* textures;
-+    REF(MkPtr) collision_list;
++    REF(MkPtr*) collision_list;     /* a cell of its own: the entries of a list remember where the list begins */
 +    REF(KonquestRoomObjectTexture) textures;
  };
  
@@ -3575,21 +3607,22 @@ index 1a9625cc..22b3b5c3 100644
  }
  
  static void remove_interior_room_objects(void) {
-@@ -684,9 +682,10 @@ static void remove_interior_room_objects(void) {
+@@ -684,9 +682,11 @@ static void remove_interior_room_objects(void) {
  void remove_interior_room_collisions(KonquestRoomObject* rec) {
      if (rec != 0) {
          while (rec->id != 0) {
 -            if (rec->collision_list) {
 -                destroy_list(&rec->collision_list);
 -                rec->collision_list = 0;
-+            MkPtr* list = AT(rec->collision_list);
++            MkPtr** list = AT(rec->collision_list);
 +            if (list) {
-+                destroy_list(&list);
++                destroy_list(list);
++                game_free(list);
 +                POINT(rec->collision_list, 0);
              }
              rec++;
          }
-@@ -715,11 +714,11 @@ static void place_interior_room_objects(KonquestRoomObject* rec) {
+@@ -715,11 +715,11 @@ static void place_interior_room_objects(KonquestRoomObject* rec) {
                      continue;
                  }
                  sobj_set_priority(sobj, rec->priority);
@@ -3603,29 +3636,30 @@ index 1a9625cc..22b3b5c3 100644
  
                          if (texture != 0) {
                              sobj_swap_material_texture(
-@@ -747,16 +746,18 @@ static void place_interior_room_objects(KonquestRoomObject* rec) {
+@@ -747,16 +747,19 @@ static void place_interior_room_objects(KonquestRoomObject* rec) {
                  angle.y = base_angle.y;
                  angle.z = base_angle.z;
                  angle.y = angle.y + rec->angle;
 -                rec->collision_list = 0;
-+                MkPtr* list = 0;
++                MkPtr** list;
 +                POINT(rec->collision_list, 0);
                  name = get_objects_col_ID(rec->id);
                  if (name != 0) {
                      artid = get_artid_of_named_item_in_slot(
                          0xA002F, name, 1);
++                    list = game_alloc(sizeof *list);
                      generate_collision_objects(
                          0xA002F, artid, &position, &angle,
 -                        &rec->collision_list);
-+                        &list);
++                        list);
                      set_flag_for_all_collisions(
 -                        &rec->collision_list, 0x80000000);
-+                        &list, 0x80000000);
++                        list, 0x80000000);
 +                    POINT(rec->collision_list, list);
                  }
              }
          }
-@@ -803,19 +804,19 @@ const char* get_objects_col_ID(unsigned int id) {
+@@ -803,19 +806,19 @@ const char* get_objects_col_ID(unsigned int id) {
  }
  
  void place_interior_room_npcs(void) {
@@ -3649,7 +3683,7 @@ index 1a9625cc..22b3b5c3 100644
              if (npc != 0) {
                  npc->flags_1D_bit6 = 1;
              }
-@@ -907,11 +908,11 @@ void place_fighting_arena_walls(MkObj* object, KonquestRoomObject* rec) {
+@@ -907,11 +910,11 @@ void place_fighting_arena_walls(MkObj* object, KonquestRoomObject* rec) {
              sobj->ang.y = sobj->ang.y + rec->angle;
              sobj->flags.pos_dirty = 1;
              sobj->flags.ang_dirty = 1;
@@ -3663,7 +3697,7 @@ index 1a9625cc..22b3b5c3 100644
  
                      if (texture != 0) {
                          sobj_swap_material_texture(
-@@ -1009,14 +1010,14 @@ void close_exterior_doors(int building_id, int door_bits) {
+@@ -1009,14 +1012,14 @@ void close_exterior_doors(int building_id, int door_bits) {
          return;
      }
      index = door->info->enumeration_index;
@@ -3680,7 +3714,7 @@ index 1a9625cc..22b3b5c3 100644
                  0);
          }
      }
-@@ -1053,7 +1054,7 @@ void turn_to_face_interior_door(void) {
+@@ -1053,7 +1056,7 @@ void turn_to_face_interior_door(void) {
  }
  
  int is_pui_in_current_interior(const void* pui) {
@@ -3689,7 +3723,7 @@ index 1a9625cc..22b3b5c3 100644
      unsigned int count;
      unsigned int index;
  
-@@ -1061,12 +1062,12 @@ int is_pui_in_current_interior(const void* pui) {
+@@ -1061,12 +1064,12 @@ int is_pui_in_current_interior(const void* pui) {
          return 0;
      }
  
