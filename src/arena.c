@@ -777,6 +777,7 @@ static int doorway(RpAtomic* a) {
 }
 
 /* Carries what the game's code did to each part over to the renderer. */
+extern MkObj* konquest_hero(void);
 void arena_update(const float eye[4][4]) {
     static int listed, hide_from = -1, hide_to;
     if (count == 0) return;
@@ -803,11 +804,12 @@ void arena_update(const float eye[4][4]) {
         RpAtomic* atomic = atomics[i];
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
-        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013 || owners[i]->oid == 0x7F00;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
+        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
+        m->flat_shadow = owners[i]->oid == 0x7F00;
         m->sky = owners[i] == g_game_info.sky ? 1 + in_konquest : 0;
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
         m->copy_count = 0;
-        if (s && s->flags.has_pebbles) {        /* one small model in many places: beetles, flying debris */
+        if (s && s->flags.has_pebbles && !m->flat_shadow) {        /* one small model in many places: beetles, flying debris */
             PebbleData* p = MK_HDR_LIVE((PebbleData*)s->bound_hdr, s->bound_instance);
             if (p == 0 || p->pebbles == 0 || p->count == 0) m->hidden = 1;
             else if (!m->hidden) {
@@ -894,6 +896,11 @@ void arena_update(const float eye[4][4]) {
     memcpy(scene_lights->shadow_axes[2], &ShadowDirectionMatrix.at, 12);
     scene_lights->shadow_strength = ShadowStrength;
     if (!in_konquest) show_glows();
+    if (in_konquest) {
+        MkObj* hero = konquest_hero();
+        for (int i = 0; i < count; i++) list[i].casts_shadow = hero && owners[i] == hero && list[i].bones;
+        if (hero) scene_lights->shadow_floor = hero->ground_colls_y;
+    }
     if (table && table->flags70 & 1) scene_lights->shadow_floor = level->ground;
     if (getenv("MKD_STATE") && listed++ == 0) list_state();
 }

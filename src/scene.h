@@ -53,6 +53,7 @@ typedef struct SceneModel {
     float (*copies)[4][4];
     float limb_worlds[15][4][4];    /* where the limbs that came off are */
     unsigned int limbs_off;         /* one bit for each */
+    int flat_shadow;                /* not seen itself: one of Konquest's people pressed flat, to darken the ground */
     int casts_shadow;               /* on the floor, from around the model's own place */
     float opening[4], seen_from[4]; /* seen only through an opening in a wall: from x, to x, the wall's z, 1 if so; and the camera's place */
     int glowed_on;                  /* the scene's point lights reach it */

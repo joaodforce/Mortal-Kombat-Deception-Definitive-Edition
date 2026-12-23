@@ -175,7 +175,7 @@ layout(set = 1, binding = 0) uniform Floor { mat4 vp; vec4 corner[4]; } f;
 layout(location = 0) out vec2 uv;
 void main() { gl_Position = f.vp * vec4(f.corner[gl_VertexIndex].xyz, 1); uv = vec2(gl_VertexIndex & 1, 1 - (gl_VertexIndex >> 1)); }
 #endif
-#if defined(floor_fragment) || defined(finish_fragment) || defined(soft_fragment)
+#if defined(floor_fragment) || defined(marks_fragment) || defined(finish_fragment) || defined(soft_fragment)
 layout(set = 2, binding = 0) uniform sampler2D picture;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 result;
@@ -185,6 +185,9 @@ layout(set = 3, binding = 0) uniform Level { vec4 level; };
 #endif
 #ifdef floor_fragment
 void main() { result = vec4(0, 0, 0, level.x * texture(picture, uv).r); }
+#endif
+#ifdef marks_fragment       // shadows drawn beforehand as the camera sees them
+void main() { result = vec4(0, 0, 0, texelFetch(picture, ivec2(gl_FragCoord.xy), 0).r); }
 #endif
 #ifdef soft_vertex          // a triangle over the whole picture
 layout(location = 0) out vec2 uv;

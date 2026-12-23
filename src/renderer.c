@@ -204,6 +204,49 @@ static int start_shadows(const SDL_GPUGraphicsPipelineCreateInfo* fighter) {
     return outline_pipeline && soft_pipeline && floor_pipeline && outline_target && outline;
 }
 
+static void middle(SDL_GPURenderPass* pass);
+/* ---- the shadows of Konquest's townspeople: flat copies of them on the ground, the same darkness where parts overlap ---- */
+
+static SDL_GPUTexture *surface(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int samples), *marks_target, *marks;
+static SDL_GPUGraphicsPipeline *marks_pipeline, *ground_pipeline;
+static SDL_GPUGraphicsPipelineCreateInfo like_fighter;
+static SDL_GPUVertexBufferDescription fighter_buffer;
+static SDL_GPUVertexAttribute fighter_attributes[6];
+
+static int start_marks(void) {
+    SDL_GPUGraphicsPipelineCreateInfo p = like_fighter;
+    SDL_GPUColorTargetDescription color = {SDL_GPU_TEXTUREFORMAT_R8_UNORM};
+    if (marks_pipeline) return marks != 0;
+    p.vertex_input_state.vertex_buffer_descriptions = &fighter_buffer; p.vertex_input_state.vertex_attributes = fighter_attributes;
+    p.vertex_shader = shader("outline_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 4, 0);
+    p.fragment_shader = shader("outline_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
+    if (!p.vertex_shader || !p.fragment_shader) return 0;
+    p.depth_stencil_state.enable_depth_test = p.depth_stencil_state.enable_depth_write = false;
+    p.rasterizer_state.enable_depth_clip = false;
+    color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    color.blend_state.src_color_blendfactor = color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR;
+    color.blend_state.dst_color_blendfactor = color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+    p.target_info.color_target_descriptions = &color; p.target_info.has_depth_stencil_target = false;
+    marks_pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &p);
+
+    p = like_fighter;
+    p.vertex_input_state = (SDL_GPUVertexInputState){0};
+    p.vertex_shader = shader("floor_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
+    p.fragment_shader = shader("marks_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+    if (!p.vertex_shader || !p.fragment_shader) return 0;
+    p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP;
+    p.depth_stencil_state.enable_depth_write = false;
+    color = (SDL_GPUColorTargetDescription){FINE};
+    color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    color.blend_state.src_color_blendfactor = color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+    color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA; color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+    p.target_info.color_target_descriptions = &color;
+    ground_pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &p);
+    marks_target = surface(SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 4);
+    marks = surface(SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, 1);
+    return marks_pipeline && ground_pipeline && marks_target && marks;
+}
+
 static SDL_GPUTexture* surface(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int samples) {
     SDL_GPUTextureCreateInfo info = {0};
     info.format = format; info.usage = usage;
@@ -267,6 +310,7 @@ int renderer_start(int w, int h, int show_window) {
     p.target_info.depth_stencil_format = SDL_GPU_TEXTUREFORMAT_D32_FLOAT;
     p.target_info.has_depth_stencil_target = true;
     skin_pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &p);
+    like_fighter = p; fighter_buffer = buffer; memcpy(fighter_attributes, attributes, sizeof fighter_attributes);
     /* sword trails: added to what is behind them */
     p.depth_stencil_state.enable_depth_write = false;
     color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
@@ -633,6 +677,48 @@ static void draw_outline(SDL_GPUCommandBuffer* c, SceneModel* model, const Scene
     SDL_EndGPURenderPass(pass);
 }
 
+/* Before the scene: all of them as the camera sees them. Tells whether there are any. */
+static int draw_marks(SDL_GPUCommandBuffer* c, SceneModel** models, int count, const float vp[4][4]) {
+    static VertexFrame frame;
+    SDL_GPURenderPass* pass = 0;
+    for (int i = 0; i < count; i++) {
+        SceneModel* model = models[i];
+        float dark = model->materials ? model->materials[0].color[3] : 0;
+        if (!model->flat_shadow || model->hidden || model->bones == 0 || dark <= 0 || !start_marks()) continue;
+        use_bones(c, model);
+        if (pass == 0) {
+            SDL_GPUColorTargetInfo color = {0};
+            color.texture = marks_target; color.resolve_texture = marks;
+            color.load_op = SDL_GPU_LOADOP_CLEAR; color.store_op = SDL_GPU_STOREOP_RESOLVE;
+            pass = SDL_BeginGPURenderPass(c, &color, 1, 0);
+            middle(pass);
+            SDL_BindGPUGraphicsPipeline(pass, marks_pipeline);
+        }
+        memcpy(frame.view_projection, vp, sizeof frame.view_projection); memcpy(frame.world, model->world, sizeof frame.world);
+        SDL_PushGPUVertexUniformData(c, 0, &frame, sizeof frame);
+        SDL_SetGPUBlendConstants(pass, (SDL_FColor){dark, dark, dark, dark});
+        bind_mesh(pass, model->mesh->gpu);
+        for (int k = 0; k < model->mesh->sub_count; k++)
+            if (model->mesh->subs[k].index_count) SDL_DrawGPUIndexedPrimitives(pass, model->mesh->subs[k].index_count, 1, model->mesh->subs[k].first_index, 0, 0);
+    }
+    if (pass) SDL_EndGPURenderPass(pass);
+    return pass != 0;
+}
+
+/* And on the ground, where nothing stands before it. */
+static void lay_marks(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, const float eye[3], const float vp[4][4]) {
+    struct { float vp[4][4], corner[4][4]; } ground;
+    SDL_GPUTextureSamplerBinding t = {marks, sampler_for(0x3300)};
+    memcpy(ground.vp, vp, sizeof ground.vp);
+    for (int i = 0; i < 4; i++) {
+        ground.corner[i][0] = eye[0] + (i & 1 ? 60 : -60); ground.corner[i][1] = 0.02f; ground.corner[i][2] = eye[2] + (i & 2 ? 60 : -60); ground.corner[i][3] = 1;
+    }
+    SDL_BindGPUGraphicsPipeline(pass, ground_pipeline);
+    SDL_PushGPUVertexUniformData(c, 0, &ground, sizeof ground);
+    SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
+    SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
+}
+
 /* The lamp's square around the fighter, slid along its light onto the floor. */
 static void draw_shadow(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, const SceneModel* model, const SceneLights* lights, SDL_GPUTexture* map, const float vp[4][4]) {
     struct { float vp[4][4], corner[4][4]; } floor;
@@ -837,6 +923,8 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
             casters[shadows++] = models[i];
         }
 
+    int marked_ground = draw_marks(c, models, count, vp);
+    color = (SDL_GPUColorTargetInfo){0};
     color.texture = target; color.resolve_texture = resolved;
     color.load_op = SDL_GPU_LOADOP_CLEAR; color.store_op = SDL_GPU_STOREOP_RESOLVE;
     color.clear_color = (SDL_FColor){lights->back[0], lights->back[1], lights->back[2], 1};
@@ -846,7 +934,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     for (int i = 0; i < count; i++) {
         SceneModel* m = models[i];
         float d = 0;
-        if (m->hidden) continue;
+        if (m->hidden || m->flat_shadow) continue;
         if (m->order == 0x12) {     /* see-through: clip w is the distance along the camera's view */
             d = vp[3][3] + m->depth_bias;
             for (int k = 0; k < 3; k++) d += vp[k][3] * m->world[3][k];
@@ -865,6 +953,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
         }
         if (i == n) break;
         if (sorted[i].model->order > SHADOW_ORDER && !sorted[i].model->sky) while (laid < shadows) { draw_shadow(c, pass, casters[laid], lights, shadow_maps[laid], vp); laid++; }
+        if (marked_ground && sorted[i].model->order > SHADOW_ORDER && !sorted[i].model->sky) { lay_marks(c, pass, lights->eye_from, vp); marked_ground = 0; }
         (sorted[i].model->scenery ? draw_scenery : draw_fighter)(c, pass, sorted[i].model, sorted[i].model->lights ? sorted[i].model->lights : lights, vp);
     }
     draw_sprites(c, pass, 0, vp);

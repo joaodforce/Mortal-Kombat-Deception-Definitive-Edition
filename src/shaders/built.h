@@ -316,6 +316,50 @@ static const char floor_vertex_text[] =
 "}\n";
 #endif
 #ifdef _WIN32
+static const unsigned int marks_fragment_spirv[] = {119734787,65536,524299,31,0,131089,1,393227,1,1280527431,1685353262,808793134,0,196622,0,1,458767,4,4,1852399981,0,9,17,196624,4,7,196611,2,450,262149,4,1852399981,0,262149,9,1970496882,29804,262149,14,1952672112,6648437,393221,17,1180658791,1130848626,1685221231,0,262215,9,30,0,262215,14,33,0,262215,14,34,2,262215,17,11,15,131091,2,196641,3,2,196630,6,32,262167,7,6,4,262176,8,3,7,262203,8,9,3,262187,6,10,0,589849,11,6,1,0,0,0,1,0,196635,12,11,262176,13,0,12,262203,13,14,0,262176,16,1,7,262203,16,17,1,262167,18,6,2,262165,21,32,1,262167,22,21,2,262187,21,24,0,327734,2,4,0,3,131320,5,262205,12,15,14,262205,7,19,17,458831,18,20,19,19,0,1,262254,22,23,20,262244,11,25,15,458847,7,26,25,23,2,24,327761,6,29,26,0,458832,7,30,10,10,10,29,196670,9,30,65789,65592};
+static const char marks_fragment_text[] =
+"Texture2D<float4> picture : register(t0, space2);\n"
+"SamplerState _picture_sampler : register(s0, space2);\n"
+"static float4 gl_FragCoord;\n"
+"static float4 result;\n"
+"struct SPIRV_Cross_Input\n"
+"{\n"
+"    float4 gl_FragCoord : SV_Position;\n"
+"};\n"
+"struct SPIRV_Cross_Output\n"
+"{\n"
+"    float4 result : SV_Target0;\n"
+"};\n"
+"void frag_main()\n"
+"{\n"
+"    result = float4(0.0f, 0.0f, 0.0f, picture.Load(int3(int2(gl_FragCoord.xy), 0)).x);\n"
+"}\n"
+"SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)\n"
+"{\n"
+"    gl_FragCoord = stage_input.gl_FragCoord;\n"
+"    gl_FragCoord.w = 1.0 / gl_FragCoord.w;\n"
+"    frag_main();\n"
+"    SPIRV_Cross_Output stage_output;\n"
+"    stage_output.result = result;\n"
+"    return stage_output;\n"
+"}\n";
+#else
+static const char marks_fragment_text[] =
+"#include <metal_stdlib>\n"
+"#include <simd/simd.h>\n"
+"using namespace metal;\n"
+"struct main0_out\n"
+"{\n"
+"    float4 result [[color(0)]];\n"
+"};\n"
+"fragment main0_out main0(texture2d<float> picture [[texture(0)]], sampler pictureSmplr [[sampler(0)]], float4 gl_FragCoord [[position]])\n"
+"{\n"
+"    main0_out out = {};\n"
+"    out.result = float4(0.0, 0.0, 0.0, picture.read(uint2(int2(gl_FragCoord.xy)), 0).x);\n"
+"    return out;\n"
+"}\n";
+#endif
+#ifdef _WIN32
 static const unsigned int outline_fragment_spirv[] = {119734787,65536,524299,12,0,131089,1,393227,1,1280527431,1685353262,808793134,0,196622,0,1,393231,4,4,1852399981,0,9,196624,4,7,196611,2,450,262149,4,1852399981,0,262149,9,1970496882,29804,262215,9,30,0,131091,2,196641,3,2,196630,6,32,262167,7,6,4,262176,8,3,7,262203,8,9,3,262187,6,10,1065353216,458796,7,11,10,10,10,10,327734,2,4,0,3,131320,5,196670,9,11,65789,65592};
 static const char outline_fragment_text[] =
 "static float4 result;\n"
@@ -1886,6 +1930,11 @@ static const struct { const char *name, *text; size_t text_size; const unsigned 
     {"floor_vertex", floor_vertex_text, sizeof floor_vertex_text,
 #ifdef _WIN32
      floor_vertex_spirv, sizeof floor_vertex_spirv
+#endif
+    },
+    {"marks_fragment", marks_fragment_text, sizeof marks_fragment_text,
+#ifdef _WIN32
+     marks_fragment_spirv, sizeof marks_fragment_spirv
 #endif
     },
     {"outline_fragment", outline_fragment_text, sizeof outline_fragment_text,
