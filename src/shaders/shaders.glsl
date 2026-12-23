@@ -2,6 +2,26 @@
 // All of the port's shaders. tools/shaders.py builds each one by name and writes them, for Metal, Vulkan and Direct3D 12,
 // to src/shaders/built.h. Sets are SDL's: 0 and 1 a vertex shader's textures and numbers, 2 and 3 a fragment shader's.
 
+// With HDR on, the picture's alpha holds how much light of its own is at each dot, a quarter of it, so that four layers have
+// room. The colours themselves stay as they are without HDR. What is added to the picture is light, and so is what goes
+// beyond white on a solid thing; anything else covers it.
+#if defined(skin_glow_fragment)
+#define skin_fragment
+#elif defined(clear_glow_fragment)
+#define clear_fragment
+#elif defined(scenery_glow_fragment)
+#define scenery_fragment
+#elif defined(sprite_glow_fragment) || defined(sprite_full_glow_fragment)
+#define sprite_fragment
+#elif defined(skin_over_fragment)
+#define skin_fragment
+#elif defined(solid_over_fragment)
+#define solid_fragment
+#endif
+float peak(vec3 c) { return max(c.r, max(c.g, c.b)); }
+vec4 light_added(vec4 c, float much) { vec3 l = clamp(c.rgb, 0.0, 1.0) * clamp(much, 0.0, 1.0); return vec4(l, peak(l) * 0.25); }
+vec4 light_over(vec4 c) { return vec4(c.rgb, max(peak(c.rgb) - 1.0, 0.0) * 0.25); }
+
 #if defined(skin_vertex) || defined(outline_vertex)
 layout(set = 1, binding = 0) uniform Frame { mat4 vp, world; vec4 dir[2], light[2]; vec4 half_right, half_up, ambient, point_at[2], point_color[2], eye; } f;
 // SDL has four blocks of 4096 bytes for each shader, so the bones come without their last row (0 0 0 1) and in two blocks
@@ -93,6 +113,11 @@ void main() {
     vec3 bright = highlight(spot);
     if (s.mirrors.y > 0) result = vec4(mix(t.rgb * lighting, bright, s.shine.x), 1);
     else result = vec4(t.rgb * lighting + min(s.shine.rgb * bright, vec3(1)) * t.a, 1);
+#ifdef skin_glow_fragment
+    result = light_added(result, 1.0);
+#elif defined(skin_over_fragment)
+    result = light_over(result);
+#endif
 }
 #endif
 #ifdef clear_fragment
@@ -102,6 +127,9 @@ void main() {
     vec3 bright = highlight(spot);
     if (t.a * s.color.a <= 0.0) discard;
     result = vec4(t.rgb * lighting + min(s.shine.rgb * bright, vec3(1)) * t.a, t.a * s.color.a);
+#ifdef clear_glow_fragment
+    result = light_added(result, result.a);
+#endif
 }
 #endif
 
@@ -155,6 +183,11 @@ void main() {
     if (f.shine.w > 0) c.rgb += f.shine.rgb * (t.a * pow(max(0.0, 1.0 - dot(spot, spot)), 0.5 * (2.0 + f.shine.w)));
     c.rgb = f.second.x > 0 ? mix(c.rgb, over.rgb * color.rgb, over.a) : c.rgb * over.a;
     result = vec4(mix(f.fog.rgb, c.rgb, clamp(clear, 0.0, 1.0)), c.a);
+#ifdef scenery_glow_fragment
+    result = light_added(result, f.second.z > 0 ? 1.0 : result.a);
+#elif defined(solid_over_fragment)
+    result = light_over(result);
+#endif
 }
 #endif
 
@@ -175,13 +208,13 @@ layout(set = 1, binding = 0) uniform Floor { mat4 vp; vec4 corner[4]; } f;
 layout(location = 0) out vec2 uv;
 void main() { gl_Position = f.vp * vec4(f.corner[gl_VertexIndex].xyz, 1); uv = vec2(gl_VertexIndex & 1, 1 - (gl_VertexIndex >> 1)); }
 #endif
-#if defined(floor_fragment) || defined(marks_fragment) || defined(finish_fragment) || defined(soft_fragment)
+#if defined(floor_fragment) || defined(marks_fragment) || defined(finish_fragment) || defined(bright_fragment) || defined(soft_fragment)
 layout(set = 2, binding = 0) uniform sampler2D picture;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 result;
 #endif
-#if defined(floor_fragment) || defined(finish_fragment)
-layout(set = 3, binding = 0) uniform Level { vec4 level; };
+#if defined(floor_fragment) || defined(finish_fragment) || defined(bright_fragment)
+layout(set = 3, binding = 0) uniform Level { vec4 level, room; };
 #endif
 #ifdef floor_fragment
 void main() { result = vec4(0, 0, 0, level.x * texture(picture, uv).r); }
@@ -209,6 +242,16 @@ void main() {
     result = vec4(texture(picture, uv).rgb * level.x + level.y + dots / 255.0, 1);
 }
 #endif
+#ifdef bright_fragment      // for a screen with room above white, which wants amounts of light. What has no light of its own is as without HDR.
+void main() {
+    vec4 c = texture(picture, uv);
+    vec3 v = clamp(c.rgb * level.x + level.y, 0.0, 1.0);
+    vec3 light = mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v));
+    float most = peak(c.rgb), above = room.y - 1.0;     // room: how strong, the brightest the screen can do, its white, and for tests an ordinary picture
+    if (above > 0) light *= 1.0 + above * (1.0 - exp(-room.x * c.a * 4.0 * most * most / above));
+    result = vec4(room.w > 0 ? pow(light / room.y, vec3(1.0 / 2.2)) : light * room.z, 1);
+}
+#endif
 
 // ---- flat pictures: position, picture and colour, multiplied ----
 
@@ -229,7 +272,14 @@ layout(location = 0) in vec2 uv;
 layout(location = 1) in vec4 color;
 layout(location = 2) flat in vec4 box;
 layout(location = 0) out vec4 result;
-void main() { result = texture(picture, clamp(uv, box.xy, box.zw)) * color; }
+void main() {
+    result = texture(picture, clamp(uv, box.xy, box.zw)) * color;
+#ifdef sprite_glow_fragment
+    result = light_added(result, result.a);
+#elif defined(sprite_full_glow_fragment)
+    result = light_added(result, 1.0);
+#endif
+}
 #endif
 
 // ---- pictures twice as fine ----

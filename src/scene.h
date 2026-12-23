@@ -171,6 +171,7 @@ void renderer_changed(const unsigned char* pixels);     /* a picture that was dr
 int renderer_save(const char* path);
 void renderer_filter(int on);           /* the textures twice as fine, or as they are; at any time */
 void renderer_say(const char* words);
+void renderer_hdr(float strength);     /* light brighter than white where the screen has room for it; 0: none */
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);

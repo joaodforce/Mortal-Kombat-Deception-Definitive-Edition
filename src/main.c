@@ -442,6 +442,7 @@ static bool SDLCALL leaving(void* user, SDL_Event* e) {
 }
 
 int deep_blacks;        /* asked for at the start; else the Video page says */
+float hdr_asked;        /* and for HDR, how strong */
 int filter_asked;       /* the same for the texture filter */
 int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Apple TV is not measured yet */
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
@@ -479,6 +480,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--cpu")) computer = atoi(v);
         else if (!strcmp(argv[i], "--skill")) hard = atoi(v);
         else if (!strcmp(argv[i], "--report")) report = atoi(v);
+        else if (!strcmp(argv[i], "--hdr")) renderer_hdr(hdr_asked = atof(v));
         else if (!strcmp(argv[i], "--shot")) shot = v;
         else if (!strcmp(argv[i], "--every")) every = atoi(v);
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);

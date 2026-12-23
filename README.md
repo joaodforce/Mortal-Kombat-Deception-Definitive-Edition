@@ -82,6 +82,10 @@ The game starts as the original does, with its logos and title. A second player 
 
 The textures are shown twice as fine, with smooth edges in place of jagged ones. This happens while the game runs and adds no detail. T, or pressing the right stick, switches it off and on at any moment to compare, and so does Texture Filter in Game Options, Video. The game remembers the choice. On the Apple TV it starts switched off. [How it works](docs/DECISIONS.md#texture-filter).
 
+## HDR
+
+On an HDR screen, HDR in Game Options, Video makes fire, sparks and magic brighter than white. It is off at first. Stronger HDR makes them brighter still. The Apple TV does not have it yet.
+
 ## Apple TV
 
 With a Mac, Xcode and an Apple developer account, you can put the game on your own Apple TV 4K. Do the setup above with both discs first, and pair the Apple TV in Xcode (Window > Devices and Simulators).

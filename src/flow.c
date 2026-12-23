@@ -144,9 +144,11 @@ void filter_turn(void) {
 /* Between ticks, when no process is running. */
 void flow_step(void) {
     extern int deep_blacks, filter_asked;
+    extern float hdr_asked;
     extern void set_top_shelf(int shown);
     Kept k;
     renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
+    renderer_hdr(hdr_asked > 0 ? hdr_asked : !(game_settings.extras & EXTRA_HDR) ? 0 : game_settings.extras & EXTRA_HDR_STRONGER ? 4 : 1.5f);
     if (!filter_asked) renderer_filter(get_texture_filter());
     if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }

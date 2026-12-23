@@ -305,7 +305,7 @@ index 2aed507b..e6dd5790 100644
      unsigned int field_08;
      int sound_variant;
 diff --git a/include/game/settings.h b/include/game/settings.h
-index c2fcc30e..0acbe57d 100644
+index c2fcc30e..9a0a30ee 100644
 --- a/include/game/settings.h
 +++ b/include/game/settings.h
 @@ -20,8 +20,8 @@ typedef struct GameSettings {
@@ -323,7 +323,7 @@ index c2fcc30e..0acbe57d 100644
      int contrast;
  } GameSettings;
  
-+enum { EXTRA_SKIP_LOADING = 1, EXTRA_PLAIN_TOWER = 2, EXTRA_DEEP_BLACKS = 4, EXTRA_PUZZLE_BEHIND = 32, EXTRA_NO_SHELF = 64, EXTRA_FILTER = 8 | 16, EXTRA_FILTER_ON = 8, EXTRA_FILTER_OFF = 8 | 16 };      /* no choice of filter yet: as is best for the device */
++enum { EXTRA_SKIP_LOADING = 1, EXTRA_PLAIN_TOWER = 2, EXTRA_DEEP_BLACKS = 4, EXTRA_PUZZLE_BEHIND = 32, EXTRA_NO_SHELF = 64, EXTRA_HDR = 128, EXTRA_HDR_STRONGER = 256, EXTRA_FILTER = 8 | 16, EXTRA_FILTER_ON = 8, EXTRA_FILTER_OFF = 8 | 16 };      /* no choice of filter yet: as is best for the device */
 +
  extern GameSettings game_settings;
  
@@ -7575,7 +7575,7 @@ index 8375705a..8df32870 100644
          source->mirror_a, 9, &bone_offset, &world_position);
      world_position.y = y_offset + g_game_info.ground_height;
 diff --git a/src/game/settings.c b/src/game/settings.c
-index c388376f..30dda033 100644
+index c388376f..803ae8b4 100644
 --- a/src/game/settings.c
 +++ b/src/game/settings.c
 @@ -1,3 +1,4 @@
@@ -7602,7 +7602,7 @@ index c388376f..30dda033 100644
      game_settings.blood_level = 3;
      game_settings.death_traps = 1;
 +    game_settings.lit_finishers = 0;
-+    game_settings.extras &= EXTRA_DEEP_BLACKS | EXTRA_FILTER;      /* these are on the Video page */
++    game_settings.extras &= EXTRA_DEEP_BLACKS | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_STRONGER;      /* these are on the Video page */
  }
  
  void reset_default_audio_settings(void) {
@@ -7880,7 +7880,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..651c3eef 100644
+index 6cdebcdd..2d428f8d 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -8027,7 +8027,7 @@ index 6cdebcdd..651c3eef 100644
      case 0x2ee2:
      case 0x36b0:
 +        if (id == 0x36b0) {     /* RESET; the other is CANCEL */
-+            game_settings.extras &= ~(EXTRA_DEEP_BLACKS | EXTRA_FILTER);
++            game_settings.extras &= ~(EXTRA_DEEP_BLACKS | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_STRONGER);
 +        }
          reset_video_defaults();
          break;
@@ -8189,7 +8189,7 @@ index 6cdebcdd..651c3eef 100644
          return get_game_option(id);
      }
  
-@@ -4984,9 +5106,9 @@ int mkGameVariables::GetInt(int id) {
+@@ -4984,9 +5106,13 @@ int mkGameVariables::GetInt(int id) {
      case 0x3714:
          return get_contrast_value();
      case 0x3717:
@@ -8197,12 +8197,16 @@ index 6cdebcdd..651c3eef 100644
 -    case 0x3716:
 -        return get_widescreen_state();
 +        return get_texture_filter();        /* and TEXTURE FILTER in this one's */
++    case 0x3724:
++        return (game_settings.extras & EXTRA_HDR) != 0;
++    case 0x3725:
++        return (game_settings.extras & EXTRA_HDR_STRONGER) != 0;
 +    case 0x3716:       /* DEEP BLACKS stands in its place, src/screens.cpp */
 +        return (game_settings.extras & EXTRA_DEEP_BLACKS) != 0;
      case 0x371a:
          return get_brightness_value();
      case 0x3718:
-@@ -5020,7 +5142,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -5020,7 +5146,7 @@ int mkGameVariables::GetInt(int id) {
  }
  
  void mkGameVariables::SetInt(int id, int value) {
@@ -8211,13 +8215,20 @@ index 6cdebcdd..651c3eef 100644
          set_game_option(id, value);
          return;
      }
-@@ -5117,6 +5239,16 @@ void mkGameVariables::SetInt(int id, int value) {
+@@ -5117,6 +5243,23 @@ void mkGameVariables::SetInt(int id, int value) {
      case 0x1ffa:
          controller_setup_p2_state(value);
          break;
 +    case 0x3716:
 +        if (value == 0 || value == 1) {
 +            game_settings.extras = value ? game_settings.extras | EXTRA_DEEP_BLACKS : game_settings.extras & ~EXTRA_DEEP_BLACKS;
++        }
++        break;
++    case 0x3724:
++    case 0x3725:
++        if (value == 0 || value == 1) {
++            int which = id == 0x3724 ? EXTRA_HDR : EXTRA_HDR_STRONGER;
++            game_settings.extras = value ? game_settings.extras | which : game_settings.extras & ~which;
 +        }
 +        break;
 +    case 0x3717:
@@ -8228,7 +8239,7 @@ index 6cdebcdd..651c3eef 100644
      case 0x3715:
          adjust_brightness(value);
          break;
-@@ -5176,7 +5308,7 @@ void set_popup_options_text(const char* text) {
+@@ -5176,7 +5319,7 @@ void set_popup_options_text(const char* text) {
  }
  
  char* mkGameVariables::GetString(int id) {
@@ -8237,7 +8248,7 @@ index 6cdebcdd..651c3eef 100644
      temp_string_buf[0] = 0;
  
      switch (id) {
-@@ -5312,6 +5444,10 @@ char* mkGameVariables::GetString(int id) {
+@@ -5312,6 +5455,10 @@ char* mkGameVariables::GetString(int id) {
          return get_current_soundtrack_description();
      case 0x1feb:
          return get_current_soundtrack_title();
@@ -8248,7 +8259,7 @@ index 6cdebcdd..651c3eef 100644
      case 0x47:
          break;
      case 0x1f96:
-@@ -5506,13 +5642,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
+@@ -5506,13 +5653,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
          get_left_mcard_text_matrix(profile_test_matrix_a);
          *out = profile_test_matrix_a;
          rows = 1;
@@ -8264,7 +8275,7 @@ index 6cdebcdd..651c3eef 100644
          break;
      case 0x300c:
          get_storage_device_name_list(create_profile_storage_location_name_list);
-@@ -5669,7 +5805,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5669,7 +5816,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          get_modeselect_portrait_list(pair);
          break;
      case 0x1fe2:
@@ -8273,7 +8284,7 @@ index 6cdebcdd..651c3eef 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5678,7 +5814,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5678,7 +5825,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          columnsOut = 1;
          break;
      case 0x1fe3:
@@ -8282,7 +8293,7 @@ index 6cdebcdd..651c3eef 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5812,7 +5948,11 @@ static float p_screen_engine_tick(void) {
+@@ -5812,7 +5959,11 @@ static float p_screen_engine_tick(void) {
      dt = kMsPerSec / rr;
  
      if (screen_manager.m_activeCount < 0) {
@@ -8294,7 +8305,7 @@ index 6cdebcdd..651c3eef 100644
          screen_manager.Dispose(1);
          fxbanks_unload_by_owner(8);
          return kSleepNegOne;
-@@ -5955,6 +6095,9 @@ void* get_screen_pdata(void) {
+@@ -5955,6 +6106,9 @@ void* get_screen_pdata(void) {
      return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
  }
  
@@ -8304,7 +8315,7 @@ index 6cdebcdd..651c3eef 100644
  void screen_engine_render(void) {
      int saved_x;
      int saved_y;
-@@ -5967,6 +6110,9 @@ void screen_engine_render(void) {
+@@ -5967,6 +6121,9 @@ void screen_engine_render(void) {
      get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
      pfxsystem_widescreen_offset(0, 0);
      current_render_state = 0;
@@ -8314,7 +8325,7 @@ index 6cdebcdd..651c3eef 100644
      screen_manager.Render();
  
      state = current_render_state;
-@@ -5980,6 +6126,9 @@ void screen_engine_render(void) {
+@@ -5980,6 +6137,9 @@ void screen_engine_render(void) {
  
      current_render_state = 0;
      pfxsystem_widescreen_offset(saved_x, saved_y);
@@ -8324,7 +8335,7 @@ index 6cdebcdd..651c3eef 100644
  }
  
  void screen_engine_cleanup(void) {
-@@ -6208,6 +6357,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
+@@ -6208,6 +6368,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
      check_stick_edge_event(port, plyr_idx + 1, 19, SE_EVT_CSTICK_LEFT);
  }
  
@@ -8335,7 +8346,7 @@ index 6cdebcdd..651c3eef 100644
  static float p_handle_screen_engine_controller(void) {
      ScreenCtrlPdata* ctrl;
      PlyrInfo* player;
-@@ -6235,6 +6388,9 @@ static float p_handle_screen_engine_controller(void) {
+@@ -6235,6 +6399,9 @@ static float p_handle_screen_engine_controller(void) {
              plyr_idx = player->plyr_num;
          }
          edge = g_game_info.pads[port].edge;

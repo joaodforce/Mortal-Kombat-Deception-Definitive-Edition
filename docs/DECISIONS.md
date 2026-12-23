@@ -231,6 +231,16 @@ The game's textures were drawn for a television, most of them 128 or 256 dots wi
 
 We also tried Real-ESRGAN, an AI model, on the 3,541 textures of fighters, arenas and Konquest. The result took 388 MB, could not be checked by eye, wiped away some of the grain of sand and stone, and was barely noticeable in play. So we dropped it.
 
+## HDR
+
+On a screen with room above white, HDR in Game Options, Video lets fire, sparks, sword trails, magic and the brightest highlights shine brighter than white. It is off by default; Stronger HDR makes them brighter still. Everything else keeps its brightness and colour.
+
+- The original never went beyond white, so the port has to choose what shines. Nearly all its light effects are added to the picture instead of drawn over it, and what adds is light. The same rule covers all arenas and finishing moves, with no list to keep.
+- The picture is still mixed exactly as without HDR, in the same steps up to white. Its fourth channel, unused before, collects how much light was added at each dot, and what is drawn in front takes that away again. A picture that let the colours themselves go beyond white was tried and dropped: smoke in front of a fire then came out brighter than it should.
+- Only at the end does each dot get brighter, by that amount and by how bright it already is. So thin haze stays as it is, and the brightest dots approach the screen's limit without reaching it.
+- Videos stay as they are. With HDR off, or on a screen without room above white, the port draws as before.
+- It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. On an Apple TV, SDL has no HDR yet.
+
 ## One fix to the original picture
 
 In the Beetle Lair, the corridor behind the closed door runs behind the windows to its left. Up close, the PS2 shows it as a dark slab outside. We draw it only where it is seen through the doorway, so the windows show sky. This is the only place where we knowingly leave the original's scenery.
@@ -283,7 +293,7 @@ Game Options, Gameplay ends with four lines the original does not have, and a fi
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
 
-The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds two lines: Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
+The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds four lines: [HDR](#hdr) with Stronger HDR, Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
 
 ### The arcade tower
 
