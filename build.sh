@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Compile the game and RenderWare sources, for a Mac or for Windows. For an Apple TV, apple-tv/build.sh calls this.
+# Compile the game and RenderWare sources, for a Mac or for Windows. For an Apple TV, iPhone or iPad, apple-tv/build.sh and ios/build.sh call this.
 cd ${0:A:h}; DATA=${DATA:-data}; INC=(${=INC:-})
 if [[ -e $DATA/gamecube ]]; then export DISC=MKD_GAMECUBE OBJ=${OBJ:-obj}-gamecube; else export DISC=MKD_PS2 OBJ=${OBJ:-obj}; fi     # whose files setup.py found
 [[ $OSTYPE = (msys|cygwin)* ]] && TARGET=${TARGET:-windows}
@@ -13,6 +13,10 @@ elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, b
   if [[ -n ${MKD_SIMULATOR:-} ]]; then CC="xcrun -sdk appletvsimulator clang -target arm64-apple-tvos17.0-simulator"; OBJ+=-appletv-simulator
   else CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; OBJ+=-appletv; fi; WINFLAGS=()
   SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3 -framework CoreFoundation -framework Foundation -framework Security -framework TVServices -framework AVFoundation"      # stubs.py would make placeholders for what is not named here
+elif [[ $TARGET = ios ]]; then       # the same for an iPhone or iPad
+  if [[ -n ${MKD_SIMULATOR:-} ]]; then CC="xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator"; OBJ+=-ios-simulator
+  else CC="xcrun -sdk iphoneos clang -target arm64-apple-ios17.0"; OBJ+=-ios; fi; WINFLAGS=()
+  SDLFLAGS=-F$IOSSDL; LIBS="-F$IOSSDL -framework SDL3 -framework CoreFoundation -framework Foundation -framework Metal"      # as for the Apple TV
 else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main"; WINFLAGS=(); fi       # the game's own C++ new and delete must stay its own: seen from outside, they would replace the system's
 [[ $TARGET = appletv ]] && LIBS+=" -lcompression"
 if [[ -n ${MKD_ICLOUD:-} ]]; then OBJ+=-icloud; LIBS+=" -framework Foundation -framework CoreFoundation"; ICLOUD=(-DMKD_ICLOUD=1); else ICLOUD=(); fi     # saves are shared through iCloud; the app must be signed for it, see mac-app/
@@ -34,10 +38,11 @@ for f in third_party/miniupnpc/src/*.c; do $=CC -c -g -O2 -w -fstack-protector-s
 for f in $HOST; do $=CC -c -g -O2 -fstack-protector-strong -ffp-contract=off $=SAN $WINFLAGS -Wall $=SDL -Isrc -Ithird_party -Ithird_party/miniupnpc/include -DMINIUPNP_STATICLIB -D$DISC=1 $ICLOUD $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
 [[ -z $ICLOUD ]] || $=CC -c -g -O2 -fobjc-arc -Wall $=SDL -Isrc src/icloud.m -o $OBJ/src_icloud.o || { echo FAIL icloud; echo icloud >> $failed; }
 [[ $TARGET != appletv ]] || $=CC -c -g -O2 -fobjc-arc -Wall -Isrc src/topshelf.m -o $OBJ/src_topshelf.o || { echo FAIL topshelf; echo topshelf >> $failed; }
+[[ $TARGET != ios || -z ${MKD_SIMULATOR:-} ]] || $=CC -c -g -O2 -fobjc-arc -Wall ios/simulator.m -o $OBJ/src_simulator.o || { echo FAIL simulator; echo simulator >> $failed; }
 if [[ -s $failed ]]; then echo "not linked"; exit 1; fi
 grep -l "implicit-function\|int-conversion\|error:" $OBJ/*.log
 python3 stubs.py $OBJ > $OBJ/stubs.c && $=CC $=SAN -c -g -w -fno-builtin $OBJ/stubs.c -o $OBJ/stubs.o
-if [[ $TARGET = appletv || -n $ICLOUD ]]; then print -l $PWD/$OBJ/*.o > $OBJ/objects.txt; exit; fi
+if [[ $TARGET = (appletv|ios) || -n $ICLOUD ]]; then print -l $PWD/$OBJ/*.o > $OBJ/objects.txt; exit; fi
 [[ -e icons/mkd.ico ]] || python3 tools/icon.py $DATA       # setup.py makes the icons; a copy set up before it did gets them here
 if [[ $TARGET = windows ]]; then print '1 ICON "icons/mkd.ico"' > $OBJ/icon.rc; $=WINDRES $OBJ/icon.rc $OBJ/icon.o || exit 1; fi      # Explorer shows the first icon in a program, and SDL gives it to the window
 $=CC $=SAN $OBJ/*.o -o ${OUT:-scorpion} $=LIBS || exit 1

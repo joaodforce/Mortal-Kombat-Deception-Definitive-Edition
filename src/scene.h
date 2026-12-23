@@ -81,6 +81,7 @@ void sprites_clear(int which);
 void sprites_gather(void);
 void sprites_behind(void);
 void screen_shape(float wide_over_high);
+void screen_touch(int on);                  /* there are buttons to touch in the lower corners */
 void menus_fill(int on);
 
 /* cursor.c: the mouse pointer */

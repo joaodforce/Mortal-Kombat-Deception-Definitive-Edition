@@ -2058,6 +2058,30 @@ index 2526bd84..ed16cfc3 100644
          matcher->flags.copy_bone_matrix = 1;
          YXZ_angles_to_MKMATRIX(
              angles, jug->bones[0]->parent_matrix);
+diff --git a/src/game/fx.c b/src/game/fx.c
+index 5bdcea38..5dffba99 100644
+--- a/src/game/fx.c
++++ b/src/game/fx.c
+@@ -33,7 +33,8 @@
+ #ifdef VERSION_GQNE5D
+ #define FX_PROC_PRIORITY 0x20
+ #define FX_FREEZE_PROC_PRIORITY 0x1F
+-#define FSTYLE_SIGN_Y 0x20
++extern int native_style_y;       /* higher while there are touch buttons in the corners */
++#define FSTYLE_SIGN_Y (native_style_y ? native_style_y : 0x20)
+ #define FX_SND_FREEZE_FEMALE 0x314
+ #define FX_SND_FREEZE 0x348
+ #endif
+@@ -41,7 +42,8 @@
+ #ifdef VERSION_SLUS_208_81
+ #define FX_PROC_PRIORITY 0x1F
+ #define FX_FREEZE_PROC_PRIORITY 0x1E
+-#define FSTYLE_SIGN_Y 0xF
++extern int native_style_y;
++#define FSTYLE_SIGN_Y (native_style_y ? native_style_y : 0xF)
+ #define FX_SND_FREEZE_FEMALE 0x2EB
+ #define FX_SND_FREEZE 0x31F
+ #endif
 diff --git a/src/game/game.c b/src/game/game.c
 index 92b1c369..649083fa 100644
 --- a/src/game/game.c

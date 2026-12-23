@@ -117,6 +117,10 @@ void screen_shape(float wide_over_high) {
     FSTYLE_RGHT_START_X = screen_width; FSTYLE_RGHT_END_X = screen_width - 0xF;
 }
 
+/* Buttons to touch lie in the lower corners, so the styles' names move up to under the health bars. */
+int native_style_y;
+void screen_touch(int on) { native_style_y = on ? 352 : 0; }
+
 /* ---- render states: only the blending matters to flat pictures ---- */
 
 static int blend_from = 5, blend_to = 6;

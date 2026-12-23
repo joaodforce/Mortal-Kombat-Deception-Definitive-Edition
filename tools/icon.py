@@ -1,5 +1,5 @@
 """Makes the app's icons from the title screen's video on your disc: icons/mkd.ico for Windows, icons/mkd.icns for a Mac and
-apple-tv/Assets.xcassets for an Apple TV. setup.py runs this. The pictures are parts of the game: never commit them."""
+apple-tv/Assets.xcassets for an Apple TV, and ios/Assets.xcassets for an iPhone or iPad. setup.py runs this. The pictures are parts of the game: never commit them."""
 import json, os, shutil, struct, subprocess, sys, tempfile, zlib
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INFO = {'info': {'author': 'xcode', 'version': 1}}
@@ -64,13 +64,20 @@ def for_apple_tv(made, here):
         images(f'{brand}/{name}.imageset', 'title', w, 720, (1, 2)); assets.append({'filename': f'{name}.imageset', 'idiom': 'tv', 'role': role, 'size': f'{w}x720'})
     write(brand, dict(INFO, assets=assets))
 
+PHONE = ('title', 1024, 1024)       # the system makes the smaller ones
+def for_phone(made, here):
+    shutil.rmtree(here, ignore_errors=True); folder = os.path.join(here, 'Icon.appiconset'); os.makedirs(folder)
+    json.dump(INFO, open(os.path.join(here, 'Contents.json'), 'w'), indent=1)
+    json.dump(dict(INFO, images=[{'idiom': 'universal', 'platform': 'ios', 'size': '1024x1024', 'filename': 'icon.png'}]), open(os.path.join(folder, 'Contents.json'), 'w'), indent=1)
+    open(os.path.join(folder, 'icon.png'), 'wb').write(made[PHONE])
+
 def main():
     data = os.path.join(ROOT, sys.argv[1] if len(sys.argv) > 1 else 'data')
     video = next(f for f in (os.path.join(data, 'movies', n + '.SFD') for n in ('TITLEW', 'TITLEN')) if os.path.exists(f))
-    tv = sys.platform == 'darwin'       # only a Mac can build the Apple TV app
+    tv = sys.platform == 'darwin'       # only a Mac can build the Apple TV and iPhone apps
     wanted = WINDOWS + MAC
-    if tv: wanted += [(k, w * s, h * s) for _, w, h, scales in TV_ICONS for s in scales for k in LAYERS] + [('title', w * s, 720 * s) for _, w, _ in TV_SHELVES for s in (1, 2)]
+    if tv: wanted += [(k, w * s, h * s) for _, w, h, scales in TV_ICONS for s in scales for k in LAYERS] + [('title', w * s, 720 * s) for _, w, _ in TV_SHELVES for s in (1, 2)] + [PHONE]
     made = draw(video, wanted); os.makedirs(os.path.join(ROOT, 'icons'), exist_ok=True)
     for_windows(made, os.path.join(ROOT, 'icons', 'mkd.ico')); for_mac(made, os.path.join(ROOT, 'icons', 'mkd.icns'))
-    if tv: for_apple_tv(made, os.path.join(ROOT, 'apple-tv', 'Assets.xcassets'))
+    if tv: for_apple_tv(made, os.path.join(ROOT, 'apple-tv', 'Assets.xcassets')); for_phone(made, os.path.join(ROOT, 'ios', 'Assets.xcassets'))
 if __name__ == '__main__': main()

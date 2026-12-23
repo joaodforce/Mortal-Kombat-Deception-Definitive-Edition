@@ -31,6 +31,12 @@ __pycache__/
 /apple-tv/out/
 /apple-tv/*.xcodeproj/
 /apple-tv/Info.plist
+# The iPhone and iPad app, for the same reasons
+/ios/SDL3*/
+/ios/Assets.xcassets/
+/ios/out/
+/ios/*.xcodeproj/
+/ios/Info.plist
 /mac-app/out/
 /mac-app/*.xcodeproj/
 /mac-app/Info.plist

@@ -291,6 +291,11 @@ static int start_picture(void) {
     return floor_pipelines[hdr] && ground_pipelines[hdr] ? 1 : fail("shadows");
 }
 
+#ifdef SDL_PLATFORM_IOS
+static const SDL_WindowFlags WHOLE_SCREEN = SDL_WINDOW_FULLSCREEN;       /* without the clock and the battery on top */
+#else
+static const SDL_WindowFlags WHOLE_SCREEN = 0;
+#endif
 int renderer_start(int w, int h, int show_window) {
     SDL_GPUGraphicsPipelineCreateInfo p = {0};
     SDL_GPUVertexBufferDescription buffer = {0, sizeof(NativeVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
@@ -311,7 +316,7 @@ int renderer_start(int w, int h, int show_window) {
     if (gpu == 0) return fail("graphics device");
     if (show_window) {
         window = SDL_CreateWindow("Mortal Kombat: Deception", 1280, 720,
-                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (show_window == 2 ? SDL_WINDOW_HIDDEN : 0));
+                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (show_window == 2 ? SDL_WINDOW_HIDDEN : 0) | WHOLE_SCREEN);
         if (window == 0 || !SDL_ClaimWindowForGPUDevice(gpu, window)) return fail("window");
     }
     depth = surface(SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, 4);

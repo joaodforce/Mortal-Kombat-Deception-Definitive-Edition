@@ -8,13 +8,21 @@
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
-#ifdef SDL_PLATFORM_TVOS
+#if defined(SDL_PLATFORM_TVOS) || defined(SDL_PLATFORM_IOS)
 #include <os/proc.h>
 #include <unistd.h>
+#endif
+#ifdef SDL_PLATFORM_TVOS
 enum { ON_TV = 1 };
 #else
 enum { ON_TV = 0 };
 #endif
+#ifdef SDL_PLATFORM_IOS
+enum { ON_PHONE = 1 };       /* an iPhone or iPad */
+#else
+enum { ON_PHONE = 0 };
+#endif
+enum { IN_APP = ON_TV || ON_PHONE };      /* always the whole screen, and files only where the system lets an app write */
 #ifdef MKD_ICLOUD
 #include <unistd.h>
 #endif
@@ -457,7 +465,7 @@ static float steady(float seconds) {
     return seconds;
 }
 
-/* On an Apple TV the home screen can take over at any time, and drawing behind it is forbidden. */
+/* On an Apple TV, iPhone or iPad the home screen can take over at any time, and drawing behind it is forbidden. */
 static SDL_AtomicInt away, was_away;
 static bool SDLCALL leaving(void* user, SDL_Event* e) {
     if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) { SDL_SetAtomicInt(&away, 1); SDL_SetAtomicInt(&was_away, 1); }
@@ -511,6 +519,7 @@ static void online_begin(void) {
     if (host && (address[0][0] ? net_invite((const char(*)[16])address, code) : online_invite(code))) printf("invite: %s\n", code), fflush(stdout);
 }
 
+enum { MOST_LINES = 1440 };      /* on an iPad */
 int deep_blacks;        /* asked for at the start; else the Video page says */
 float hdr_asked;        /* and for HDR, how strong */
 int crt_asked = -1;     /* the same for the CRT look, in percent */
@@ -519,9 +528,13 @@ int filter_at_first = !ON_TV, crt_at_first = ON_TV ? 0 : 2;    /* until someone 
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
-#if defined(SDL_PLATFORM_TVOS) || defined(MKD_ICLOUD)      /* an app, with its data inside */
+#if defined(SDL_PLATFORM_TVOS) || defined(SDL_PLATFORM_IOS) || defined(MKD_ICLOUD)      /* an app, with its data inside */
     if (chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the app's files\n");
 #endif
+    if (ON_PHONE) {
+        SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+        SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");        /* a swipe from the lower edge only counts the second time: thumbs are there in a fight */
+    }
     int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);
     const char *made_mouse = 0, *made_remote = 0, *made_pad = 0, *made_keys = 0;
@@ -587,18 +600,25 @@ int main(int argc, char** argv) {
         const SDL_DisplayMode* m = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
         if (m && m->w * m->pixel_density > 1920) w = 3840, h = 2160;
     }
-    if (ON_TV && shot && *shot != '/') {        /* an app cannot write next to itself there */
+    if (ON_PHONE && !sized && SDL_Init(SDL_INIT_VIDEO)) {        /* the screen's own shape, lying down; more lines than MOST_LINES would only cost battery */
+        const SDL_DisplayMode* m = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+        if (m && m->w && m->h) {
+            float wide = SDL_max(m->w, m->h) * m->pixel_density, high = SDL_min(m->w, m->h) * m->pixel_density, k = SDL_min(1, MOST_LINES / high);
+            w = (int)(wide * k / 2 + 0.5f) * 2; h = (int)(high * k / 2 + 0.5f) * 2;
+        }
+    }
+    if (IN_APP && shot && *shot != '/') {        /* an app cannot write next to itself there */
         static char inside[1024];
         snprintf(inside, sizeof inside, "%s/%s", getenv("TMPDIR"), shot); shot = inside;
     }
-    if (!ON_TV && !shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
+    if (!IN_APP && !shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
         fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
     }
     if (one == 0 && !file && !second && !select) { select = 1; begin = 0; }      /* just the game */
     if (!file) file = "data/scorpion.ssf";
     renderer_filter(filter);
     fighting = one != 0 || select;
-    if (fighting) { if (!engine_start()) return 1; if (!ON_TV && (!shot || getenv("MKD_CURSOR"))) load_pointer(); screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
+    if (fighting) { if (!engine_start()) return 1; if (!IN_APP && (!shot || getenv("MKD_CURSOR"))) load_pointer(); screen_shape((float)w / h); screen_touch(getenv("MKD_TOUCH") != 0); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
     if (!fighting && !stage_start(file, stance, palette)) return 1;
     if (!fighting && second && !stage_start(second, second_stance, second_palette)) return 1;
     SceneLights* lights = stage_lights();
@@ -672,7 +692,7 @@ int main(int argc, char** argv) {
     if (getenv("MKD_LIGHTS")) for (int i = 0; i < 2; i++) printf("light %g %g %g from %g %g %g, all round %g %g %g\n", lights->color[i][0], lights->color[i][1], lights->color[i][2], lights->dir[i][0], lights->dir[i][1], lights->dir[i][2], lights->ambient[0], lights->ambient[1], lights->ambient[2]);
     if (dump) return !stage_dump(dump_which, dump);
     if (window_test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a hidden window never has the focus */
-    if (!draw_from && !renderer_start(w, h, window_test && !ON_TV ? 2 : !shot && !bench)) return 1;
+    if (!draw_from && !renderer_start(w, h, window_test && !IN_APP ? 2 : !shot && !bench)) return 1;
     if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
     if (in_arena) arena_camera(eye_matrix);
     if (frame >= 0) stage_play(2, frame, second_frame);
@@ -703,7 +723,7 @@ int main(int argc, char** argv) {
             if (window_test) { static int last_turn; if (turn_every && ticks / turn_every > last_turn) { last_turn = ticks / turn_every; filter_turn(); } pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
                 plug(&e); press(&e); point(&e);
-                if (ON_TV && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) back = 0;      /* an address from the Top Shelf */
+                if (IN_APP && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) back = 0;      /* an address, such as from the Top Shelf */
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) filter_turn();
                 if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
                 if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
@@ -755,13 +775,13 @@ int main(int argc, char** argv) {
         if (window_test && online_on()) online_report();
         if (window_test) printf("%d pictures in %d ticks, %d late, the longest took %.1f ms; %d did not move the game by one tick\n", pictures, ticks - 60, late, longest, uneven);
         if (window_test && pictures) printf("the game %.2f ms (most %.1f), gathering %.2f (%.1f), drawing with waiting %.2f (%.1f)\n", spent[0] / pictures, most[0], spent[1] / pictures, most[1], spent[2] / pictures, most[2]);
-#ifdef SDL_PLATFORM_TVOS
+#if defined(SDL_PLATFORM_TVOS) || defined(SDL_PLATFORM_IOS)
         if (window_test) printf("%dx%d, %zu MB left\n", renderer_width(), renderer_height(), os_proc_available_memory() >> 20);
 #endif
     }
     online_end();       /* the other player is told */
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     renderer_stop();
-    if (ON_TV) exit(0);      /* SDL would leave an empty app running there */
+    if (IN_APP) exit(0);      /* SDL would leave an empty app running there */
     return 0;
 }

@@ -15,7 +15,7 @@ static void find_program(void) {
     static const char* const places[] = {"mkdnet", "mkdnet.exe", "../Helpers/mkdnet"};      /* the last one in a Mac app */
     const char* base = SDL_GetBasePath();
     if (looked++) return;
-#if !defined(SDL_PLATFORM_TVOS)       /* no programs beside the game there */
+#if !defined(SDL_PLATFORM_TVOS) && !defined(SDL_PLATFORM_IOS)       /* no programs beside the game there */
     if (getenv("MKD_TAILNET") && !strcmp(getenv("MKD_TAILNET"), "none")) return;
     for (int i = 0; base && i < 3; i++) {
         snprintf(program, sizeof program, "%s%s", base, places[i]);

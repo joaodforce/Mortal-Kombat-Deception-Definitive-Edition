@@ -16,7 +16,7 @@
 #endif
 #ifdef __APPLE__
 #include <TargetConditionals.h>
-#if !TARGET_OS_TV
+#if TARGET_OS_OSX
 #include <net/route.h>
 #include <sys/sysctl.h>
 #endif
@@ -91,7 +91,7 @@ static int gateway(char to[16]) {
     if (GetBestRoute(inet_addr("192.0.2.1"), 0, &row) != NO_ERROR || !row.dwForwardNextHop) return 0;
     a.s_addr = row.dwForwardNextHop;
     return inet_ntop(AF_INET, &a, to, 16) != 0;
-#elif defined(__APPLE__) && !TARGET_OS_TV
+#elif defined(__APPLE__) && TARGET_OS_OSX
     int mib[6] = {CTL_NET, PF_ROUTE, 0, AF_INET, NET_RT_FLAGS, RTF_GATEWAY}, found = 0;
     size_t len = 0; char* all;
     if (sysctl(mib, 6, 0, &len, 0, 0) || len == 0 || (all = malloc(len)) == 0) return 0;
