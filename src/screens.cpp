@@ -104,6 +104,14 @@ public:
         if (o->transform) x += o->transform->translation.x;
         for (int i = 0; o->children && i < o->children->count; i++) bars((SEObject_t*)o->children->entries[i], x);
     }
+    static float bottom(const SEObject_t* o, float y) {        /* where its lowest picture ends */
+        float from, to = 0;
+        if (o->typeTag == kScreenTagPOLY) { range((const SEPoly_t*)o, 1, &from, &to); return y + to; }
+        if (o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) return 0;
+        if (o->transform) y += o->transform->translation.y;
+        for (int i = 0; o->children && i < o->children->count; i++) to = fmaxf(to, bottom((const SEObject_t*)o->children->entries[i], y));
+        return to;
+    }
     static void edges(SEScreen_t* s, const char* name) {
         SEObject_t* all = s->objects && s->objects->children && s->objects->children->count ? (SEObject_t*)s->objects->children->entries[0] : 0;
         bool menu = !strcmp(name, "m_mode_select"), select = !strcmp(name, "p_select") || !strcmp(name, "p_arena") || !strcmp(name, "p_practice") || !strcmp(name, "bg_player_select") || !strcmp(name, "bg_arena") || !strcmp(name, "pf_player_select") || !strcmp(name, "pf_arena");
@@ -118,7 +126,11 @@ public:
                 float at;
                 if (o == all && k == 0) continue;
                 if (menu && (shows(o, "bannerTop", 0, &at) || i == 9)) o->pad04 = PLACE_LEFT;       /* the banner and the list */
-                if (menu && i == 6) o->pad04 = PLACE_RIGHT;     /* the fighter */
+                if (menu && i == 6) {       /* the fighter, whose boots are cut off below the PS2's last line, but above ours */
+                    float end = bottom(o, 0);
+                    o->pad04 = PLACE_RIGHT;
+                    if (o->transform && end > 440 && end < 480) o->transform->translation.y += 480 - end;
+                }
                 /* the lake: its building stands at the right edge, and the water and the mountains go on to the left */
                 if (options && k == 1 && lake(all) && !shows(o, "kontent_titleBar", 0, &at) && !says(o)) o->pad04 |= PLACE_RIGHT;
             }

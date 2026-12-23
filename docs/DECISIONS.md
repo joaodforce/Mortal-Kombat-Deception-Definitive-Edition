@@ -292,6 +292,7 @@ These are the game's own code. The menu engine reads the disc's screen files, so
   - Lists, dialogs and grids keep their size and stay in the middle. On the main menu, the banner and the list stand at the left edge and the fighter at the right one. The half-hidden pills on the select screens stay at the edges.
   - Clouds and mist repeat further out, plain shades reach the edge, and painted scenery goes on in a mirror. On the options pages the building stands at the right edge, and the mountains and the lake go on to the left.
   - `Places` in `src/screens.cpp` says which picture does what, and `native_widen` in `src/sprites.c` does it.
+  - The main menu's painting and its fighter end just below the PS2's 448 lines, and our screens have 480. The painting goes on below in a mirror, and the fighter stands 28 lines lower, so neither leaves a dark strip.
   - Windows wider than 16:9 show the menus at 16:9 in the middle. The scenery would need too much mirroring to fill them.
   - Fights, the opponent tower and the champion picture fill any width. Endings, title pages and Kontent's full pages stay 4:3, because each is one finished picture. An ending watched from Kontent is played on that wide page, in the middle, where the whole width of its picture shows, as in the original's widescreen mode. Over a fight, the pause menu's dimming covers the full width.
 - **Arcade mode** is the original's from the tower to the ending and the credits, with its difficulty steps, continue screen, clock and koins.
