@@ -620,7 +620,38 @@ class QuitLine : LineCopy {
     }
 
 public:
+#ifdef MKD_PS2
     enum { CHOOSE = 0x3F2, BACK = 0x3F3, LIGHT_UP = 0x3EC, SOUND = 0x138A };
+#else
+    enum { CHOOSE = 0x3F2, BACK = 0x3F7, LIGHT_UP = 0x3EC, SOUND = 0x138A };      /* the GameCube's menus go back with another button */
+#endif
+    /* The movements of a scene that move one line */
+    template <class Do> static void moves(ScreenAnimScene* a, const SEObject_t* line, Do each) {
+        int which = place(a->m_elements, line);
+        for (int t = 0; which >= 0 && t < a->m_data->trackCount; t++) for (int k = 0; k < a->m_data->tracks[t].effects->count; k++)
+            if (a->m_data->tracks[t].effects->effects[k]->m_elementIndex == (unsigned int)which) each(a->m_data->tracks[t].effects->effects[k]);
+    }
+    /* The GameCube's menu has the line MK ONLINE too, but hidden and moving to a colour that cannot be seen, and the lines below it
+       come in one place higher and one beat sooner. Here it comes in the way the next line did, and they where they stand, as on the PS2. */
+    static void show_online(SEScreen_t* s) {
+        SEObject_t *like = 0, *parent = s->animScenes ? list(s->objects, &like) : 0;
+        int at = 0;
+        while (parent && at < parent->children->count && !says((SEObject_t*)parent->children->entries[at], "mk_online")) at++;
+        if (parent == 0 || at == 0 || at + 1 >= parent->children->count) return;
+        SEObject_t** line = (SEObject_t**)parent->children->entries;
+        if (!holds(line[at]) || line[at]->flags & kObjectFlagVisible) return;
+        line[at]->flags |= kObjectFlagVisible | kObjectFlagEnabled;
+        lead(line[at - 1], DOWN, line[at]); lead(line[at + 1], UP, line[at]);
+        for (int i = 0; i < s->animScenes->count; i++) {
+            ScreenAnimScene* a = &s->animScenes->scenes[i];
+            int was = a->CalculateMaxTime(); bool moved = false;
+            SEAnimControls_t* first = 0;
+            moves(a, line[at + 1], [&](ScreenAnimEffect* e) { first = e->m_tracks; });
+            if (first) moves(a, line[at], [&](ScreenAnimEffect* e) { e->m_tracks = first; });
+            for (int l = at + 1; l < parent->children->count; l++) moves(a, line[l], [&](ScreenAnimEffect* e) { e->m_tracks = lowered(e->m_tracks, BETWEEN, AFTER); moved = true; });
+            if (moved) play_on(s->objects, i, was, was + AFTER);
+        }
+    }
     /* MK ONLINE itself: straight to the page, without the console's network being set up and a kode asked for */
     static void lead_online(SEScreen_t* s) {
         SEObject_t *like = 0, *parent = list(s->objects, &like);
@@ -1066,7 +1097,7 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         if (!strcmp(made->names[i], "mc_main")) { ProfileScreens change(*to); change.first(); }
         Places::edges(*to, made->names[i]);
         if (getenv("MKD_DUMP_SCREEN") && !strcmp(made->names[i], getenv("MKD_DUMP_SCREEN"))) dump_part((SEBaseElement_t*)(*to)->objects, 0);
-        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }
+        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine::show_online(*to); QuitLine add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);

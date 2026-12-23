@@ -455,7 +455,7 @@ The original has nothing like them. Both only press the buttons a controller has
 
 ## Playing online
 
-The GameCube version never went online. Its code has a few traces of the PS2's online mode, but the parts that talk to the network are empty, and the PS2's server is long gone. So this is our own.
+The GameCube version never went online. Its code has a few traces of the PS2's online mode, but the parts that talk to the network are empty, and the PS2's server is long gone. So this is our own. The GameCube disc's main menu does have the line MK ONLINE, but hides it and closes the gap; we show it, so online play needs only that disc.
 
 - **No server.** The two computers talk directly over UDP, and nobody else is involved. The host's invite holds up to three addresses to try (the home's address on the internet, a Tailscale address if there is one, and the one on the local network) and a key.
 - **Only buttons travel.** Both computers run the whole game. In a fight, the game does not wait for the other player's buttons but goes on as if they still held the last ones (rollback). If that was wrong, it goes back up to 7 ticks and plays them again before the next picture. Each press takes effect 2 ticks later on both sides, which hides most corrections. In menus and on the chess board it waits instead.
