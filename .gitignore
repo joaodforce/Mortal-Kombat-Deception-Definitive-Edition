@@ -2,6 +2,8 @@
 /game/
 /geninclude/
 /data/
+/icons/
+/apple-tv/Assets.xcassets/
 /.setup-*/
 *.ssf
 *.bank

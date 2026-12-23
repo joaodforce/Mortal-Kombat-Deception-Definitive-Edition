@@ -7,6 +7,7 @@ export TARGET=${TARGET:-mac} CC=${CC:-clang} LIBS OBJDUMP
 if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsewhere with CC for Windows and SDL's MinGW folder in WINSDL
   OBJ+=-windows; OUT=${OUT:-scorpion.exe}; OBJDUMP=${OBJDUMP:-llvm-objdump}; WINFLAGS=(-mno-ms-bitfields -mno-stack-arg-probe -D__USE_MINGW_ANSI_STDIO=1)
   if [[ -n ${WINSDL:-} ]]; then SDLFLAGS=-I$WINSDL/include; LIBS="-L$WINSDL/lib -lSDL3"; else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS=$(pkg-config --libs sdl3); fi
+  if (( $+commands[windres] )); then WINDRES=${WINDRES:-windres}; else WINDRES=${WINDRES:-x86_64-w64-mingw32-windres}; fi
   LIBS+=" -Wl,--image-base=0x400000,--disable-dynamicbase,--disable-high-entropy-va -Xlinker --stack=8388608,8388608 -mwindows"       # every address in 32 bits, see compat/runtime/wide.h; the whole stack is there from the start, because without probes a function with much on it steps over the page that makes it grow
 elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, because it also signs the app
   OBJ+=-appletv; CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; WINFLAGS=()
@@ -29,6 +30,8 @@ if [[ -s $failed ]]; then echo "not linked"; exit 1; fi
 grep -l "implicit-function\|int-conversion\|error:" $OBJ/*.log
 python3 stubs.py $OBJ > $OBJ/stubs.c && $=CC $=SAN -c -g -w -fno-builtin $OBJ/stubs.c -o $OBJ/stubs.o
 if [[ $TARGET = appletv ]]; then print -l $PWD/$OBJ/*.o > $OBJ/objects.txt; exit; fi
+[[ -e icons/mkd.ico ]] || python3 tools/icon.py $DATA       # setup.py makes the icons; a copy set up before it did gets them here
+if [[ $TARGET = windows ]]; then print '1 ICON "icons/mkd.ico"' > $OBJ/icon.rc; $=WINDRES $OBJ/icon.rc $OBJ/icon.o || exit 1; fi      # Explorer shows the first icon in a program, and SDL gives it to the window
 $=CC $=SAN $OBJ/*.o -o ${OUT:-scorpion} $=LIBS || exit 1
 if [[ $TARGET = windows ]]; then       # what the program needs besides Windows goes next to it, so that it also starts with a double click
   if [[ -n ${WINSDL:-} ]]; then cp $WINSDL/bin/SDL3.dll ${OUT:h}/; else ldd $OUT | grep -i " $MINGW_PREFIX/" | while read -r name arrow file rest; do cp -u $file ${OUT:h}/; done; fi

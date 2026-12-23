@@ -12,6 +12,7 @@ if [[ ! -d SDL3/SDL3.framework ]]; then
   cp -R SDL3/disc/SDL3.xcframework/tvos-arm64/SDL3.framework SDL3/; hdiutil detach -quiet SDL3/disc; rm SDL3/SDL3.dmg
 fi
 [[ ! -e ../data/gamecube ]] || { echo "the Apple TV app needs both discs for now"; exit 1; }
+[[ -e Assets.xcassets ]] || python3 ../tools/icon.py
 TARGET=appletv TVSDL=$PWD/SDL3 ../build.sh
 xcodegen -q
 xcodebuild -quiet -project MKDeception.xcodeproj -target MKDeception -configuration Release -sdk appletvos -allowProvisioningUpdates SYMROOT=$PWD/out OBJROOT=$PWD/out/work build

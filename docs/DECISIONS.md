@@ -80,17 +80,27 @@ The PS2 disc does not have them. We compared every script that both discs have, 
 
 ## How setup works
 
-`setup.py` leaves you with three folders that Git ignores:
+`setup.py` leaves you with four folders that Git ignores:
 
 - `game/`: the decompiled sources at fixed versions, with `patches/` applied.
 - `geninclude/`: tables generated from the programs on your discs. The decompilation leaves this data out of its own repository, and so do we.
 - `data/`: the files that the current build uses, from the PS2 disc or the GameCube disc.
+- `icons/`: the app's icons, see below.
 
 It checks that the discs are the exact USA versions, because the tables are read from known places. It fetches [decomp-toolkit](https://github.com/encounter/decomp-toolkit) to read the GameCube program. It does not need the original compilers, because it does not rebuild the original.
 
 We publish patches instead of a modified copy of the decompilation. That keeps other people's work in its own place, shows exactly what we changed, and makes moving to a newer version a deliberate step.
 
 `build.sh` compiles everything. `stubs.py` then writes placeholders for the game functions that are not ported yet. A placeholder that is reached prints `not ported yet: ...` once and does nothing.
+
+### The icons
+
+The icon is the game's title screen. Its picture is a part of the game, so the repository has only the recipe: `tools/icon.c` cuts the layers out of the title screen's video on your disc, and `tools/icon.py` packs them for Windows (`icons/mkd.ico`), for a Mac (`icons/mkd.icns`) and for an Apple TV (`apple-tv/Assets.xcassets`). Run `python3 tools/icon.py` to make them again.
+
+- The finished screen is a loop in which PRESS START blinks. We take the mean of the pictures where it is darkest, which also removes the video's noise.
+- An Apple TV moves an icon's layers against each other. Ours are the rays, the emblem, and the figure together with the lettering. No picture of the video shows those last two apart, so cutting between them would mean inventing what is behind the letters.
+- The smallest icons for Windows and the Mac show only the emblem, because the lettering cannot be read there.
+- The GameCube's video is the same film in another shape, so its icon looks the same, only softer.
 
 ## Running 32-bit code on a 64-bit machine
 

@@ -239,6 +239,7 @@ def main():
             if os.path.dirname(image) == folder: os.remove(image)       # a disc image is large; keep one at a time
             from_ps2(disc_image(a.ps2, ('.iso',), folder), folder, bosses)
         else: files_from_gamecube(image, folder)
+    say('making the icons from the title screen'); run(sys.executable, 'tools/icon.py')
     say('ready: now run ./build.sh')
 
 if __name__ == '__main__':
