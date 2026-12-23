@@ -75,6 +75,7 @@ for name in sys.argv[4:] or files:
         else:
             _, o, whole = waves[w[2]]; _, _, ch, rate, size = struct.unpack_from('<5I', b, o)
             assert whole == 20 + ch * size; body = b[o + 20:o + 20 + ch * size]
+            if ch == 2: body = b''.join(body[k:k + 16] for side in (0, 16) for k in range(side, len(body), 32))     # 16 bytes of one, 16 of the other
         W.append(struct.pack('<4I', w[3], ch, len(data), size)); data += body
     at = 0
     for i in range(ns):
