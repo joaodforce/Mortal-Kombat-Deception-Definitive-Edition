@@ -208,7 +208,7 @@ Which lamps and fog reach an object follows its `light_flags`, as in the origina
 
 ## Moving scenery, blood and flat effects
 
-The GameCube program starts several small services once, between its menus and a fight. The port starts fights its own way, so each has to be started by hand: pictures that scroll across scenery, such as clouds, water and flames, blood that stays on the floor, and the zones that set off a death trap. `prepare_arena_effects` and `start_uv_scroll_proc` do this.
+The GameCube program starts several small services once, between its menus and a fight. The port starts fights its own way, so each has to be started by hand: pictures that scroll across scenery, such as clouds, water and flames, blood that stays on the floor, and the zones that set off a death trap. `prepare_arena_effects` and `start_uv_scroll_proc` do this. The Slaughterhouse's grinder is started by the game's own code, but the camera that follows it has another number in the PS2's script than in the GameCube's, so the port looks it up by name. We compared the script numbers of all arenas: only the Slaughterhouse's differ.
 
 Flat effects such as sparks turn to face the camera. They look up where it is in RenderWare's frame, which has to be marked as changed whenever a finishing move places the camera directly.
 

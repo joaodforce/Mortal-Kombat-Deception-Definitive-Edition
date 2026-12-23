@@ -1198,7 +1198,7 @@ index 65238fe0..8e4c6933 100644
      pfxfont_set_string_color(&str_obj->pfx, (unsigned int*)color);
      insert_string_obj((ScreenObj*)str_obj);
 diff --git a/src/game/bgnd.c b/src/game/bgnd.c
-index d4916c05..b6bef2aa 100644
+index d4916c05..9f21255a 100644
 --- a/src/game/bgnd.c
 +++ b/src/game/bgnd.c
 @@ -1,4 +1,8 @@
@@ -1333,6 +1333,18 @@ index d4916c05..b6bef2aa 100644
      npc->object = 0;
      npc->anim_process = 0;
      npc->animation = 0;
+@@ -10376,7 +10424,11 @@ float p_sh_throw_plyr_in_grinder(void) {
+     plyr_obj->flags.moving = 0;
+     xfer_proc(plyr_anim_proc, p_animate);
+     blend_to_ani(shared_ani[17], 0, 1.0f);
++#ifdef MKD_NATIVE      /* its number is 27 in the PS2's script and 31 in the GameCube's */
++    run_camera_script(g_game_info.cmdscript, get_script_function_by_name(g_game_info.cmdscript, "slaughterhouse_fatality_cam"), 0);
++#else
+     run_camera_script(g_game_info.cmdscript, 0x1F, 0);
++#endif
+     random_hit(4);
+     do {
+         distance = dist_xz_to_xz(&plyr_obj->pos.value, &target);
 diff --git a/src/game/bgnd_jmt.c b/src/game/bgnd_jmt.c
 index 44c023f4..6a1111db 100644
 --- a/src/game/bgnd_jmt.c
