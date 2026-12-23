@@ -194,6 +194,10 @@ Drawn weapons reflect a small picture with two bright bands. The PS2 always comp
 
 `src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the disc's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the PS2 disc's scripts are its own. `tools/sounds.py` finds most translations by name; the arenas' music is in one bank on the GameCube and one for each arena on the PS2, so those are matched by their order. The GameCube also keeps the music of character select, Puzzle Kombat and the Dragon King's fight together in one bank that the PS2 does not have. There, each is in the bank of its own part of the game. Yin Yang Island's C code asks for its music that way: one tune by day, one in the dark.
 
+## Weapon trails
+
+The PS2 shows a trail's picture at full strength from its first moment to its last. The script fades the trail in and out, but the PS2's trail models take neither light nor material colour, so the fade changes nothing there. Only the GameCube's models fade, which left our trails at a third of their strength. The picture is multiplied by its own alpha and then added to the scene; without the alpha the flames of Scorpion's sword come out too red and too bright. Checked with the material in the PS2 version's memory and with its pictures of the same swings.
+
 ## Glows from hits and projectiles
 
 There are at most two at a time, as in the original; a third puts out the oldest. Colour, reach and place come from the fighter's script. On scenery the light weakens with distance from each vertex. On a fighter it has one strength for the whole body, and the arena's own lamps are dimmed by up to half while it lasts. That rule is in the GameCube source, and pictures of an ice ball arriving on the PS2 version fit it. The ice ball itself is lit by nothing: only its painted colours count.

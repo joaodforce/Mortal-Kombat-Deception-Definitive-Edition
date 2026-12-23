@@ -726,7 +726,7 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         if (model->limbs_off) use_limb(c, &frame, model, m->limb);
         if (glows) for (int k = 0; k < 4; k++) s.ambient[k] = 1;
         memcpy(s.eyes, m->eyes, 16); memcpy(s.gaze, m->gaze, 16);
-        s.glare[0] = m->glare > 0 ? m->glare : 1; s.glare[1] = m->glare > 1 ? 1.35f : 1; s.glare[2] = m->only_red; s.glare[3] = 0;
+        s.glare[0] = m->glare > 0 ? m->glare : 1; s.glare[1] = glows; s.glare[2] = m->only_red; s.glare[3] = 0;
         if (hdr) glare(pass, 0);
         SDL_PushGPUVertexUniformData(c, 1, &s, sizeof s);
         s.mirrors[2] = !marked_turn ? 0 : j < pieces ? -1 : 1;      /* here: which side to draw */
