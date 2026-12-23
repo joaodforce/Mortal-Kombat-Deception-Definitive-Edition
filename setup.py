@@ -24,12 +24,15 @@ PS2_ELF = '7657eff03bbfd816c541693812ab6bea076f0cf9'
 PS2_FILES = '''ashrah ashrah_alt attract baraka baraka_alt beetlelair bio_text bios boraicho boraicho_alt cassius
     cassius_alt courtyard dairou dairou_alt darkprison deadpool dka dragonking dragonmountain endings ermac
     ermac_alt fallingcliff fatalityanims fortress freak galleryart gameart hellsfoundry hotaru hotaru_alt jade
-    jade_alt kabal kabal_alt kangtomb katakombs kenshi kenshi_alt kira kira_alt kobra kobra_alt kon_unique_npcs krypt krypt_art
-    kuatanpalace ladder
-    limei limei_alt liukang liukang_alt livingforest loading_images lostwarriors lower_mines mileena mileena_alt
-    misc_anims_list mk_chess mkchess_ingame_art msel_art netherbelly nexus_arena nightwolf nightwolf_alt noob noob_alt noobsmoke
+    jade_alt kabal kabal_alt kamidogu_earth kangtomb katakombs kenshi kenshi_alt kira kira_alt kobra kobra_alt kon_chaosrealm_1
+    kon_earthrealm_0 kon_earthrealm_1 kon_earthrealm_2 kon_edenia_1 kon_netherrealm_1 kon_nexus_1 kon_nexus_1_fight kon_orderrealm_1
+    kon_outworld_1 kon_unique_npcs konquest_common konquest_pui_award_tgas kq_cr1_fight kq_ed1_fight kq_er1_fight kq_er2_fight kq_nexus_nis
+    kq_nr1_fight kq_nx1_fight kq_or1_fight kq_ow1_fight krypt krypt_art kuatanpalace ladder
+    limei limei_alt liukang liukang_alt liukang_ghost livingforest loading_images lostwarriors lower_mines mileena mileena_alt
+    misc_anims_list mk_chess mkchess_ingame_art mkda_blaze mkda_cage mkda_drahmin mkda_frost mkda_jax mkda_jax_alt mkda_kano mkda_kitana
+    mkda_kunglao mkda_kunglao_alt mkda_mokap mkda_nitara mkda_quanchi mkda_rayden mkda_shang mkda_sonya msel_art netherbelly nexus_arena nightwolf nightwolf_alt noob noob_alt noobsmoke
     noobsmoke_alt permanent_strings pfx_debug portal pselect puzzlefighter pz_ladder raiden raiden_alt reddragon scorpion scorpion_alt
-    screen_engine shujinko shujinko_alt sindel sindel_alt skab skab_alt skytemple slaughterhouse smoke smoke_alt
+    screen_engine shujinko shujinko_13 shujinko_alt sindel sindel_alt skab skab_alt skytemple slaughterhouse smoke smoke_alt
     subzero subzero_alt tanya tanya_alt thepit yinyang'''.split()
 PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_prison_vo bg_dking_temple bg_dragon_mountain
     bg_hell_foundry bg_kollapsing_kliffs bg_kuatan_palace bg_liukang_tomb bg_lost_warriors bg_lower_mines

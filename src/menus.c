@@ -77,7 +77,6 @@ RwTexture* load_named_alpha_texture_from_slot(int handle, const char* name) { re
 char* strupr(char* s) { for (char* c = s; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32; return s; }
 char* strlwr(char* s) { for (char* c = s; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32; return s; }
 int get_num_controllers(void) { return 2; }
-int get_save_progress_flag(void) { return 0; }
 int disc_error_occurred;
 
 int is_widescreen_mode(void) { return 0; }      /* the renderer centres these screens itself */

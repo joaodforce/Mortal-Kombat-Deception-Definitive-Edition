@@ -90,7 +90,7 @@ void gamelogic_jump(int mode, MainProcEntryFn entry) {
 /* The parts the port does not have yet lead back to the main menu. */
 static MainProcEntryFn there_is(MainProcEntryFn entry) {
     static const struct { MainProcEntryFn entry; const char* name; } missing[] = {
-        {p_konquest_mode, "Konquest"}};
+        {0, ""}};
     for (size_t i = 0; i < sizeof missing / sizeof *missing; i++) if (missing[i].entry == entry) {
         printf("not ported yet: %s\n", missing[i].name);
         return g_game_info.feature_flags.powerbars_locked ? p_atm_loop : p_main_menu;       /* that flag: the game is showing itself off */
@@ -100,13 +100,14 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 
 static void begin(MainProcEntryFn entry) {
     puzzle = entry == p_puzzle_fighter;
-    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || puzzle;
+    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || puzzle;
     wide_screen = in_3d || entry == p_champion_screen;
     screen_shape(wide_screen ? wide : 4 / 3.0f);      /* before anything is placed on it */
     init_screen_engine();
     init_sounds();
     reset_game_state(); push_game_state(1);
     if (!in_3d) arena_none(stage_lights(), 0.6f);
+    if (entry == p_konquest_mode) arena_konquest(stage_lights());
     display_off = 1; changed = 1;
     set_process_as_scriptable(_create_mkproc_generic_bigstack(0x2001, 0x1F, (MkProcEntryFn)entry, 0, 0));
     turn_controllers_on();
@@ -131,7 +132,7 @@ void flow_step(void) {
 extern void native_chess_match(int computer_0, int computer_1);
 /* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits,
    5 a chess match of two players, 6 of player 1 against the computer, 7 of the computer against itself as the game shows itself off,
-   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players. */
+   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest. */
 void flow_start(int with) {
     native_fill_move_tables();
     number_functions_as_ps2();
@@ -170,7 +171,7 @@ void flow_start(int with) {
         for (int i = 0; i < people; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
         one_player_ladder_init();
     }
-    if (with == 11) { bind_player_to_port(&g_game_info.players[0], 0); g_game_info.players[0].player_state = 1; }
+    if (with == 11 || with == 12) { bind_player_to_port(&g_game_info.players[0], 0); g_game_info.players[0].player_state = 1; }
     if (with >= 5 && with <= 8) {
         mode_of_play = 9;
         for (int i = 0; i < 7 - with; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
@@ -179,5 +180,5 @@ void flow_start(int with) {
         begin(p_mk_chess);
         return;
     }
-    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with >= 9 ? p_pz_pselect : p_pselect);
+    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with == 12 ? p_konquest_mode : with >= 9 ? p_pz_pselect : p_pselect);
 }

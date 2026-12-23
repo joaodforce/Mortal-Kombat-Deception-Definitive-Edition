@@ -43,7 +43,8 @@ typedef struct ArenaLevel {
 typedef struct Light { int type; Ref callback; int flags; float color[4], angles[3]; } Light;
 _Static_assert(sizeof(ArenaTable) == 0xAC && sizeof(ArenaLevel) == 0x6C, "arena tables");
 
-static int level_count;
+static int level_count, in_konquest;
+void arena_none(SceneLights* lights, float light);
 extern RwMatrix* camera_mat;
 static SceneModel* list;
 static RpAtomic** atomics;
@@ -209,7 +210,7 @@ static RpAtomic* add_atomic(RpAtomic* atomic, void* none) {
         m->scenery = 0;
         m->bone_count = skin->numBones;
         m->bones = calloc(m->bone_count, sizeof *m->bones);
-        m->lights = m->usual_lights = fighters_light ? 0 : &skinned_lights;
+        m->lights = m->usual_lights = fighters_light || in_konquest ? 0 : &skinned_lights;
     } else if (fighters_light) {    /* one bone that stays put */
         m->scenery = 0;
         m->bone_count = 1;
@@ -284,6 +285,7 @@ static void turn_with_camera(float* to, const float* angles) {
     for (int i = 0; i < 8; i++) { if (turning[i].to == to) turning[i].to = 0; if (turning[i].to == 0 && room < 0) room = i; }
     if (angles && room >= 0) { turning[room].to = to; turning[room].x = angles[0]; turning[room].y = angles[1]; }
 }
+static SceneLights sky_lights;       /* what reaches Konquest's sky */
 static int follows(const Light* l) { return l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light; }
 static void lamp_direction(float d[3], const float* angles) {
     d[0] = sinf(angles[1]) * cosf(angles[0]); d[1] = -sinf(angles[0]); d[2] = cosf(angles[1]) * cosf(angles[0]);
@@ -439,7 +441,60 @@ static MkObj* add_own_light(int type, const float color[3], const float angles[3
     return 0;
 }
 
+/* Konquest's lamps change with the time of day, and its rooms have lamps of their own: there the lists that the game keeps are
+   what counts, and they are read again for every picture. */
+extern MkPtr *bgnd_light_list, *special_light_list;
+typedef struct Lamp { MkObj* object; unsigned int life; RpLight* light; int type; float reach; } Lamp;
+static Lamp lamps[32];
+static MkObj* add_lamp(int type, const float color[3], const float* angles, const float* place, float reach, MkProcEntryFn moved_by, MkPtr** which) {
+    Lamp* l = lamps;
+    while (l < lamps + 32 && l->object && l->object->hdr.instance == l->life) l++;
+    MkObj* object = l < lamps + 32 ? get_mkobj_frame(0x2007, RwFrameCreate()) : 0;
+    if (object == 0) return 0;
+    object->flags.airborne = object->flags.angular_velocity_enabled = 1;
+    if (angles) memcpy(&object->ang, angles, 12);
+    if (place) memcpy(&object->pos.value, place, 12);
+    insert_fgnd_mkobj(object);
+    mk_insert(&object->hdr, which);
+    update_mkobj(object);
+    if (l->light) game_free(l->light);
+    *l = (Lamp){object, object->hdr.instance, game_alloc(sizeof(RpLight)), type, reach};
+    memcpy(&l->light->color, color, 12);
+    if (moved_by) {
+        MkxRpLight* own = 0;
+        if (_create_mkproc_generic_tinystack(0x5009, 0x28, moved_by, sizeof *own, &own) && own) { own->light = l->light; own->obj = object; own->obj_instance = object->hdr.instance; }
+    }
+    return object;
+}
+static void konquest_lights(void) {
+    SceneLights* s = scene_lights;
+    int n = 0, points = 0;
+    static SceneLights sky;
+    memset(s->ambient, 0, 16); memset(s->dir, 0, sizeof s->dir); memset(s->color, 0, sizeof s->color); memset(sky.scenery_ambient, 0, 16);
+    memset(s->point_at, 0, sizeof s->point_at);
+    for (int of_sky = 0; of_sky < 2; of_sky++) for (MkPtr* p = of_sky ? special_light_list : bgnd_light_list; p; p = p->next) for (int i = 0; i < 32; i++) {
+        Lamp* l = &lamps[i];
+        if (p->hdr != &l->object->hdr || p->instance != l->life || l->object->hdr.instance != l->life) continue;
+        const float* color = &l->light->color.red;
+        if (l->type == 1) for (int c = 0; c < 3; c++) (of_sky ? sky.scenery_ambient : s->ambient)[c] += color[c];
+        else if (l->type == 3 && !of_sky && n < 2) { lamp_direction(s->dir[n], &l->object->ang.x); memcpy(s->color[n++], color, 12); }
+        else if (l->type == 2 && !of_sky && points < 2) { memcpy(s->point_at[points], &l->object->pos.value, 12); s->point_at[points][3] = l->reach; memcpy(s->point_color[points++], color, 12); }
+    }
+    memcpy(s->scenery_ambient, s->ambient, 16); memcpy(s->scenery_dir, s->dir, sizeof s->dir); memcpy(s->scenery_color, s->color, sizeof s->color);
+    memcpy(sky_lights.scenery_ambient, sky.scenery_ambient, 16);
+    if (Camera) { s->near_clip = Camera->nearPlane; s->far_clip = Camera->farPlane; }
+}
+void arena_konquest(SceneLights* lights) {
+    static const float shine[4] = {0.2654f, -0.0998f, 0.959f}, bright[4] = {0.75f, 0.75f, 0.75f}, fighters[3] = {0.9f, 2.87f, 0};
+    in_konquest = 1;
+    arena_none(lights, 0);
+    memcpy(lights->scenery_shine_dir, shine, 16); memcpy(lights->scenery_shine_color, bright, 16);
+    lamp_direction(lights->shine_dir, fighters); memcpy(lights->shine_color, bright, 16);
+}
+
 MkObj* load_light(LightDef* def, MkPtr** which, MkObj* parent) {
+    if (in_konquest && (which == &bgnd_light_list || which == &special_light_list))
+        return add_lamp(def->type, &def->color.red, def->type == 3 ? &((struct LightDefDirectional*)def)->angles.x : 0, 0, 0, def->procFn, which);
     if (def->type == 2) return add_glow((const struct LightDefPoint*)def, which);
     MkObj* object = add_own_light(def->type, &def->color.red, &((struct LightDefDirectional*)def)->angles.x, which);
     for (int i = 0; object && i < 16; i++) if (own[i].object == object) own[i].follows = def->procFn == p_track_cam_ang_y_light;
@@ -455,6 +510,14 @@ MkObj* load_disc_light(void* defs, int i, MkPtr** which) {
 static SceneLights piece_lights;
 void load_lights(LightDef** defs, MkPtr** which) {
     extern MkPtr* board_piece_light_list;
+    if (in_konquest) {
+        Ref* refs = (Ref*)defs;
+        for (int i = 0; refs && i < 3; i++) if (refs[i]) {
+            Light* l = WIDE(refs[i]);       /* one that shines from a place has its reach and then the place where the others have angles */
+            add_lamp(l->type, l->color, l->type == 3 ? l->angles : 0, l->type == 2 ? l->angles + 1 : 0, l->type == 2 ? l->angles[0] : 0, (MkProcEntryFn)WIDE(l->callback), which);
+        }
+        return;
+    }
     if (which == &board_piece_light_list && defs) read_lights((Ref)(uintptr_t)defs, piece_lights.ambient, piece_lights.dir, piece_lights.color);
 }
 
@@ -734,13 +797,13 @@ void arena_update(const float eye[4][4]) {
     forget_dead();
     update_objects();
     turn_lamps();
-    memcpy(scene_lights->shine_dir, scene_lights->dir[0], sizeof scene_lights->shine_dir);
+    if (in_konquest) konquest_lights(); else memcpy(scene_lights->shine_dir, scene_lights->dir[0], sizeof scene_lights->shine_dir);
     for (int i = 0; i < count; i++) {
         SceneModel* m = &list[i];
         RpAtomic* atomic = atomics[i];
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
-        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
+        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013 || owners[i]->oid == 0x7F00;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
         m->sky = owners[i] == g_game_info.sky;
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
         m->copy_count = 0;
@@ -829,7 +892,7 @@ void arena_update(const float eye[4][4]) {
     memcpy(scene_lights->shadow_axes[1], &ShadowDirectionMatrix.up, 12);
     memcpy(scene_lights->shadow_axes[2], &ShadowDirectionMatrix.at, 12);
     scene_lights->shadow_strength = ShadowStrength;
-    show_glows();
+    if (!in_konquest) show_glows();
     if (table && table->flags70 & 1) scene_lights->shadow_floor = level->ground;
     if (getenv("MKD_STATE") && listed++ == 0) list_state();
 }

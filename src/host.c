@@ -70,6 +70,7 @@ void PSMTXQuat(Mtx m, const Quat* q) {
 
 #include <strings.h>
 int stricmp(const char* a, const char* b) { return strcasecmp(a, b); }
+int strnicmp(const char* a, const char* b, size_t n) { return strncasecmp(a, b, n); }
 
 float get_game_speed(void) { return game_speed; }
 float get_inverse_game_speed(void) { return inverse_game_speed; }
@@ -90,3 +91,4 @@ void set_background_color(int red, int green, int blue, int alpha) {
 }
 int is_pal_mode(void) { return 0; }         /* both discs are the USA ones */
 unsigned int __cntlzw(unsigned int x) { return x ? __builtin_clz(x) : 32; }
+int use_feedback_effect, feedback_blendrate = 0xE0;       /* a blur of the picture over the ones before it */

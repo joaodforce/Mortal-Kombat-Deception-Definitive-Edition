@@ -114,6 +114,7 @@ int fight_person(void);             /* the first side that a person plays, or -1
 /* arena.c */
 int arena_load(const char* file, SceneLights* lights);
 void arena_none(SceneLights* lights, float light);      /* for menus */
+void arena_konquest(SceneLights* lights);
 void arena_camera(const float eye[4][4]);
 void arena_update(const float eye[4][4]);
 void arena_state(void);

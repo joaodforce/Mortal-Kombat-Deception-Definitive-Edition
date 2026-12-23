@@ -329,3 +329,4 @@ MkObj* load_model_from_slot(int handle, unsigned int id, int type) {
     return s ? add_scene_object(load_model_from(s->data, s->members, s->count, id & 0xFFFF), type) : 0;
 }
 MkObj* load_model_from_slot_transl(int handle, unsigned int id, int type) { return load_model_from_slot(handle, id, type); }
+void* get_nav_data(int handle, unsigned int id) { return load_binary_block(handle, id, 0); }
