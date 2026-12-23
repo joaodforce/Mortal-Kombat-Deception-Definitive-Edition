@@ -157,7 +157,7 @@ void touch_step(int gamepad) {
     measure(SDL_GetKeyboardFocus());
     layout = touch_layout();
     weapon_for = layout != TOUCH_FIGHT ? 0 : weapon_near() ? 20 : SDL_max(weapon_for - 1, 0);
-    menu_shown = (layout == TOUCH_MENU || layout == TOUCH_CHESS) && flow_place() != PLACE_TITLE;
+    menu_shown = (layout == TOUCH_MENU || layout == TOUCH_CHESS) && flow_place() != PLACE_TITLE && flow_place() != PLACE_KRYPT;      /* that has its own sign for it */
     shown = !gamepad && (layout == TOUCH_FIGHT || layout == TOUCH_PUZZLE || layout == TOUCH_KONQUEST);
     if (layout == was_layout) return;
     was_layout = layout;       /* a finger that is still down from before does nothing here */
