@@ -243,7 +243,7 @@ void flow_step(void) {
 extern void native_chess_match(int computer_0, int computer_1);
 /* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits,
    5 a chess match of two players, 6 of player 1 against the computer, 7 of the computer against itself as the game shows itself off,
-   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest. */
+   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest, 13 the controls. */
 void flow_start(int with) {
     native_fill_move_tables();
     number_functions_as_ps2();
@@ -292,5 +292,5 @@ void flow_start(int with) {
         begin(p_mk_chess);
         return;
     }
-    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with == 12 ? p_konquest_mode : with >= 9 ? p_pz_pselect : p_pselect);
+    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with == 12 ? p_konquest_mode : with == 13 ? p_controller_config : with >= 9 ? p_pz_pselect : p_pselect);
 }
