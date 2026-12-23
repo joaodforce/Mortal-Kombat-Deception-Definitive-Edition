@@ -10,7 +10,8 @@ if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsew
   if (( $+commands[windres] )); then WINDRES=${WINDRES:-windres}; else WINDRES=${WINDRES:-x86_64-w64-mingw32-windres}; fi
   LIBS+=" -Wl,--image-base=0x400000,--disable-dynamicbase,--disable-high-entropy-va -Xlinker --stack=8388608,8388608 -mwindows"       # every address in 32 bits, see compat/runtime/wide.h; the whole stack is there from the start, because without probes a function with much on it steps over the page that makes it grow
 elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, because it also signs the app
-  OBJ+=-appletv; CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; WINFLAGS=()
+  if [[ -n ${MKD_SIMULATOR:-} ]]; then CC="xcrun -sdk appletvsimulator clang -target arm64-apple-tvos17.0-simulator"; OBJ+=-appletv-simulator
+  else CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; OBJ+=-appletv; fi; WINFLAGS=()
   SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3 -framework CoreFoundation"      # stubs.py would make placeholders for what is not named here
 else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main"; WINFLAGS=(); fi       # the game's own C++ new and delete must stay its own: seen from outside, they would replace the system's
 [[ $TARGET = appletv ]] && LIBS+=" -lcompression"

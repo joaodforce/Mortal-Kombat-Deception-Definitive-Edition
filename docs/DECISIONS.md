@@ -143,6 +143,8 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 - **Addresses.** The system moves the program to a different place each time, but it stays in the same 4 GB region as on a Mac, and the game's memory fits there too.
 - **`new` and `delete`.** The game's C++ code brings its own. Seen from outside the program, they replaced the system's as well, and Apple's shader compiler crashed on the game's memory. Now only `main` can be seen from outside, on the Mac too.
 - **Leaving.** The home screen can take over at any time. The game then stops drawing, and a fight is paused when you come back.
+- **Shortcuts.** The row above the home screen (Top Shelf) comes from a small extension, `apple-tv/shelf/`. Each picture opens an address such as `mkdeception://chess`, and `src/shortcut.c` takes the game there: whatever runs gives way to the main menu, which goes on at once as if the player had chosen that line. So a missing gamepad or profile is refused in the same place and words as in the menu. For Konquest with saved profiles, the kode entry opens and Konquest follows the right kode. A shortcut to what is already running only brings it back. Leaving Konquest this way saves whenever its pause menu would.
+- **The shortcuts' pictures** are drawn by the game itself from your discs while the app is built (`apple-tv/shelf/pictures.swift`), so the repository has only the recipe. The extension needs no rights of its own, so it needs no registration of its own either.
 - **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place. See "Controls".
 
 ## Speed
@@ -420,6 +422,8 @@ The original has nothing like them. Both only press the buttons a controller has
 
   `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
 - `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits, 9 and 10 Puzzle Kombat's character select for one or two players, 11 the Krypt.
+- `--mode chess` starts like that shortcut of the Apple TV; also `arcade`, `versus`, `konquest`, `puzzle` and `krypt`. `MKD_MODE_AT=600:krypt` chooses one in tick 600.
+- `MKD_SIMULATOR=1 apple-tv/build.sh` puts the app on the running Apple TV simulator. The shortcuts show there, but the game cannot draw: SDL's GPU interface does not support that simulator.
 - `--made-mouse 170:60:404:l,300:80:200` moves a made-up mouse: tick, place on the game's 640 by 480, and `l` click, `r` right click, `h` hold, `u` and `d` the wheel. `--made-remote 200:0:-50,240:0:80,250:0:0:c` moves a finger on a made-up Apple TV remote, in hundredths; `c` clicks, `b` is Back, `s` Play/Pause. The game has to draw during these tests, so use `--draw-from 1`. `MKD_POINTER=1` prints what can be pointed at. `MKD_GAMEPAD_AT=300` is a television where a gamepad is connected at tick 300.
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_PROFILE=0` to `7` makes that saved profile player one's from the start. The main menu lets go of it again, as in the original.

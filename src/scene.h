@@ -125,6 +125,10 @@ enum { PLACE_MENU, PLACE_TITLE, PLACE_KRYPT, PLACE_CHESS, PLACE_KONQUEST, PLACE_
 int flow_place(void);
 int flow_changed(void);             /* true once after a new screen, or a rematch, began */
 int match_again(void);
+/* shortcut.c: straight to one part of the game */
+int shortcut_take(const char* name);         /* "chess" or "mkdeception://chess"; 0: there is no such part */
+int shortcut_step(int place, int at_menu);
+unsigned int shortcut_buttons(void);
 int menu_running(void);             /* one of the game's flat screens and not a fight or the tower */
 int fight_paused(void);             /* the pause menu is open */
 int fight_person(void);             /* the first side that a person plays, or -1 */

@@ -148,6 +148,7 @@ void flow_step(void) {
     renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
     if (!filter_asked) renderer_filter(get_texture_filter());
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
+    if (next == 0 && running && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
     if (next == 0) return;
     MainProcEntryFn entry = there_is(next);
     keep(&k);
