@@ -46,30 +46,36 @@ So the PS2 version is the base. Better Xbox files may become an optional extra. 
 
 ## Two discs
 
-The goal is that the GameCube disc is enough for the basic game, and that adding the PS2 disc gives the best result. **Today both are required.**
+The GameCube disc is enough to play. If you add the PS2 disc, its files take over, because they are better.
 
-| What | Comes from today | For GameCube only we still need |
+| What | GameCube disc only | Both discs |
 |---|---|---|
-| Data tables inside the program (moves, reactions, text) | GameCube | Nothing |
-| Models | PS2 | A reader for the GameCube's model format |
-| Textures | PS2 | A decoder for the GameCube's texture formats |
-| Animations and scripts | PS2 | Byte order conversion; the GameCube stores numbers the other way round |
-| Sound and music | PS2 | A decoder for the GameCube's sound format |
-| Lists of files and their parts | PS2 | The GameCube's own lists |
+| Data tables inside the program (moves, reactions, text) | GameCube | GameCube |
+| Models, textures, animations, scripts, menus | GameCube | PS2 |
+| Sound and music, and their tables | GameCube | PS2 |
+| Fighters | 24, and Goro and Shao Kahn | 24 |
 
-Script functions are simpler in that case: the decompiled code already uses the GameCube's numbering.
+`setup.py` leaves a marker in `data/`, and `build.sh` then builds for that disc. The two discs number their files, sounds and script functions differently, so one program cannot take files from both.
 
-The plan is to convert at setup, so the game itself only ever sees one format, with the PS2 files replacing the GameCube ones when you have both.
+`tools/gamecube.c` turns the numbers in the GameCube's files around once, at setup, because that console stores them the other way round. Textures and model corners keep the GameCube's layout and are unpacked while loading (`src/gctexture.c`, `src/gcmesh.c`). `tools/gamecube_sounds.py` rearranges the sound banks; the sounds stay in the GameCube's own compression.
+
+We compared the two sets of files. Of about 23,000 animations, 21,935 are exactly the same. All 13,138 sound commands in the banks we could match are the same, and the 6,151 waves we could match rise and fall together. All arenas and fighters were compared side by side and look nearly the same. These differences belong to the disc:
+
+- Skies and some textures are a little blocky, and music is at 22 kHz instead of 32.
+- Flames and a few other glowing parts have colours where the PS2 only has shades of grey.
+- The rubble on Falling Cliffs is orange, where the PS2 has grey.
+
+The GameCube's code reads one row past a table when Goro strikes while turned around. We added the row the console found there.
 
 ## How setup works
 
 `setup.py` leaves you with three folders that Git ignores:
 
 - `game/`: the decompiled sources at fixed versions, with `patches/` applied.
-- `geninclude/`: tables generated from the programs on your two discs. The decompilation leaves this data out of its own repository, and so do we.
-- `data/`: the PS2 files that the current build uses.
+- `geninclude/`: tables generated from the programs on your discs. The decompilation leaves this data out of its own repository, and so do we.
+- `data/`: the files that the current build uses, from the PS2 disc or the GameCube disc.
 
-It checks that both discs are the exact USA versions, because the tables are read from known places. It fetches [decomp-toolkit](https://github.com/encounter/decomp-toolkit) to read the GameCube program. It does not need the original compilers, because it does not rebuild the original.
+It checks that the discs are the exact USA versions, because the tables are read from known places. It fetches [decomp-toolkit](https://github.com/encounter/decomp-toolkit) to read the GameCube program. It does not need the original compilers, because it does not rebuild the original.
 
 We publish patches instead of a modified copy of the decompilation. That keeps other people's work in its own place, shows exactly what we changed, and makes moving to a newer version a deliberate step.
 
@@ -121,7 +127,7 @@ Drawn weapons reflect a small picture with two bright bands. The PS2 always comp
 
 ## Sound
 
-`src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the PS2's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the disc's scripts are the PS2's.
+`src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the disc's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the PS2 disc's scripts are its own.
 
 ## Glows from hits and projectiles
 
@@ -141,7 +147,7 @@ In the Beetle Lair, the corridor behind the closed door runs behind the windows 
 
 ## Menus and the computer opponent
 
-Both are the game's own code. The menu engine reads the PS2's screen files, so layout, letters, pictures and sounds are the disc's. The PS2 and GameCube versions order the fighters differently; we use the PS2's 24 places.
+Both are the game's own code. The menu engine reads the disc's screen files, so layout, letters, pictures and sounds are the disc's. The PS2 and GameCube versions order the fighters differently, and each build uses its own disc's order.
 
 - Menus were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Over a fight, the dimming covers the full width.
 - The PS2 shows its opponent tower between fights. Until that is ported, a win leads straight to the next opponent, in a random arena, and the computer gets harder as it would up the tower.
@@ -155,7 +161,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
 ## What is missing
 
-- **Setup:** GameCube only.
+- **Goro and Shao Kahn** when the PS2 files are used.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
 - **Game:** the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
 - **Player profiles:** "main menu" in the pause menu goes back to character select for now.

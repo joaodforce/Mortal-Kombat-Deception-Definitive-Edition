@@ -458,8 +458,8 @@ static ModelBuffers* upload(SceneModel* model) {
     ModelBuffers* b = calloc(1, sizeof *b);
     sent = realloc(sent, (sent_count + 1) * sizeof *sent);
     sent[sent_count++] = b;
-    b->vertices = make_buffer(SDL_GPU_BUFFERUSAGE_VERTEX, model->mesh->vertices, model->mesh->vertex_count * sizeof(NativeVertex));
-    b->indices = make_buffer(SDL_GPU_BUFFERUSAGE_INDEX, model->mesh->indices, model->mesh->index_count * 4);
+    b->vertices = make_buffer(SDL_GPU_BUFFERUSAGE_VERTEX, model->mesh->vertices, (model->mesh->vertex_count + !model->mesh->vertex_count) * sizeof(NativeVertex));
+    b->indices = make_buffer(SDL_GPU_BUFFERUSAGE_INDEX, model->mesh->indices, (model->mesh->index_count + !model->mesh->index_count) * 4);      /* a few models are empty */
     b->textures = calloc(model->material_count, sizeof *b->textures);
     b->shadows = calloc(model->material_count, sizeof *b->shadows);
     b->pictures = calloc(model->material_count, sizeof *b->pictures);

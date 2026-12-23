@@ -1,6 +1,7 @@
 /* Midway's sound library again (libmsl in the GameCube source; its rules are the same in the PS2's msl.irx): a sound is a
    short list of commands, each some time after the last: play a wave, slide the volume, go back, stop. Its levels and
-   sides are worked out as the PS2 does. The waves stay in the PS2's ADPCM and are unpacked while they play.
+   sides are worked out as the PS2 does. The waves stay in the ADPCM of the console
+   they come from and are unpacked while they play.
    Everything here is the program's own and not the game's state; the audio thread runs in sound_mix(). */
 #include "host_data.h"
 #include <SDL3/SDL.h>
@@ -20,12 +21,13 @@ typedef struct Bank {
     char name[40];
     uint32_t wave_count, sound_count, command_count, id_count;
     Wave* waves; Sound* sounds; Command* commands; int16_t* ids; const uint8_t* data;
+    const int16_t (*factors)[2][16];                /* the GameCube's waves: what each side is unpacked by */
 } Bank;
 
 typedef struct Levels { float volume, pan, pitch; } Levels;
 typedef struct Slide { int on; double from, to; Levels a, b; } Slide;
 enum { COMMANDS = 24, SOUNDS = 64, TRACKS = 3 };
-typedef struct Channel { const uint8_t* data; uint32_t at, loop; int last, before, left; int16_t block[28]; } Channel;
+typedef struct Channel { const uint8_t* data; const int16_t* factors; uint32_t at, loop; int last, before, left; int16_t block[28]; } Channel;
 typedef struct Voice {
     int on, fresh, ducked, repeat, over;
     const Wave* wave;
@@ -56,11 +58,27 @@ static void enter(void) { if (lock == 0) lock = SDL_CreateMutex(); SDL_LockMutex
 static void leave(void) { SDL_UnlockMutex(lock); }
 
 /* --- waves --- */
+static int gc_block(Channel* c, uint32_t size) {    /* 8 bytes to 14 samples */
+    const uint8_t* b = c->data + c->at;
+    const int16_t* f;
+    if (c->at + 8 > size) return 0;
+    f = c->factors + 2 * (b[0] >> 4 & 7);
+    for (int i = 0; i < 14; i++) {
+        int n = b[1 + i / 2] >> (i & 1 ? 0 : 4) & 15;
+        int v = ((n > 7 ? n - 16 : n) * (1 << (b[0] & 15)) * 2048 + 1024 + f[0] * c->last + f[1] * c->before) >> 11;
+        v = v < -32768 ? -32768 : v > 32767 ? 32767 : v;
+        c->before = c->last; c->last = v; c->block[14 + i] = (int16_t)v;
+    }
+    c->left = 14; c->at += 8;
+    return 1;
+}
+
 static int block(Channel* c, uint32_t size) {       /* 16 bytes to 28 samples; 0 at the end */
     static const int f[5][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
     const uint8_t* b;
     int shift, flags;
     const int* p;
+    if (c->factors) return gc_block(c, size);
     if (c->at + 16 > size) return 0;
     b = c->data + c->at; flags = b[1]; shift = b[0] & 15; p = f[(b[0] >> 4) > 4 ? 0 : b[0] >> 4];
     if (flags == 7) return 0;
@@ -141,6 +159,7 @@ static void start_wave(Playing* p, int which) {
     v->on = v->fresh = 1; v->ducked = c->flags & DUCKS; v->repeat = c->repeat; v->level = levels_of(c);
     v->wave = &p->bank->waves[c->wave];
     for (int i = 0; i < 2; i++) v->channel[i].data = p->bank->data + v->wave->start + (i < (int)v->wave->channels ? i * v->wave->size : 0);
+    for (int i = 0; i < 2 && p->bank->factors; i++) v->channel[i].factors = p->bank->factors[c->wave][i];
     step_voice(v); step_voice(v);
 }
 
@@ -217,11 +236,12 @@ static Bank* load(const char* name) {
     f = SDL_LoadFile(path, &size);
     b = calloc(1, sizeof *b);
     snprintf(b->name, sizeof b->name, "%s", name);
-    if (f == 0 || size < 20 || memcmp(f, "BANK", 4)) { if (!strstr(path, "shell_music")) fprintf(stderr, "no sounds in %s\n", path); SDL_free(f); }     /* the PS2 streams that one */
+    if (f == 0 || size < 20 || memcmp(f, "BANK", 4) && memcmp(f, "BNKG", 4)) { if (!strstr(path, "shell_music")) fprintf(stderr, "no sounds in %s\n", path); SDL_free(f); }     /* the PS2 streams that one */
     else {
         b->wave_count = f[1]; b->sound_count = f[2]; b->command_count = f[3]; b->id_count = f[4];
         b->waves = (Wave*)(f + 5); b->sounds = (Sound*)(b->waves + f[1]); b->commands = (Command*)(b->sounds + f[2]);
         b->ids = (int16_t*)(b->commands + f[3]); b->data = (uint8_t*)(b->ids + ((f[4] + 1) & ~1u));
+        if (((char*)f)[3] == 'G') { b->factors = (const void*)b->data; b->data += f[1] * sizeof *b->factors; }
     }
     b->next = banks; banks = b;                     /* kept for good: a rematch wants the same address again */
     return b;

@@ -77,7 +77,7 @@ void* find_member(const char* name, unsigned char** owner, Member** list, unsign
 
 static RwTexture* keep_texture(RwTexture* t, void* d) { RwTexDictionaryRemoveTexture(t); return t; }
 
-RwTexture* read_texture(unsigned char* data, Member* m, int i) {
+static RwTexture* read_one_texture(unsigned char* data, Member* m, int i) {
     RWbastreamUnk03 memory;
     RWbastreamUnk02* stream;
     RwTexture* texture = 0;
@@ -85,6 +85,7 @@ RwTexture* read_texture(unsigned char* data, Member* m, int i) {
     /* a length-prefixed name and the size come first */
     memory.unk00 = p + 1 + p[0] + 8;
     memory.unk04 = m[i].size - (1 + p[0] + 8);
+    native_file_start = data;
     stream = RwStreamOpen(3, 1, &memory);
     if (_inplaceNativeTextureRead(stream, &texture) && texture) {
         memset(texture->name, 0, sizeof texture->name);
@@ -93,6 +94,29 @@ RwTexture* read_texture(unsigned char* data, Member* m, int i) {
     }
     RwStreamClose(stream, 0);
     return texture;
+}
+
+/* The GameCube keeps some pictures' alpha in a second picture, right after the first: NAME_alpha for a model's, and
+   one of the same name for flat ones. */
+static int alpha_follows(unsigned char* data, Member* m, int i) {
+    unsigned int count = ((unsigned int*)data)[4], type = m[i].type & 0x3FFFFFFF;
+    if (i + 1 >= (int)count || type != (m[i + 1].type & 0x3FFFFFFF)) return 0;
+    const unsigned char *a = data + m[i].offset, *b = data + m[i + 1].offset;
+    if (type == 2) return !strcmp(member_name(data, m, count, i), member_name(data, m, count, i + 1));
+    return type == 3 && a[0] && b[0] == a[0] + 6 && !strncasecmp((const char*)a + 1, (const char*)b + 1, a[0]) && !strncasecmp((const char*)b + 1 + a[0], "_alpha", 6);
+}
+
+RwTexture* read_texture(unsigned char* data, Member* m, int i) { return read_texture_and_alpha(data, m, i, alpha_follows(data, m, i)); }
+
+RwTexture* read_texture_and_alpha(unsigned char* data, Member* m, int i, int with_alpha) {
+    RwTexture *t = read_one_texture(data, m, i), *a = t && t->raster && with_alpha ? read_one_texture(data, m, i + 1) : 0;
+    if (a && a->raster) {
+        int w = t->raster->unk0C, h = t->raster->unk10, aw = a->raster->unk0C, ah = a->raster->unk10;
+        unsigned char *to = t->raster->unk04, *from = a->raster->unk04;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) to[(y * w + x) * 4 + 3] = from[((y * ah / h) * aw + x * aw / w) * 4 + 1];
+        free(from); a->raster->unk04 = 0; RwTextureDestroy(a);
+    }
+    return t;
 }
 
 RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int which) {
@@ -112,6 +136,7 @@ RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int
         }
         n++;
     }
+    native_file_start = data;
     memory.unk00 = (unsigned char*)(range + 2);
     memory.unk04 = m[which].size - 8;
     stream = RwStreamOpen(3, 1, &memory);
@@ -120,6 +145,19 @@ RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int
     RwTexDictionarySetCurrent(old);
     RwTexDictionaryForAllTextures(textures, keep_texture, 0);
     RwTexDictionaryDestroy(textures);
+    if (clump) for (RwLLLink* l = clump->atomicList.next; l != &clump->atomicList; l = l->next) {
+        RpAtomic* atomic = (RpAtomic*)((char*)l - offsetof(RpAtomic, inClumpLink));
+        NativeMesh* mesh = atomic->geometry->repEntry ? *(NativeMesh**)(atomic->geometry->repEntry + 1) : 0;
+        int kind = MK_ATOMIC_PLUGIN(atomic)->pipeline_type;
+        if (mesh == 0 || !mesh->from_gamecube) continue;
+        mesh->from_gamecube = 0;
+        for (unsigned int i = 0; i < mesh->vertex_count; i++) {
+            NativeVertex* v = &mesh->vertices[i];
+            if (kind == 0x303) for (int c = 0; c < 3; c++) v->pos[c] *= 2;
+            if (kind >= 0x300 && kind <= 0x303) memset(v->color, 255, 4);       /* moved by bones and lit: their own colours are not used */
+            if (kind == 0x304) v->color[3] = (v->color[3] + 1) / 2;             /* 255 is full in these */
+        }
+    }
     return clump;
 }
 

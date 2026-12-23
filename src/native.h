@@ -23,6 +23,7 @@ typedef struct NativeMesh {
     unsigned int index_count;
     NativeSubMesh* subs;
     int sub_count;
+    int from_gamecube;          /* some numbers mean different things by the kind of model, which assets.c learns last */
     void* gpu;                  /* owned by the renderer */
 } NativeMesh;
 
@@ -32,5 +33,11 @@ int ps2_decode_mesh(NativeMesh* mesh, int material, const int* bones, int bone_c
 
 /* PS2 texture decoder (ps2texture.c): fills RGBA8, alpha 0x80 becomes 255. */
 unsigned char* ps2_decode_texture(const unsigned char* data, unsigned int size, int width, int height, int depth);
+
+/* The same for the GameCube's files (gcmesh.c, gctexture.c). */
+int gc_decode_mesh(NativeMesh* mesh, const unsigned char* head, unsigned head_size, const unsigned char* data, unsigned data_size, const int* materials, int lists,
+                   unsigned int** places);
+unsigned char* gc_decode_texture(const unsigned char* data, unsigned int size, int width, int height, int kind, const unsigned char* palette, int palette_kind);
+extern const unsigned char* native_file_start;      /* the GameCube's drawing data begins at multiples of 32 from here */
 
 #endif

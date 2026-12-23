@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Gets everything the build needs that this repository does not contain.
 
-    ./setup.py --gamecube GAME --ps2 GAME
+    ./setup.py --gamecube GAME [--ps2 GAME]
 
+The GameCube disc is enough to play. With the PS2 disc too, models, pictures, sounds and scripts come from that one.
 GAME is your own copy of the USA disc: a disc image (.iso, .gcm, .ciso, .rvz for the GameCube, .iso for the PS2) or an
 archive (.7z, .zip) with one inside. Nothing is changed in either file.
 
@@ -48,6 +49,10 @@ PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_pr
     pf_super_doublebomb pf_super_drill pf_super_edger pf_super_freeze pf_super_inviso pf_super_jumble
     pf_super_kollapse pf_super_levitate pf_super_stack pf_super_storm puzzle shell shell_jukebox'''.split()
 
+GAMECUBE_FILES = [f for f in PS2_FILES if f != 'permanent_strings'] + ['goro', 'goro_alt', 'shaokahn', 'shaokahn_alt']
+GAMECUBE_SOUNDS = [f for f in PS2_SOUNDS if not re.fullmatch(r'music_tune_.*|music_boss_fight|konq_..\d_mission|announcr_names|fighter_(hotaru|jade|raiden)', f)] + [
+    'c_goro', 'c_shao_kahn', 'fighter_goro', 'fighter_sk', 'shell_music']
+
 def say(text): print('==', text, flush=True)
 def stop(text): sys.exit('setup: ' + text)
 def run(*command, cwd=ROOT, **more): return subprocess.run([str(c) for c in command], cwd=cwd, check=True, **more)
@@ -90,7 +95,7 @@ def fetch():
             run(*apply, patch, cwd=path(folder))
         shutil.copy(patch, used)
 
-def from_gamecube(image):
+def program_from_gamecube(image):
     """Tables that the decompiled source leaves out, from the program on the disc, by the decompilation's own tools."""
     game = path('game'); dtk = path('game/build/tools/dtk')
     if not os.path.exists(dtk):
@@ -109,6 +114,30 @@ def from_gamecube(image):
     os.makedirs(out + '/runtime', exist_ok=True)
     shutil.copy(build + '/include/runtime/asm_sequences.inc', out + '/runtime')
     run(sys.executable, 'tools/move_tables.py', out + '/src/game/moves_scan_tables.inc')
+
+def empty_data():
+    """Takes away what an earlier setup read, which may have been from the other disc."""
+    for folder in ('data', 'data/sound'):
+        os.makedirs(path(folder), exist_ok=True)
+        for f in os.listdir(path(folder)):
+            if f.endswith(('.ssf', '.bank')) or f == 'gamecube': os.remove(path(folder, f))
+
+def files_from_gamecube(image, folder):
+    dtk = path('game/build/tools/dtk'); converter = os.path.join(folder, 'converter'); art = os.path.join(folder, 'art'); sounds = os.path.join(folder, 'sounds')
+    say('reading models, textures and scripts from the GameCube disc')
+    empty_data(); os.mkdir(art); os.mkdir(sounds)
+    run('clang', '-O2', '-Wno-four-char-constants', 'tools/gamecube.c', '-o', converter)
+    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/art/{f}.ssf' for f in GAMECUBE_FILES), art)
+    for f in GAMECUBE_FILES: run(converter, os.path.join(art, f + '.ssf'), path('data', f + '.ssf'))
+    say('reading sounds and music from the GameCube disc')
+    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/sndsgc/{f}.{end}' for f in GAMECUBE_SOUNDS for end in ('msg', 'mbg')), sounds)
+    run(sys.executable, 'tools/gamecube_sounds.py', sounds, path('data/sound'))
+    os.makedirs(path('geninclude/src/runtime'), exist_ok=True)      # the source has the disc's list of files; the port wants to go through it
+    s = open(path('game/src/runtime/mk_fileinfo_data.inc')).read()
+    tables = re.findall(r'^const MkFileEntry (\w+_file_table)\[', s, re.M)
+    with open(path('geninclude/src/runtime/mk_fileinfo_data.inc'), 'w') as out:
+        out.write(s + 'const MkFileEntry* const native_disc_files[] = {%s, 0};\n' % ', '.join(tables))
+    open(path('data/gamecube'), 'w').close()        # tells build.sh whose files these are
 
 def host_imports():
     """RenderWare's list of outside functions, with this machine's own headers for the C library part."""
@@ -148,7 +177,7 @@ def from_ps2(image, folder):
     for i in range(count):
         n, start, size = struct.unpack_from('<3I', index, 12 * i); n += 12 * count
         names[index[n:index.index(b'\0', n)].decode().split('\\')[-1].lower()] = pak + start, size
-    os.makedirs(path('data'), exist_ok=True)
+    empty_data()
     for name in PS2_FILES: open(path('data', name + '.ssf'), 'wb').write(iso.read(*names[name + '.ssf']))
     say('reading sounds and music from the PS2 disc')
     parts = []
@@ -163,14 +192,16 @@ def from_ps2(image, folder):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--gamecube', required=True, metavar='GAME'); p.add_argument('--ps2', required=True, metavar='GAME')
+    p.add_argument('--gamecube', required=True, metavar='GAME'); p.add_argument('--ps2', metavar='GAME')
     a = p.parse_args(); check_tools()
     with tempfile.TemporaryDirectory(prefix='.setup-', dir=ROOT) as folder:
         fetch()
-        from_gamecube(disc_image(a.gamecube, ('.iso', '.gcm', '.ciso', '.rvz'), folder))
-        host_imports()
-        for f in os.listdir(folder): os.remove(os.path.join(folder, f))     # a disc image is large; keep one at a time
-        from_ps2(disc_image(a.ps2, ('.iso',), folder), folder)
+        image = disc_image(a.gamecube, ('.iso', '.gcm', '.ciso', '.rvz'), folder)
+        program_from_gamecube(image); host_imports()
+        if a.ps2:
+            for f in os.listdir(folder): os.remove(os.path.join(folder, f))     # a disc image is large; keep one at a time
+            from_ps2(disc_image(a.ps2, ('.iso',), folder), folder)
+        else: files_from_gamecube(image, folder)
     say('ready: now run ./build.sh')
 
 if __name__ == '__main__': main()

@@ -38,7 +38,9 @@ extern void init_bet_info_struct(void), game_init(void), reset_fight(int death_t
 
 /* settings.c's own defaults; that file is mostly about memory cards. */
 GameSettings game_settings = {0.75f, 0.75f, 0.75f, 0.75f, 0.75f, 1.0f, 2, 2, 2, 2, 2, 60, 5, 3, 1, 0, 0, 0, 0, 0, 0, 50, 50, 50, 50, 50, 85};
+#ifdef MKD_PS2
 float game_volume = 1.0f;
+#endif
 
 /* How good the computer is: the difficulty setting, 0 to 4, and how far up the ladder this fight stands, 0 to 7. */
 static int rung;
@@ -53,7 +55,11 @@ void match_art(void) {
     static const int fonts[] = {5, 4, 0, 1, 3, 0x11, 7};
     init_font_system();
     init_2d_obj_lists();
+#ifdef MKD_PS2
     load_ssf(permanent_strings_file_table);
+#else
+    load_ssf(gameart_file_table);       /* the GameCube has the texts in there too */
+#endif
     cmdscript_loadfile(0, &cmo_permanent_strings_eng);      /* bank 1 of the texts */
     load_ssf(gameart_file_table);
     load_art_section(0, &sec_sysart);

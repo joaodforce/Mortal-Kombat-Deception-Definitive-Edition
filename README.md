@@ -12,12 +12,12 @@ There is no main menu, opponent tower or other game mode. It runs only on Macs w
 
 ## Which discs you need
 
-| Disc (USA version) | Now | Goal |
-|---|---|---|
-| GameCube | Required | Enough for the basic game |
-| PS2 | Required | Optional, for the best result |
+| Disc (USA version) | |
+|---|---|
+| GameCube | Required, and enough to play |
+| PS2 | Optional, for the best result: sharper textures and clearer music and voices |
 
-**The GameCube disc alone does not work yet.** Today it supplies data tables, while the models, textures, scripts, sound and music come from the PS2 disc. [What is missing](docs/DECISIONS.md#two-discs).
+With both, everything you see and hear comes from the PS2 disc. Goro and Shao Kahn are only on the GameCube disc, and for now you can only play them when you set up with that disc alone. [More about the two discs](docs/DECISIONS.md#two-discs).
 
 ## Setup
 
@@ -35,11 +35,13 @@ There is no main menu, opponent tower or other game mode. It runs only on Macs w
    cd Mortal-Kombat-Deception-Definitive-Edition
    ```
 
-3. Point setup at your two games: disc images, or `.7z` or `.zip` archives with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB.
+3. Point setup at your game: a disc image, or a `.7z` or `.zip` archive with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB.
 
    ```sh
-   ./setup.py --gamecube "path/to/gamecube game" --ps2 "path/to/ps2 game"
+   ./setup.py --gamecube "path/to/gamecube game"
    ```
+
+   If you have the PS2 disc too, add `--ps2 "path/to/ps2 game"`. You can also do that later.
 
 4. Build and play.
 
@@ -71,7 +73,7 @@ This opens the character select against the computer. A second player joins ther
 | Pick up | Y | Keypad 1 | L2 |
 | Start, pause | Return | Keypad Enter | Start |
 
-In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. On the select screen, throw opens the arena picker.
+In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. With only the GameCube disc, square (J, or keypad 4) goes back, and the move list shows the GameCube's buttons. On the select screen, throw opens the arena picker.
 
 Controllers go to player 1 first, then player 2. Esc quits.
 

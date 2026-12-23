@@ -73,6 +73,9 @@ void number_functions_as_ps2(void) {
     static const int steps[][2] = {{303, 2}, {541, 3}, {611, 4}, {1100, 8}, {1375, 9}, {1427, 10}, {1481, 11}, {1513, 12}, {1570, 13}, {1636, 14}};
     static int done;
     int by = 0, s = 0;
+#ifndef MKD_PS2
+    return;      /* the GameCube's own scripts use the source's numbers */
+#endif
     if (done++) return;
     for (int n = 1; n + by <= number_of_script_functions; n++) {
         while (s < 10 && steps[s][0] <= n) by = steps[s++][1];

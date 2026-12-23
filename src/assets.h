@@ -23,6 +23,7 @@ void load_scripts(unsigned char* data, Member* m, unsigned int count, const char
 RpClump* load_model(const char* name);
 RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int which);
 RwTexture* read_texture(unsigned char* data, Member* m, int i);
+RwTexture* read_texture_and_alpha(unsigned char* data, Member* m, int i, int with_alpha);
 MkObj* add_scene_object(RpClump* clump, int type);      /* arena.c: a model the game asked for, drawn while it lives */
 MkObj* load_arena_model(const char* name, int type);
 SceneMaterial* read_materials(RpGeometry* geometry, int* count);

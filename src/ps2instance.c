@@ -31,9 +31,91 @@ static RWbaresourUnk03* keep_mesh(RpGeometry* geometry, NativeMesh* mesh) {
     return geometry->repEntry = entry;
 }
 
+/* ---- the GameCube's models ---- */
+
+const unsigned char* native_file_start;
+static unsigned int big(const unsigned char* p) { return (unsigned int)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
+static unsigned int to_32(RWbastreamUnk02* s) { return -(unsigned int)(here(s) - native_file_start) & 31; }
+static int from_gamecube(RWbastreamUnk02* s) {     /* a data chunk that starts with the console's number, 6 */
+    const unsigned int* w = (const unsigned int*)here(s);
+    return w[0] == 1 && w[2] >> 16 == 0x1803 | w[2] == 0x1803FFFF && w[3] == 6;
+}
+static unsigned int* places; static RpGeometry* placed;     /* of the last model read, for its skin */
+
+static RpGeometry* read_gc_geometry(RWbastreamUnk02* stream, RpGeometry* geometry) {
+    struct Mesh { unsigned short* indices; unsigned int count; RpMaterial* material; }* meshes = (void*)(geometry->meshHeader + 1);
+    unsigned int head[6], pad; unsigned char* start; int lists = geometry->meshHeader->numMeshes, materials[256], good;
+    NativeMesh* mesh = calloc(1, sizeof *mesh);
+    if (RwStreamRead(stream, head, 24) != 24 || lists > 256) return 0;
+    start = here(stream); RwStreamSkip(stream, head[4]); pad = to_32(stream);
+    for (int i = 0; i < lists; i++) for (int m = 0; m < geometry->matList.numMaterials; m++) if (geometry->matList.materials[m] == meshes[i].material) { materials[i] = m; break; }
+    free(places); places = 0;
+    good = gc_decode_mesh(mesh, start, head[4], here(stream) + pad, head[5] - pad, materials, lists, &places);
+    if (!good) { fprintf(stderr, "a GameCube model is in a layout that is not understood: %d lists, %u + %u bytes, columns", lists, head[4], head[5]);
+        for (unsigned int i = 0; i < big(start + 8) && i < 8; i++) fprintf(stderr, " %d/%d/%d@%u", start[16 + 8 * i], start[17 + 8 * i], start[18 + 8 * i], big(start + 12 + 8 * i)); fprintf(stderr, "\n"); return 0; }
+    RwStreamSkip(stream, head[5]);
+    placed = geometry;
+    keep_mesh(geometry, mesh);
+    return geometry;
+}
+
+static RWbastreamUnk02* read_gc_skin(RWbastreamUnk02* stream, RpGeometry* geometry) {
+    unsigned int head[5], bytes, n = geometry->numVertices, most;
+    RpSkin* skin;
+    if (RwStreamRead(stream, head, 20) != 20) return 0;
+    skin = rwEngineRecord()->unk134.unk10(_rpSkinGlobals.skinFreeList, 0x30116);
+    memset(skin, 0, sizeof *skin);
+    skin->numBones = head[4] & 0xFF; skin->numUsedBones = head[4] >> 8 & 0xFF; skin->maxNumWeights = most = head[4] >> 16 & 0xFF;
+    bytes = skin->numBones * sizeof(RwMatrix);
+    skin->platformWeights = rwEngineRecord()->unk134.unk00.unk00(bytes + skin->numUsedBones, 0x30116);
+    skin->skinToBoneMatrices = skin->platformWeights;
+    skin->usedBoneList = (unsigned char*)skin->platformWeights + bytes;
+    if (RwStreamRead(stream, skin->usedBoneList, skin->numUsedBones) != skin->numUsedBones) return 0;
+    if (most > 1) {     /* for each vertex its bones, then their shares in 128ths */
+        const unsigned char *bones = here(stream), *shares = bones + most * n;
+        NativeMesh* mesh = geometry->repEntry ? *(NativeMesh**)(geometry->repEntry + 1) : 0;
+        if (mesh && placed == geometry) for (unsigned int i = 0; i < mesh->vertex_count; i++) {
+            NativeVertex* v = &mesh->vertices[i]; unsigned int at = places[i] * most, sum = 0;
+            if (places[i] >= n) return 0;
+            for (unsigned int c = 0; c < 3; c++) {
+                v->bone[c] = c < most ? bones[at + c] : 0; v->weight[c] = 0;
+                if (c < most) sum += shares[at + c];
+            }
+            for (unsigned int c = 0; c < 3 && c < most && sum; c++) v->weight[c] = shares[at + c] / (float)sum;
+        }
+        RwStreamSkip(stream, most * n * 2);
+    } else {
+        NativeMesh* mesh = geometry->repEntry ? *(NativeMesh**)(geometry->repEntry + 1) : 0;
+        if (mesh && placed == geometry) for (unsigned int i = 0; i < mesh->vertex_count; i++) {
+            int b = mesh->vertices[i].bone[0];
+            mesh->vertices[i].bone[0] = b < skin->numUsedBones ? skin->usedBoneList[b] : 0;
+        }
+    }
+    if (RwStreamRead(stream, skin->skinToBoneMatrices, bytes) != bytes) return 0;
+    for (unsigned int i = 0; i < bytes; i += 4) *(unsigned int*)((char*)skin->skinToBoneMatrices + i) = big((unsigned char*)skin->skinToBoneMatrices + i);
+    RpSkinGeometrySetSkin(geometry, skin);
+    return stream;
+}
+
+static int read_gc_texture(RWbastreamUnk02* stream, RwTexture** texture) {     /* the console's number has been read */
+    unsigned char head[84], r[20]; const unsigned char *image, *palette; unsigned char* pixels;
+    if (RwStreamRead(stream, head, 84) != 84 || RwStreamRead(stream, r, 20) != 20) return 0;
+    int w = r[4] << 8 | r[5], h = r[6] << 8 | r[7], depth = r[8], kind = r[10];
+    unsigned int size = big(r + 16), pad = to_32(stream);
+    image = here(stream) + pad; size -= pad; palette = image + size;     /* the first of its sizes; the smaller ones follow */
+    pixels = gc_decode_texture(image, size, w, h, kind, palette, r[11]);
+    if (pixels == 0) { fprintf(stderr, "a GameCube picture %dx%d of kind %d is not understood\n", w, h, kind); return 0; }
+    RwRaster* raster = RwRasterCreate(w, h, 32, 0x504 | 0x80);
+    raster->unk04 = pixels; raster->unk18 = w * 4;
+    *texture = RwTextureCreate(raster);
+    (*texture)->filter_flags = big(head);
+    return 1;
+}
+
 RpGeometry* inplaceGeometryNativeRead(RWbastreamUnk02* stream, RpGeometry* geometry) {
     struct Mesh { unsigned short* indices; unsigned int count; RpMaterial* material; }* meshes =
         (void*)(geometry->meshHeader + 1);
+    if (from_gamecube(stream)) return read_gc_geometry(stream, geometry);
     NativeMesh* mesh = calloc(1, sizeof *mesh);
     for (int i = 0; i < geometry->meshHeader->numMeshes; i++) {
         unsigned int head[2]; int m;
@@ -92,6 +174,7 @@ NativeMesh* native_mesh(RpGeometry* geometry) {
 RWbastreamUnk02* inplaceSkinGeometryNativeRead(RWbastreamUnk02* stream, RpGeometry* geometry) {
     unsigned int head[5], bytes;   /* the PS2 exporter writes a meaningless size here */
     RpSkin* skin;
+    if (from_gamecube(stream)) return read_gc_skin(stream, geometry);
     if (RwStreamRead(stream, head, sizeof head) != sizeof head || head[0] != 1 || head[3] != 4) return 0;
     skin = rwEngineRecord()->unk134.unk10(_rpSkinGlobals.skinFreeList, 0x30116);
     memset(skin, 0, sizeof *skin);
@@ -116,7 +199,9 @@ int _inplaceNativeTextureRead(RWbastreamUnk02* stream, RwTexture** texture) {
     char text[64];
     unsigned char* pixels;
     if (!RwStreamFindChunk(stream, 1, &length, &version)) return 0;
-    if (RwStreamRead(stream, magic, 8) != 8 || magic[0] != 0x00325350) return 0;
+    if (RwStreamRead(stream, magic, 4) != 4) return 0;
+    if (magic[0] == 0x06000000) return read_gc_texture(stream, texture);
+    if (RwStreamRead(stream, magic + 1, 4) != 4 || magic[0] != 0x00325350) return 0;
     for (int i = 0; i < 2; i++) {
         if (!RwStreamFindChunk(stream, 2, &length, &version)) return 0;
         if (length > sizeof text) return 0;

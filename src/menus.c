@@ -42,15 +42,20 @@ static const char* const arenas[] = {
 enum { ARENAS = sizeof arenas / sizeof *arenas };
 
 /* The PS2's 24 fighters in its own order (the source has the GameCube's 27), and the number of the voice that says each name. */
+#ifdef MKD_PS2
 static const struct { signed char number; unsigned char voice; } roster[] = {
     {21, 142}, {12, 144}, {0, 153}, {4, 149}, {1, 135}, {3, 157}, {8, 155}, {14, 140},
     {23, 152}, {9, 147}, {19, 143}, {6, 139}, {5, 150}, {10, 136}, {27, 160}, {15, 158},
     {25, 154}, {11, 141}, {7, 134}, {22, 137}, {20, 146}, {24, 138}, {18, 145}, {16, 148}};
+#else       /* the GameCube has its own order in the source */
+static const struct { signed char number; } roster[] = {{12}, {21}, {0}, {4}, {30}, {1}, {3}, {14}, {8}, {23}, {11}, {19}, {6}, {5}, {10}, {27}, {15}, {25}, {9}, {7}, {22}, {31}, {20}, {24}, {18}, {16}};
+#endif
 enum { ROSTER = sizeof roster / sizeof *roster, SOURCE_ROSTER = 27 };
 typedef struct Entry { int number, voice; const char* texts[8]; } Entry;
 extern Entry pselect_char_tbl[SOURCE_ROSTER];
 
 static void order_roster(void) {
+#ifdef MKD_PS2
     Entry old[SOURCE_ROSTER];
     memcpy(old, pselect_char_tbl, sizeof old);
     if (old[0].number == roster[0].number) return;
@@ -58,6 +63,7 @@ static void order_roster(void) {
         pselect_char_tbl[i] = old[k];
         pselect_char_tbl[i].voice = 0x10000 | roster[i].voice;
     }
+#endif
 }
 
 /* Fighters who are open from the start have no dark picture. While the port lacks them, their own is shown darkened. */

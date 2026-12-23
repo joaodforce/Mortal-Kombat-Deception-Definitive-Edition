@@ -51,8 +51,9 @@ void fight_buttons(int pad, unsigned int buttons) { held[pad] = buttons; }
 
 const char* fighter_name(int number) { return global_player_data[number].name; }
 
+enum { CHARACTERS = 32 };
 static int character(const char* name) {
-    for (int i = 0; i < 30; i++) if (!strcasecmp(global_player_data[i].name, name)) return i;
+    for (int i = 0; i < CHARACTERS; i++) if (global_player_data[i].name && !strcasecmp(global_player_data[i].name, name)) return i;
     fprintf(stderr, "no fighter called %s\n", name);
     return -1;
 }

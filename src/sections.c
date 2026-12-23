@@ -146,17 +146,23 @@ void load_art_section_by_name(int handle, const char* name) { MkFileInfo* i = fi
 void load_art_section_by_name_async(int handle, const char* name) { load_art_section_by_name(handle, name); }
 void add_art_section_by_name_async(int handle, const char* name) { MkFileInfo* i = find_section_by_name(name); if (i) add_art_section(handle, i); }
 
+#ifdef MKD_PS2
+enum { from_gamecube = 0 };
+#else
+enum { from_gamecube = 1 };
+#endif
+
 int add_anim_section_async(int handle, MkFileInfo* info, AnimScript** table, int again, int clear) {
     int n = again ? 0 : is_section_loading_or_loaded(handle, info);
     Section* s;
-    /* The GameCube code expects one more animation in a fighter's file, a camera for 50 Hz, before the faces. */
+    /* The GameCube code expects one more animation in a fighter's file, a camera for 50 Hz, before the faces. Its own files have it. */
     int faces = -1;
     if (n) return n;
     s = add(handle, info);
     if (s == 0 || table == 0) return 0;
     for (int i = 0, to = 0; i < s->count; i++) {
         AnimScript* a = s->members[i].size ? (AnimScript*)(s->data + s->members[i].offset) : 0;
-        if (faces < 0 && i == 48 && !strncmp(member_name(s->data, s->members, s->count, i), "FACE_REST", 9)) { faces = i; table[to++] = 0; }
+        if (faces < 0 && i == 48 && !strncmp(member_name(s->data, s->members, s->count, i), "FACE_REST", 9) && !from_gamecube) { faces = i; table[to++] = 0; }
         if (a) a->palette_index = to;
         table[to++] = a;
     }
@@ -289,7 +295,7 @@ static AniTextureControl* wiff(Section* s, int i) {
     first += head[1];
     set_ani_texture_framerate(c, 1.0f);
     for (int f = 0; f < head[0]; f++) {
-        RwTexture* t = first < s->count ? s->textures[first] ? s->textures[first] : (s->textures[first] = read_texture(s->data, s->members, first)) : 0;
+        RwTexture* t = first < s->count ? s->textures[first] ? s->textures[first] : (s->textures[first] = read_texture_and_alpha(s->data, s->members, first, from_gamecube && head[2])) : 0;
         first++;
         if (t == 0) { destroy_ani_texture_control(c); return 0; }
         set_ani_texture_numframes(c, f + 1);
