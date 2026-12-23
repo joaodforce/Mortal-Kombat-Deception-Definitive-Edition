@@ -199,6 +199,22 @@ static void adopt_new(void) {
 }
 void stage_publish(void) { adopt_new(); publish(); }
 
+/* Hands Scorpion's spear to cursor.c, which draws the mouse pointer from it. */
+static RpAtomic* spear_part(RpAtomic* atomic, void* unused) {
+    int count;
+    SceneMaterial* materials = read_materials(atomic->geometry, &count);
+    cursor_part(native_mesh(atomic->geometry), materials, count);
+    return atomic;
+}
+void stage_pointer(const char* path) {
+    unsigned char* keep = asset_file;
+    size_t size;
+    asset_file = read_file(path, &size);
+    RpClump* clump = asset_file ? load_model("SPEAR") : 0;
+    if (clump) RpClumpForAllAtomics(clump, spear_part, 0);
+    asset_file = keep;
+}
+
 /* Loads a fighter; the stance may be named, or the first one found is used. */
 int stage_start(const char* path, const char* stance_name, int palette) {
     Fighter* f = &fighters[fighter_count];
