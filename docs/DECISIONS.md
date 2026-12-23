@@ -425,6 +425,17 @@ The GameCube version never went online. Its code has a few traces of the PS2's o
 - **Whose rules.** The host's: rounds, time, damage, blood, death traps, Skip Loading and Dark Fatalities. Volume and picture options stay your own, and so does your button configuration. Every fighter, outfit and arena is open to both. Nothing is saved, and no profile is used.
 - **Pausing and leaving** work as with two players on one computer. The pause menu's Main Menu ends the match for both.
 
+### Built-in Tailscale
+
+Many routers do not open a port, and some providers put many homes behind one address, where no setting helps. [Tailscale](https://tailscale.com) gets through both, and it is built in, so nobody has to install it.
+
+- It is a program of its own next to the game, `mkdnet` (`tailnet/main.go`, in Go), made with Tailscale's own library. It adds no network to the computer. The other machines on the player's Tailscale network reach one UDP port of it, and what arrives there goes only to the game, still encrypted by the game as well.
+- It runs only while the MK ONLINE page or a match is up, and ends with the game.
+- Signing in happens in the player's browser, on Tailscale's page. The game never sees a password. The computer's key for the network is kept in the `tailscale` folder next to the saves, and TAILSCALE SIGN OUT deletes it.
+- If you also have the Tailscale app, the game uses the built-in one once you are signed in there.
+- `tailnet/test.sh` and `tools/pair_tailnet.sh` test it on a made-up Tailscale network, without an account.
+- The Apple TV does not let an app start another program, so it is not there yet.
+
 ### Safety
 
 The code is public, so attackers can read it too. What we did about it:
@@ -437,12 +448,12 @@ The code is public, so attackers can read it too. What we did about it:
 
 None of this stops somebody from cheating with their own buttons, and the other player learns your internet address. There is no anti-cheat, on purpose: play with people you trust.
 
-If the router does not open the port, the game asks a public STUN server (Google's, else Cloudflare's) for the home's internet address, so that the invite is right for players who open the port by hand. Nothing else ever contacts a third party.
+If the router does not open the port, the game asks a public STUN server (Google's, else Cloudflare's) for the home's internet address, so that the invite is right for players who open the port by hand. The built-in Tailscale talks to Tailscale's servers, but only after you chose to sign in, and its reports to them (telemetry logs) are off. Nothing else ever contacts a third party.
 
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router. Both players need files from the same discs.
+- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router, and the built-in Tailscale has only met a made-up Tailscale network. Both players need files from the same discs.
 - **Konquest:** compared with the PS2 version side by side in one or two spots of each realm, by day. Nights, the insides of houses and the rest of the realms were not.
 - **Apple TV remote:** tested only with a made-up one, not yet by hand.
 - **Options:** screen brightness can be changed but does nothing.

@@ -27,4 +27,7 @@ extern ssize_t test_send(int host, const void* p, size_t n);
 extern ssize_t test_receive(int host, void* p, size_t n, struct sockaddr* from);
 #define sendto(s, p, n, f, to, l) test_send(IS_HOST, p, n)
 #define recvfrom(s, p, n, f, from, l) test_receive(IS_HOST, p, n, from)
+#include "../../src/tailnet.h"
+#define tailnet_door() 0
+#define tailnet_is(a) 0
 #include "../../src/net.c"

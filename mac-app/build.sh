@@ -7,6 +7,7 @@ export MKD_TEAM MKD_APP_ID=${MKD_APP_ID:-local.$MKD_TEAM.mkdeception}
 obj=${PWD:h}/obj; [[ ! -e ../data/gamecube ]] || obj+=-gamecube
 export MKD_OBJECTS=$obj-icloud/objects.txt MKD_LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main -framework Foundation"
 MKD_ICLOUD=1 ../build.sh
+if command -v go > /dev/null; then ../tailnet/build.sh mac; else echo "without Go, the app has no built-in Tailscale"; fi
 [[ -e ../icons/mkd.icns ]] || python3 ../tools/icon.py
 xcodegen -q
 xcodebuild -quiet -project MKDeception.xcodeproj -target MKDeception -configuration Release -allowProvisioningUpdates -allowProvisioningDeviceRegistration SYMROOT=$PWD/out OBJROOT=$PWD/out/work ${=MKD_XCODE:-} build
