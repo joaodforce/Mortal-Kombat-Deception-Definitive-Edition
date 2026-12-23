@@ -133,6 +133,11 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 - **Leaving.** The home screen can take over at any time. The game then stops drawing, and a fight is paused when you come back.
 - **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place.
 
+## Speed
+
+- **Hidden scenery.** Parts of an arena that let nothing through are drawn by a shader that says so. Apple's graphics chips then skip whatever such a part covers. In Beetle Lair that saves about a third of the drawing. Single dots on edges come out slightly different; nothing else does.
+- **Keeping step.** The game moves in ticks of a 60th of a second. The time between two pictures is rounded to whole refreshes of the screen, so that on a 60 Hz screen each picture shows exactly one tick, not sometimes none and sometimes two.
+
 ## Matching the original picture
 
 - Scenery colours are baked into the models, with 128 as full strength. The arena's all-round light is added to them, and the sum stops at 128.

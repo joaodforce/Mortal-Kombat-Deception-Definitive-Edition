@@ -27,7 +27,7 @@ typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4]
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
 
-typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; SDL_GPUTexture **textures, **shadows; const unsigned char** pictures; } ModelBuffers;
+typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; SDL_GPUTexture **textures, **shadows; const unsigned char** pictures; char *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
 
 static SDL_Window* window;
 static SDL_GPUDevice* gpu;
@@ -38,7 +38,8 @@ static SDL_GPUSampler *sampler, *mirror_sampler;
 static SDL_GPUSampler* samplers[16];    /* by wrap mode */
 static SDL_GPUGraphicsPipeline* glow_pipeline;
 static SDL_GPUGraphicsPipeline* clear_pipelines[2][2];     /* see-through models lit like fighters: added or mixed, hiding what is behind or not */
-static SDL_GPUShader *scenery_vertex, *scenery_fragment;
+static SDL_GPUShader *scenery_vertex, *scenery_fragment, *solid_fragment;
+static float baked = 1;      /* for tests: how much of the painted light to keep */
 static int width, height;
 
 #ifdef _WIN32
@@ -85,11 +86,11 @@ static SDL_GPUBlendFactor blend_factor(int code) {
 }
 
 /* One pipeline for each combination of settings the scenery uses, made when first needed. */
-static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m) {
+static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m, int solid) {
     static struct { int key; SDL_GPUGraphicsPipeline* pipeline; } made[64];
     static int count;
     int from = m->blend_from ? m->blend_from : 5, to = m->blend_to ? m->blend_to : 6;
-    int key = from | to << 4 | (m->two_sided != 0) << 8 | (m->no_depth_test != 0) << 9 | (m->no_depth_write != 0) << 10;
+    int key = from | to << 4 | (m->two_sided != 0) << 8 | (m->no_depth_test != 0) << 9 | (m->no_depth_write != 0) << 10 | solid << 11;
     SDL_GPUGraphicsPipelineCreateInfo p = {0};
     SDL_GPUColorTargetDescription color = {0};
     SDL_GPUVertexBufferDescription buffer = {0, sizeof(NativeVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
@@ -102,7 +103,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m) {
     };
     for (int i = 0; i < count; i++) if (made[i].key == key) return made[i].pipeline;
     if (count == 64) return made[0].pipeline;
-    p.vertex_shader = scenery_vertex; p.fragment_shader = scenery_fragment;
+    p.vertex_shader = scenery_vertex; p.fragment_shader = solid ? solid_fragment : scenery_fragment;
     p.vertex_input_state.vertex_buffer_descriptions = &buffer;
     p.vertex_input_state.num_vertex_buffers = 1;
     p.vertex_input_state.vertex_attributes = attributes;
@@ -115,7 +116,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m) {
     p.rasterizer_state.cull_mode = m->two_sided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
     p.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     color.format = FINE;
-    color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
+    color.blend_state.enable_blend = !solid; color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     color.blend_state.src_color_blendfactor = blend_factor(from);
     color.blend_state.dst_color_blendfactor = blend_factor(to);
     color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
@@ -227,6 +228,7 @@ int renderer_start(int w, int h, int show_window) {
     SDL_GPUSamplerCreateInfo s = {0};
 
     width = w; height = h;
+    if (getenv("MKD_BAKED")) baked = atof(getenv("MKD_BAKED"));
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return fail("video");
     gpu = SDL_CreateGPUDevice(SHADERS, getenv("MKD_GPU_DEBUG") != 0, 0);
     if (gpu == 0) return fail("graphics device");
@@ -294,7 +296,8 @@ int renderer_start(int w, int h, int show_window) {
     SDL_ReleaseGPUShader(gpu, p.fragment_shader);
     scenery_vertex = shader("scenery_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
     scenery_fragment = shader("scenery_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 2);
-    if (!scenery_vertex || !scenery_fragment) return fail("scenery shaders");
+    solid_fragment = shader("solid_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 2);
+    if (!scenery_vertex || !scenery_fragment || !solid_fragment) return fail("scenery shaders");
     return 1;
 }
 
@@ -365,7 +368,7 @@ static SDL_GPUTexture* make_texture(const unsigned char* pixels, int w, int h) {
     return texture;
 }
 
-static struct { const unsigned char* pixels; SDL_GPUTexture* texture; int changed; } *known;
+static struct { const unsigned char* pixels; SDL_GPUTexture* texture; int changed, full; /* full: no dot lets anything through */ } *known;
 static int known_count;
 static ModelBuffers** sent;
 static int sent_count;
@@ -377,11 +380,18 @@ static SDL_GPUTexture* shared_texture(const unsigned char* pixels, int w, int h)
         return known[i].texture;
     }
     known = realloc(known, (known_count + 1) * sizeof *known);
-    known[known_count].pixels = pixels; known[known_count].changed = 0;
+    known[known_count].pixels = pixels; known[known_count].changed = 0; known[known_count].full = 1;
+    for (int i = 0; pixels && i < w * h; i++) if (pixels[i * 4 + 3] != 255) { known[known_count].full = 0; break; }
     return known[known_count++].texture = make_texture(pixels, w, h);
 }
 
-void renderer_changed(const unsigned char* pixels) { for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) known[i].changed = 1; }
+/* What a changed picture lets through is not looked at again, so it no longer counts as full. */
+void renderer_changed(const unsigned char* pixels) { for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) known[i].changed = 1, known[i].full = 0; }
+
+static int full_picture(const unsigned char* pixels) {
+    for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) return known[i].full;
+    return 0;
+}
 
 /* A material can change its picture while the game runs, as flames do. */
 static void follow_pictures(SceneModel* model) {
@@ -390,7 +400,7 @@ static void follow_pictures(SceneModel* model) {
         SceneMaterial* m = &model->materials[i];
         if (b->pictures[i] == m->pixels) continue;
         b->pictures[i] = m->pixels;
-        b->textures[i] = shared_texture(m->pixels, m->width, m->height);
+        b->textures[i] = shared_texture(m->pixels, m->width, m->height); b->full_pictures[i] = full_picture(m->pixels);
     }
 }
 
@@ -403,11 +413,18 @@ static ModelBuffers* upload(SceneModel* model) {
     b->textures = calloc(model->material_count, sizeof *b->textures);
     b->shadows = calloc(model->material_count, sizeof *b->shadows);
     b->pictures = calloc(model->material_count, sizeof *b->pictures);
+    b->full_pictures = calloc(model->material_count, 1);
     for (int i = 0; i < model->material_count; i++) {
         SceneMaterial* m = &model->materials[i];
         b->pictures[i] = m->pixels;
-        b->textures[i] = shared_texture(m->pixels, m->width, m->height);
+        b->textures[i] = shared_texture(m->pixels, m->width, m->height); b->full_pictures[i] = full_picture(m->pixels);
         b->shadows[i] = shared_texture(m->shadow, m->shadow_width, m->shadow_height);
+    }
+    b->full = malloc(model->mesh->sub_count + 1);
+    for (int i = 0; i < model->mesh->sub_count; i++) {
+        const NativeSubMesh* sub = &model->mesh->subs[i];
+        b->full[i] = 1;      /* 128 is full strength */
+        for (unsigned k = 0; k < sub->index_count && b->full[i]; k++) b->full[i] = model->mesh->vertices[model->mesh->indices[sub->first_index + k]].color[3] >= 128;
     }
     return b;
 }
@@ -418,7 +435,7 @@ void renderer_forget(void) {
     for (int i = 0; i < known_count; i++) SDL_ReleaseGPUTexture(gpu, known[i].texture);
     for (int i = 0; i < sent_count; i++) {
         SDL_ReleaseGPUBuffer(gpu, sent[i]->vertices); SDL_ReleaseGPUBuffer(gpu, sent[i]->indices);
-        free(sent[i]->textures); free(sent[i]->shadows); free(sent[i]);
+        free(sent[i]->textures); free(sent[i]->shadows); free(sent[i]->pictures); free(sent[i]->full); free(sent[i]->full_pictures); free(sent[i]);
     }
     known_count = sent_count = 0;
 }
@@ -620,19 +637,22 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         memcpy(frame.lamp2_dir, lights->scenery_dir[1], 16); memcpy(frame.lamp2_color, lights->scenery_color[1], 16);
     }
     aim_highlight(lights->eye_at, lights->scenery_shine_dir, frame.half_right, frame.half_up);
-    SDL_BindGPUGraphicsPipeline(pass, scenery_pipeline(model));
     bind_mesh(pass, b);
+    int usual = (model->blend_from == 0 || model->blend_from == 5) && (model->blend_to == 0 || model->blend_to == 6) && !(model->opening[3] > 0);
+    int solid = -1;
     for (int i = 0; i < model->mesh->sub_count; i++) {
         NativeSubMesh* sub = &model->mesh->subs[i];
         SceneMaterial* m = &model->materials[sub->material];
-        if (m->hidden || sub->index_count == 0) continue;
+        if (m->hidden || sub->index_count == 0 || m->color[3] <= 0) continue;       /* the last: nothing of it would be seen */
         memcpy(frame.color, m->color, sizeof frame.color); memcpy(frame.slide, m->slide, sizeof frame.slide);
         for (int k = 0; k < 4; k++) frame.ambient[k] = (model->lights ? lights->ambient : lights->scenery_ambient)[k] * m->ambient[k];
         if (model->sky) memset(frame.ambient, 0, 12);
-        frame.ambient[3] = getenv("MKD_BAKED") ? atof(getenv("MKD_BAKED")) : 1;
+        frame.ambient[3] = baked;
         for (int k = 0; k < 3; k++) frame.shine[k] = m->shine[k] * m->shine_limit * lights->scenery_shine_color[k];
         frame.shine[3] = m->shine[0] > 0 ? m->shine[3] : 0;
         frame.second[0] = m->shadow_covers;
+        int hides = usual && m->color[3] == 1 && b->full[i] && b->full_pictures[sub->material];
+        if (hides != solid) SDL_BindGPUGraphicsPipeline(pass, scenery_pipeline(model, solid = hides));
         SDL_PushGPUFragmentUniformData(c, 0, &frame, sizeof frame);
         SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], sampler_for(m->sampling)},
                                              {b->shadows[sub->material], sampler_for(m->shadow_sampling)}};

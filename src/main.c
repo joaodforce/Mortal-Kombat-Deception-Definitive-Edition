@@ -293,6 +293,15 @@ static int moved_on(void) {
     return 1;
 }
 
+/* A picture stays on the screen for whole refreshes, but the clock is read a little early or late. Without this, a 60 Hz screen
+   now and then got no tick in one picture and two in the next, which looks like a dropped picture. */
+static float steady(float seconds) {
+    const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
+    float rate = m && m->refresh_rate > 0 ? m->refresh_rate : 60, shown = roundf(seconds * rate);
+    if (fabsf(rate - 60) < 0.5f) rate = 60;     /* 59.94 */
+    return shown >= 1 && fabsf(seconds * rate - shown) < 0.3f ? shown / rate : seconds;
+}
+
 /* On an Apple TV the home screen can take over at any time, and drawing behind it is forbidden. */
 static SDL_AtomicInt away, was_away;
 static bool SDLCALL leaving(void* user, SDL_Event* e) {
@@ -444,8 +453,8 @@ int main(int argc, char** argv) {
         SDL_AddEventWatch(leaving, 0);
         if (fighting) sound_start();
         Uint64 last = SDL_GetTicksNS();
-        int ticks = 0, pictures = 0, late = 0;
-        float longest = 0;
+        int ticks = 0, pictures = 0, late = 0, uneven = 0, moved = 1;
+        float longest = 0, spent[3] = {0}, most[3] = {0};
         for (int run = 1; run;) {
             SDL_Event e;
             if (window_test) { pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
@@ -461,13 +470,13 @@ int main(int argc, char** argv) {
             if (SDL_GetAtomicInt(&away)) { SDL_WaitEventTimeout(0, 100); last = SDL_GetTicksNS(); continue; }
             static int back;
             if (SDL_SetAtomicInt(&was_away, 0) && fighting && !menu_running() && !fight_paused()) back = 300;      /* come back to a paused fight; the game only pauses once the fighters stand ready */
-            Uint64 now = SDL_GetTicksNS();
-            float step = SDL_min((now - last) / 1e9f * 60, 4);
-            if (window_test && ticks > 60) { float ms = (now - last) / 1e6f; pictures++; late += ms > 25; longest = SDL_max(longest, ms); }
-            last = now;
+            Uint64 now = SDL_GetTicksNS(), stepped, gathered;
+            float step = SDL_min(steady((now - last) / 1e9f) * 60, 4);
+            if (window_test && ticks > 60) { float ms = (now - last) / 1e6f; pictures++; late += ms > 25; uneven += moved != 1; longest = SDL_max(longest, ms); }
+            last = now; moved = ticks;
             if (fighting) {
                 static float owed;
-                for (owed += step; owed >= 1; owed -= 1) {
+                for (owed += step; owed >= 0.999f; owed -= 1) {
                     for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i) | (i == 0 ? remote_buttons() : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
@@ -476,14 +485,21 @@ int main(int argc, char** argv) {
                     if (report && ticks % report == 0) fight_report(ticks);
                 }
             } else if (step > 0) stage_step(step);
+            stepped = SDL_GetTicksNS(); moved = ticks - moved;
             if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
             if (in_arena) arena_camera(eye_matrix);
             if (in_arena) arena_update(eye_matrix);
             models = scene(&model_count);
             if (fighting) sprites_gather();
+            gathered = SDL_GetTicksNS();
             renderer_draw(models, model_count, lights, vp);
+            if (window_test && ticks > 60) {
+                float ms[3] = {(stepped - now) / 1e6f, (gathered - stepped) / 1e6f, (SDL_GetTicksNS() - gathered) / 1e6f};
+                for (int i = 0; i < 3; i++) { spent[i] += ms[i]; most[i] = SDL_max(most[i], ms[i]); }
+            }
         }
-        if (window_test) printf("%d pictures in %d ticks, %d late, the longest took %.1f ms\n", pictures, ticks - 60, late, longest);
+        if (window_test) printf("%d pictures in %d ticks, %d late, the longest took %.1f ms; %d did not move the game by one tick\n", pictures, ticks - 60, late, longest, uneven);
+        if (window_test && pictures) printf("the game %.2f ms (most %.1f), gathering %.2f (%.1f), drawing with waiting %.2f (%.1f)\n", spent[0] / pictures, most[0], spent[1] / pictures, most[1], spent[2] / pictures, most[2]);
 #ifdef SDL_PLATFORM_TVOS
         if (window_test) printf("%dx%d, %zu MB left\n", renderer_width(), renderer_height(), os_proc_available_memory() >> 20);
 #endif

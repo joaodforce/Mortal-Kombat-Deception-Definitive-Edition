@@ -20,7 +20,7 @@ layout(location = 4) in uvec4 v_bone;
 layout(location = 5) in vec3 v_weight;
 #endif
 
-#if defined(scenery_vertex) || defined(scenery_fragment)
+#if defined(scenery_vertex) || defined(scenery_fragment) || defined(solid_fragment)
 #ifdef scenery_vertex
 layout(set = 1, binding = 0)
 #else
@@ -131,7 +131,9 @@ void main() {
     clear = f.fog.w > 0 ? (f.fog_range.y - gl_Position.w) * f.fog_range.x : 1.0;
 }
 #endif
-#ifdef scenery_fragment
+// solid_fragment is for parts that hide everything behind them. It never gives up a dot, so the graphics chip can skip
+// what will be covered; Apple's do that before any colour is worked out. Single dots on edges round differently.
+#if defined(scenery_fragment) || defined(solid_fragment)
 layout(set = 2, binding = 0) uniform sampler2D base;
 layout(set = 2, binding = 1) uniform sampler2D shadow;
 layout(location = 0) in vec2 uv;
@@ -143,11 +145,13 @@ layout(location = 5) in vec3 at;
 layout(location = 0) out vec4 result;
 void main() {
     vec4 t = texture(base, uv), over = texture(shadow, uv2), c = t * color;
+#ifdef scenery_fragment
     if (c.a <= 0.0) discard;
     if (f.opening.w > 0 && at.z < f.opening.z) {
         float x = mix(f.seen_from.x, at.x, (f.opening.z - f.seen_from.z) / (at.z - f.seen_from.z));
         if (x < f.opening.x || x > f.opening.y) discard;
     }
+#endif
     if (f.shine.w > 0) c.rgb += f.shine.rgb * (t.a * pow(max(0.0, 1.0 - dot(spot, spot)), 0.5 * (2.0 + f.shine.w)));
     c.rgb = f.second.x > 0 ? mix(c.rgb, over.rgb * color.rgb, over.a) : c.rgb * over.a;
     result = vec4(mix(f.fog.rgb, c.rgb, clamp(clear, 0.0, 1.0)), c.a);
