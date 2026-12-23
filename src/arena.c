@@ -98,13 +98,15 @@ void native_script_trace(ScriptSlot* slot, const char* function, unsigned int id
         while (i < n && strcmp(seen[i], function)) i++;
         if (i == n && n < 4096) { seen[n++] = strdup(function); printf("ran %d %s\n", exec_tick_ctr, function); }
     }
-    if (getenv("MKD_SCRIPT") == 0) return;
+    extern int exec_tick_ctr;
+    const char* since = getenv("MKD_SCRIPT");       /* from this tick on */
+    if (since == 0 || exec_tick_ctr < atoi(since)) return;
     const char* name = 0;
 #ifndef _WIN32
     Dl_info info = {0};
     if (dladdr((void*)script_callable_function_table[id], &info)) name = info.dli_sname;
 #endif
-    printf("script %s: %s %u (", function, name ? name : "?", id + 1);
+    printf("script %d %s: %s %u (", exec_tick_ctr, function, name ? name : "?", id + 1);
     for (unsigned int i = 0; i < (args->header & 0xFFFF); i++) printf(" %d/%.4g", args->slots[i].i, args->slots[i].f);
     printf(" )\n");
 }

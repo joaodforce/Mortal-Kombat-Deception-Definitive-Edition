@@ -9,6 +9,7 @@
 #include "game/ladder.h"
 #include "game/menu.h"
 #include "game/memcard.h"
+#include "game/nis.h"
 #include "game/plyrprofile.h"
 #include "game/pselect.h"
 #include "game/settings.h"
@@ -110,7 +111,7 @@ static int fills_screen(MainProcEntryFn entry) {
 static void begin(MainProcEntryFn entry) {
     puzzle = entry == p_puzzle_fighter;
     in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || puzzle;
-    wide_screen = in_3d || entry == p_champion_screen;
+    wide_screen = in_3d || entry == p_champion_screen || entry == p_konquest_ending;
     if (renderer_height()) wide = (float)renderer_width() / renderer_height();      /* the window may have changed */
     int fills = fills_screen(entry);
     screen_shape(wide_screen ? wide : fills ? fminf(wide, 16 / 9.0f) : 4 / 3.0f);      /* before anything is placed on it */

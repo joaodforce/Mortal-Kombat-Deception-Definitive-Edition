@@ -177,9 +177,11 @@ static void push_for_tests(void), pick_for_tests(void), hold_for_tests(void), wi
 int finishing_since;     /* the tick a finishing move began, for tests */
 
 void service_game_timers(void);
+unsigned int tour_buttons(void);
 void fight_step(void) {
     flow_step();
     exec_tick_ctr++;
+    if (getenv("MKD_TOUR")) held[0] = tour_buttons();
     if (!g_game_info.flag_bits.controller_disable_guard) game_tick_ctr++;       /* not while paused */
     if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */
     for (int i = 0; i < 2; i++) {
