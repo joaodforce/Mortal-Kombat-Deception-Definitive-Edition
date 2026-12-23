@@ -7,19 +7,21 @@
 #include "mwScreenEngine/ScreenSet.h"
 #include "mwScreenEngine/ScreenText.h"
 #include "mwScreenEngine/ScreenUtil.h"
+#include "mwScreenEngine/ScreenMgr.h"
 #include "places.h"
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
 
-extern "C" { void* game_alloc(size_t size); void game_free(void* p); int has_top_shelf(void); }
+extern "C" { void* game_alloc(size_t size); void game_free(void* p); int has_top_shelf(void); char* getenv(const char*); }
 
 /* What the menus make with new lives in the game's memory, so that a snapshot holds it too. */
 void* operator new(size_t size) { return game_alloc(size); }
 extern "C" void __cxa_pure_virtual(void) { fprintf(stderr, "a menu part without its code was called\n"); __builtin_trap(); }
 void operator delete(void* p) throw() { game_free(p); }
 
+extern ScreenMgr screen_manager;
 typedef unsigned int Off;       /* an offset from the start of its screen; 0 is nothing */
 
 namespace {
@@ -546,10 +548,18 @@ public:
     }
 };
 
+/* The page behind MK ONLINE (src/lobby.c): the main menu's own list, with lines that say and do something else. A line that is
+   chosen only leaves its number in the menu's variable for the last choice; CHOSEN + 0 is the first line's, BACK the button's. */
+struct OnlinePage { enum { MOST = 10 }; SEObject_t* line[MOST]; SEText_t* text[MOST][3]; SEText_t* help; int count, shown; };
+OnlinePage page;
+char page_text[OnlinePage::MOST][24], page_help[OnlinePage::MOST][120];
+bool page_wanted;
+char no_text[2] = " ";
+
 /* QUIT GAME, below the main menu's last line: a console has a power button instead. It is made from PUZZLE KOMBAT, a line
    that leads straight to another part of the game; p_main_menu ends the game for the number it leads to. */
 class QuitLine : LineCopy {
-    enum { LINE_CHOSEN = 0x238D, PUZZLE = 3, QUIT = 10, BETWEEN = 29, AFTER = 256, SET_NUMBER = 0x2AF8, SET_TEXT = 0x2AFA, LEAVE_FOR = 0x1389, MODE_PUZZLE = 9, MODE_QUIT = 25 };
+    enum { LINE_CHOSEN = 0x238D, PUZZLE = 3, QUIT = 10, BETWEEN = 29, AFTER = 256, SET_NUMBER = 0x2AF8, SET_TEXT = 0x2AFA, LEAVE_FOR = 0x1389, MODE_PUZZLE = 9, MODE_QUIT = 25, MODE_ONLINE = 26, ONLINE_CHOSEN = 0x400, ONLINE_BACK = 0x3FF };
 
     static bool says(const SEObject_t* o, const char* text) {
         if (!holds(o)) return o && o->typeTag == kScreenTagTEXT && ((const SEText_t*)o)->string0 && !strcmp(((const SEText_t*)o)->string0, text);
@@ -577,7 +587,85 @@ class QuitLine : LineCopy {
         return 0;
     }
 
+    static SEEvent_t* event_of(const SEAction_t* a, const SEAction_t* b, unsigned int id) {
+        SEEvent_t* e = (SEEvent_t*)game_alloc(sizeof *e + sizeof(SEAction_t));
+        e->id = id; e->actionCount = e->numActions = b ? 2 : 1; e->actions[0] = *a; if (b) e->actions[1] = *b;
+        return e;
+    }
+    static const SEAction_t* action(const SEObject_t* o, unsigned int event, unsigned int kind) {
+        for (int i = 0; o->events && i < o->events->count; i++) {
+            const SEEvent_t* e = (const SEEvent_t*)o->events->events[i];
+            for (unsigned int k = 0; e && e->id == event && k < e->actionCount; k++) if (e->actions[k].actionType == kind) return &e->actions[k];
+        }
+        return 0;
+    }
+    static void texts(SEObject_t* o, int i, int* n) {
+        for (int k = 0; o->children && k < o->children->count; k++) {
+            SEObject_t* c = (SEObject_t*)o->children->entries[k];
+            if (holds(c)) texts(c, i, n);
+            else if (c->typeTag == kScreenTagTEXT && *n < 3) { page.text[i][*n] = (SEText_t*)c; page.text[i][(*n)++]->string0 = page_text[i]; }
+        }
+    }
+    static void without_kode(SEObject_t* o, SEObject_t* above) {      /* no profile is entered here */
+        enum { KODE_BUTTON = 0x3F5 };
+        if (!holds(o)) return;
+        for (int i = 0; o->events && i < o->events->count; i++) { SEEvent_t* e = (SEEvent_t*)o->events->events[i]; if (e && e->id == KODE_BUTTON) e->id = 0; }
+        if (above && o->typeTag == kScreenTagGROP && o->children && o->children->count == 1 && o->children->entries[0]->typeTag == kScreenTagTEXT) {
+            const char* t = ((SEText_t*)o->children->entries[0])->string0;
+            if (t && !strcmp(t, "__ENTER_PROFILE_KODE")) ((SEText_t*)o->children->entries[0])->string0 = no_text;
+        }
+        for (int i = 0; o->children && i < o->children->count; i++) without_kode((SEObject_t*)o->children->entries[i], o);
+    }
+
 public:
+    enum { CHOOSE = 0x3F2, BACK = 0x3F3, LIGHT_UP = 0x3EC, SOUND = 0x138A };
+    /* MK ONLINE itself: straight to the page, without the console's network being set up and a kode asked for */
+    static void lead_online(SEScreen_t* s) {
+        SEObject_t *like = 0, *parent = list(s->objects, &like);
+        const SEAction_t* leave = like ? action(like, CHOOSE, LEAVE_FOR) : 0;
+        for (int i = 0; leave && i < parent->children->count; i++) {
+            SEObject_t* o = (SEObject_t*)parent->children->entries[i];
+            if (!holds(o) || !says(o, "mk_online")) continue;
+            for (int k = 0; o->events && k < o->events->count; k++) {
+                SEEvent_t* e = (SEEvent_t*)o->events->events[k];
+                if (e == 0 || e->id != CHOOSE || e->actionCount == 0 || e->actions[0].actionType == SOUND) continue;
+                SEAction_t a = *leave;
+                a.attrs = settings_of(leave->attrs); a.attrs->attributes[0]->value = MODE_ONLINE;
+                o->events->events[k] = (ScreenEvent*)event_of(&a, 0, CHOOSE);
+            }
+        }
+    }
+    static SEAttributes_t* settings_of(const SEAttributes_t* from) {
+        SEAttributes_t* to = again(from, sizeof *from + from->count * sizeof(void*));
+        for (unsigned int i = 0; i < to->count; i++) to->attributes[i] = again(to->attributes[i], sizeof(SEBaseAttribute_T));
+        return to;
+    }
+    static void online_page(SEScreen_t* s) {
+        SEObject_t *like = 0, *parent = list(s->objects, &like);
+        memset((void*)&page, 0, sizeof page);
+        if (parent == 0) return;
+        for (int i = 0; i < parent->children->count && page.count < OnlinePage::MOST; i++) {
+            SEObject_t* o = (SEObject_t*)parent->children->entries[i];
+            const SEAction_t *set = holds(o) && o->transform ? action(o, LIGHT_UP, SET_NUMBER) : 0, *help = set ? action(o, LIGHT_UP, SET_TEXT) : 0, *sound[2] = {set ? action(o, CHOOSE, SOUND) : 0, set ? action(o, BACK, SOUND) : 0};
+            if (help == 0) continue;
+            int n = 0, at = page.count++;
+            page.line[at] = o; texts(o, at, &n);
+            page.help = (SEText_t*)help->attrs->attributes[0]->value;
+            for (int k = 0; k < o->events->count; k++) {
+                SEEvent_t* e = (SEEvent_t*)o->events->events[k];
+                if (e == 0) continue;
+                if (e->id == CHOOSE || e->id == BACK) { e->id = 0; continue; }
+                for (unsigned int m = 0; m < e->actionCount; m++) if (e->actions[m].actionType == SET_TEXT) { e->actions[m].attrs = settings_of(e->actions[m].attrs); e->actions[m].attrs->attributes[1]->value = (size_t)page_help[at]; }
+            }
+            for (int back = 0; back < 2; back++) {
+                SEAction_t a = *set;
+                a.attrs = settings_of(set->attrs); a.attrs->attributes[1]->value = back ? ONLINE_BACK : ONLINE_CHOSEN + at;
+                for (int k = 0; k < o->events->count; k++) if (SEEvent_t* e = (SEEvent_t*)o->events->events[k]) if (e->id == 0) { o->events->events[k] = (ScreenEvent*)event_of(&a, sound[back], back ? BACK : CHOOSE); break; }
+            }
+        }
+        without_kode(s->objects, 0);
+        page.shown = page.count;
+    }
     explicit QuitLine(SEScreen_t* s) : LineCopy(s, 0, 0, "puzzle_kombat", "QUIT_GAME") {
         SEObject_t *like = 0, *parent = s->animScenes ? list(s->objects, &like) : 0;
         if (parent == 0) return;
@@ -594,6 +682,8 @@ public:
         keep_scenes();
     }
 };
+
+struct PageLines : LineCopy { static void lead_to(SEObject_t* o, SEObject_t* up, SEObject_t* down) { lead(o, UP, up); lead(o, DOWN, down); } };
 
 const struct { const char *name, *text; } extra_options[] = {      /* numbers 0x3334 on, in settings.c */
     {"DARK_FATALITIES", "DARK FATALITIES"}, {"SKIP_LOADING", "SKIP LOADING"}, {"DETAILED_TOWER", "DETAILED TOWER"}, {"PUZZLE_IN_FRONT", "PUZZLE IN FRONT"},
@@ -757,13 +847,60 @@ extern "C" ScreenText* native_required(void) { return required ? required->liveO
 /* a line of some menu lights up */
 extern "C" void native_menu_line_chosen(const void* line) { option_list.chosen((const SEObject_t*)line); }
 
+/* For src/lobby.c. What the lines say and explain can change while they are on the screen; those from the count on are not there. */
+extern "C" void online_page_wanted(int on) { page_wanted = on; page.count = 0; }
+extern "C" int online_page_ready(void) { return page.count && page.text[0][0] && page.text[0][0]->liveObject; }
+extern "C" void online_page_line(int i, const char* text, const char* help, int lit) {
+    if (i >= page.count) return;
+    if (strcmp(page_text[i], text)) {
+        snprintf(page_text[i], sizeof page_text[i], "%s", text);
+        for (int k = 0; k < 3; k++) if (page.text[i][k] && page.text[i][k]->liveObject) page.text[i][k]->liveObject->SetString(page_text[i]);
+    }
+    if (strcmp(page_help[i], help)) {
+        snprintf(page_help[i], sizeof page_help[i], "%s", help);
+        if (lit && page.help && page.help->liveObject) page.help->liveObject->SetString(page_help[i]);
+    }
+}
+extern "C" void online_page_count(int n) {
+    if (n > page.count) n = page.count;
+    for (int i = 0; i < page.count; i++) page.line[i]->flags = i < n ? page.line[i]->flags | kObjectFlagVisible : page.line[i]->flags & ~kObjectFlagVisible;
+    for (int i = 0; i < n; i++) { PageLines::lead_to(page.line[i], page.line[(i + n - 1) % n], page.line[(i + 1) % n]); }
+    page.shown = n;
+}
+extern "C" void online_page_light(int i) {
+    ScreenObject* o = i < page.shown ? (ScreenObject*)page.line[i]->liveObject : 0;
+    if (o && o->m_parent) o->m_parent->SetFocus(&screen_manager, o, 0, 1);
+}
+
 extern "C" char* extra_option_text(const char* name) {
+    for (int i = 0; i < OnlinePage::MOST; i++) if (name == no_text || name == page_text[i] || name == page_help[i]) return (char*)name;
     if (!strcmp(name, "DEEP_BLACKS")) return (char*)"DEEP BLACKS";
     for (int i = 0; i < VIDEO_OPTIONS; i++) if (!strcmp(name, video_options[i].name)) return (char*)video_options[i].text;
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;
     return 0;
+}
+
+/* For tests: MKD_DUMP_SCREEN=name writes out what a screen is made of. */
+static void dump_part(SEBaseElement_t* e, int deep) {
+    if (e == 0 || deep > 14) return;
+    if (e->typeTag == kScreenTagTEXT) { printf("%*stext %s\n", deep * 2, "", ((SEText_t*)e)->string0 ? ((SEText_t*)e)->string0 : "-"); return; }
+    if (e->typeTag == kScreenTagPOLY) { SEPoly_t* p = (SEPoly_t*)e; printf("%*spicture %s\n", deep * 2, "", p->textureString ? p->textureString : "-"); return; }
+    if (e->typeTag != kScreenTagOBJ && e->typeTag != kScreenTagGROP) { printf("%*sother %x\n", deep * 2, "", e->typeTag); return; }
+    SEObject_t* o = (SEObject_t*)e;
+    printf("%*s%s flags %x", deep * 2, "", e->typeTag == kScreenTagOBJ ? "object" : "group", o->flags);
+    if (o->transform) printf(" at %.0f %.0f", o->transform->translation.x, o->transform->translation.y);
+    for (int i = 0; o->classInfo && o->classInfo->params && i < (int)o->classInfo->params->count; i++) printf(" [%d %zx]", o->classInfo->params->attributes[i]->type, (size_t)o->classInfo->params->attributes[i]->value);
+    puts("");
+    for (int i = 0; o->events && i < o->events->count; i++) {
+        SEEvent_t* v = (SEEvent_t*)o->events->events[i];
+        if (v == 0) continue;
+        printf("%*s  event %d:", deep * 2, "", v->id);
+        for (unsigned int k = 0; k < v->actionCount; k++) { printf(" %x(", v->actions[k].actionType); SEAttributes_t* a = v->actions[k].attrs; for (unsigned int m = 0; a && m < a->count; m++) if (a->attributes[m]->type == 7 || a->attributes[m]->type == 8) printf("\"%s\",", (const char*)a->attributes[m]->value); else printf("%d:%zx,", a->attributes[m]->type, (size_t)a->attributes[m]->value); printf(")"); }
+        puts("");
+    }
+    for (int i = 0; o->children && i < o->children->count; i++) dump_part((SEBaseElement_t*)o->children->entries[i], deep + 1);
 }
 
 int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, void* unused) {
@@ -794,7 +931,8 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         *to = r.screen();
         if (!strcmp(made->names[i], "op_options")) add_options(*to);
         Places::edges(*to, made->names[i]);
-        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine add(*to); required = 0; find_required((*to)->objects); }
+        if (getenv("MKD_DUMP_SCREEN") && !strcmp(made->names[i], getenv("MKD_DUMP_SCREEN"))) dump_part((SEBaseElement_t*)(*to)->objects, 0);
+        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);

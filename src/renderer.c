@@ -11,6 +11,7 @@
 #include <string.h>
 #include "host_data.h"
 #include "scene.h"
+#include "rewind.h"
 #include "movies.h"
 #include "shaders/built.h"
 #ifdef _WIN32
@@ -27,7 +28,7 @@ typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4]
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
 
-typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char** pictures; char *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
+typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char** pictures; const NativeMesh* of; const void* made_from; size_t bytes; int materials; char stale, *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
 
 static SDL_Window* window;
 static SDL_GPUDevice* gpu;
@@ -511,20 +512,23 @@ static unsigned char* clean_edges(const unsigned char* pixels, int w, int h) {
     return to;
 }
 
+#define GONE ((const unsigned char*)1)      /* a place in known that is free again */
 /* Scenery parts share pictures, so each is sent once. */
 static int shared_texture(const unsigned char* pixels, int w, int h, int sampling) {
     for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) {
         if (known[i].changed) { known[i].changed = 0; fill_texture(known[i].texture, pixels, w, h, 1); }
         return i;
     }
-    known = realloc(known, (known_count + 1) * sizeof *known);
-    Known* k = &known[known_count];
+    int at = 0;
+    while (at < known_count && known[at].pixels != GONE) at++;
+    if (at == known_count) known = realloc(known, ++known_count * sizeof *known);
+    Known* k = &known[at];
     *k = (Known){pixels, 0, 0, w, h, sampling, 0, 1};
     for (int i = 0; pixels && i < w * h; i++) if (pixels[i * 4 + 3] != 255) { k->full = 0; break; }
     unsigned char* clean = cut_out && pixels && !k->full ? clean_edges(pixels, w, h) : 0;
     k->texture = make_texture(clean ? clean : pixels, w, h);
     free(clean);
-    return known_count++;
+    return at;
 }
 
 /* What a changed picture lets through is not looked at again, so it no longer counts as full. */
@@ -544,7 +548,9 @@ static void follow_pictures(SceneModel* model) {
 }
 
 static ModelBuffers* upload(SceneModel* model) {
+    for (int i = 0; i < sent_count; i++) if (sent[i]->of == model->mesh && sent[i]->made_from == model->mesh->vertices && !sent[i]->stale) { model->mesh->gpu = sent[i]; follow_pictures(model); return sent[i]; }       /* sent before the game went back */
     ModelBuffers* b = calloc(1, sizeof *b);
+    b->of = model->mesh; b->made_from = model->mesh->vertices; b->bytes = model->mesh->vertex_count * sizeof(NativeVertex); b->materials = model->material_count;
     sent = realloc(sent, (sent_count + 1) * sizeof *sent);
     sent[sent_count++] = b;
     b->vertices = make_buffer(SDL_GPU_BUFFERUSAGE_VERTEX, model->mesh->vertices, (model->mesh->vertex_count + !model->mesh->vertex_count) * sizeof(NativeVertex));
@@ -577,6 +583,26 @@ void renderer_forget(void) {
         free(sent[i]->textures); free(sent[i]->shadows); free(sent[i]->pictures); free(sent[i]->full); free(sent[i]->full_pictures); free(sent[i]);
     }
     known_count = sent_count = 0;
+}
+
+static void dropped(ModelBuffers* b) { b->stale = 1; if (b->of->gpu == b) ((NativeMesh*)b->of)->gpu = 0; }
+
+/* Online play goes back a few ticks, dozens of times a minute, so only what stood where the memory changed is sent again. */
+void renderer_went_back(void) {
+    for (int i = 0; i < known_count; i++) if (known[i].pixels > GONE && rewind_touched(known[i].pixels, (size_t)known[i].w * known[i].h * 4)) {
+        for (int k = 0; k < sent_count; k++) for (int m = 0; m < sent[k]->materials; m++) {
+            if (sent[k]->pictures[m] == known[i].pixels) sent[k]->pictures[m] = GONE;
+            if (sent[k]->shadows[m] == i) dropped(sent[k]);
+        }
+        if (known[i].texture) SDL_ReleaseGPUTexture(gpu, known[i].texture);
+        if (known[i].finer) SDL_ReleaseGPUTexture(gpu, known[i].finer);
+        known[i] = (Known){.pixels = GONE};
+    }
+    for (int k = 0; k < sent_count; k++) {
+        ModelBuffers* b = sent[k];
+        if (b->stale || !(rewind_touched(b->of, sizeof *b->of) || rewind_touched(b->made_from, b->bytes))) continue;
+        dropped(b);
+    }
 }
 
 static void unit(float v[3]) {

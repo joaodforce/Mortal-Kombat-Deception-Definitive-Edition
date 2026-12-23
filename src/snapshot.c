@@ -53,6 +53,10 @@ static void find_parts(void) {
     game_heap(&at, &size); part[2].from = at; part[2].size = size;
 }
 
+#ifndef _WIN32
+void* snapshot_variables(size_t* size) { unsigned long n; void* at = getsegmentdata(&_mh_execute_header, "__DATA", &n); *size = n; return at; }       /* for rewind.c */
+#endif
+
 void snapshot_take(int which) {
     uint64_t* kept = all[which].kept;
     size_t need = 0, room = all[which].room;

@@ -26,7 +26,7 @@ typedef struct Bank {
 
 typedef struct Levels { float volume, pan, pitch; } Levels;
 typedef struct Slide { int on; double from, to; Levels a, b; } Slide;
-enum { COMMANDS = 24, SOUNDS = 64, TRACKS = 3 };
+enum { COMMANDS = 24, SOUNDS = 96, TRACKS = 3 };
 typedef struct Channel { const uint8_t* data; const int16_t* factors; uint32_t at, loop; int last, before, left; int16_t block[28]; } Channel;
 typedef struct Voice {
     int on, fresh, ducked, repeat, over;
@@ -39,10 +39,11 @@ typedef struct Playing {
     unsigned int handle;                            /* 0: free */
     const Bank* bank; const Command* commands;
     int count, at, track, priority, paused, dying;
+    int since, stopped, hushed, loose;              /* for online play, see below: ticks, and 1 + the tick */
     double next;                                    /* when the command at `at` is due, in ms */
     int passes[COMMANDS];
     Voice voice[COMMANDS];
-    Levels level; Slide slide;
+    Levels asked, level; Slide slide;
 } Playing;
 
 static Bank* banks;
@@ -56,6 +57,37 @@ static int say = -1;
 
 static void enter(void) { if (lock == 0) lock = SDL_CreateMutex(); SDL_LockMutex(lock); }
 static void leave(void) { SDL_UnlockMutex(lock); }
+
+/* Online play goes back a few ticks and plays them again, on two computers whose sound cards keep their own time. What the game
+   learns about its sounds must then depend on nothing but the ticks. So there is a second account of them, by ticks, in the part of
+   memory that goes back (rewind.c), and the game gets its answers from there. What is heard only follows it: a sound that is asked
+   for again while ticks are repeated goes on as it is, one that is not asked for again ends, and one that should not have stopped
+   comes back. */
+enum { COUNTED = 64, FOREVER = 0x7FFFFFFF };
+typedef struct Account { unsigned int handles; int tick, paused; float all, ducks; struct { unsigned int handle; int track, priority, ends; } sound[COUNTED]; } Account;
+#ifdef _WIN32
+__attribute__((section(".keep"))) static Account account = {1, 0};
+#else
+__attribute__((section("__KEEP,__data"))) static Account account = {1, 0};
+#endif
+static int by_ticks;
+static float all_applied, ducks_applied;
+
+static int counted(unsigned int handle) { for (int i = 0; handle && i < COUNTED; i++) if (account.sound[i].handle == handle) return i; return -1; }
+/* A sound lasts until its END command; the waves do not matter. */
+static int lasts(const Command* c, int count) {
+    int passes[COMMANDS] = {0}, at = 0;
+    double ms = 0;
+    for (int guard = 0; guard < 20000 && at < count; guard++) {
+        if (c[at].type == END) return (int)(ms * 60 / 1000) + 1;
+        if (c[at].type == GO_BACK) {
+            if (c[at].repeat == 0 || ++passes[at] < c[at].repeat) { for (int i = at - 1; i >= 0; i--) if (c[i].type == MARK && c[i].wave == c[at].wave) { at = i; break; } }
+            else passes[at] = 0;
+        }
+        if (++at < count) { if (c[at].delay < 0) return FOREVER; ms += c[at].delay; }
+    }
+    return FOREVER;
+}
 
 /* --- waves --- */
 static int gc_block(Channel* c, uint32_t size) {    /* 8 bytes to 14 samples */
@@ -204,13 +236,17 @@ void sound_mix(float* out, int frames) {
     enter();
     while (frames > 0) {
         int n = SDL_min(frames, 240);               /* 5 ms: levels move in these steps, or less so that commands are on time */
-        for (Playing* p = playing; p < playing + SOUNDS; p++) if (p->handle && !p->paused && p->at < p->count) {
+        for (Playing* p = playing; p < playing + SOUNDS; p++) if (p->handle && !p->paused && !p->stopped && p->at < p->count) {
             double wait = (p->next - now) * SOUND_RATE / 1000;
             if (wait > 0.5 && wait < n) n = SDL_max((int)(wait + 0.999), 1);
         }
         slide(&slide_everything, &everything); slide(&slide_duck, &duck);
         for (Playing* p = playing; p < playing + SOUNDS; p++) {
             if (p->handle == 0) continue;
+            if (p->stopped) {
+                for (int i = 0; !p->hushed && i < p->count; i++) if (p->voice[i].on) mix_voice(p, &p->voice[i], out, n, 1);
+                p->hushed = 1; p->next += n * 1000.0 / SOUND_RATE; continue;
+            }
             if (p->paused) { p->next += n * 1000.0 / SOUND_RATE; continue; }
             if (!p->dying) run_commands(p);
             slide(&p->slide, &p->level);
@@ -234,6 +270,7 @@ void sound_forget(void) {
     enter();
     for (int i = 0; i < SOUNDS; i++) playing[i].dying = 1, playing[i].paused = 0;
     everything = duck = (Levels){1, 0, 1}; slide_duck.on = slide_everything.on = 0;
+    memset(account.sound, 0, sizeof account.sound); account.paused = 0; account.all = account.ducks = all_applied = ducks_applied = 1;
     leave();
 }
 
@@ -275,7 +312,8 @@ void* mslBankUnLoad(Bank* b) {
 }
 
 /* --- what the game asks for --- */
-static Playing* find(unsigned int handle) { for (int i = 0; handle && i < SOUNDS; i++) if (playing[i].handle == handle && !playing[i].dying) return &playing[i]; return 0; }
+static void stop(Playing* p) { if (by_ticks) p->stopped = account.tick + 1, p->hushed = 0; else p->dying = 1, p->paused = 0; }
+static Playing* find(unsigned int handle) { for (int i = 0; handle && i < SOUNDS; i++) if (playing[i].handle == handle && !playing[i].dying && !playing[i].loose && !playing[i].stopped) return &playing[i]; return 0; }
 
 unsigned int mslBankPlayVolPanPitch(Bank* b, int id, int track, int priority, float volume, float pan, float pitch, unsigned int flags) {
     int which = b && id >= 0 && (uint32_t)id < b->id_count ? b->ids[id] - 1 : -1;
@@ -284,16 +322,34 @@ unsigned int mslBankPlayVolPanPitch(Bank* b, int id, int track, int priority, fl
     if (say < 0) say = getenv("MKD_SOUNDS") != 0;
     if (which < 0 || (uint32_t)which >= b->sound_count || b->sounds[which].count > COMMANDS) { if (say) printf("sound %s %d is not there\n", b ? b->name : "?", id); return 0; }
     enter();
-    if (track >= 0) for (int i = 0; i < SOUNDS; i++) if (playing[i].handle && !playing[i].dying && playing[i].track == track) {     /* one at a time: music */
+    if (by_ticks) {
+        int free = -1;
+        for (int i = 0; i < COUNTED; i++) if (account.sound[i].handle && track >= 0 && account.sound[i].track == track) {
+            if (account.sound[i].priority > priority) goto done;
+            if ((p = find(account.sound[i].handle))) stop(p);
+            account.sound[i].handle = 0;
+        }
+        for (int i = 0; i < COUNTED && free < 0; i++) if (account.sound[i].handle == 0) free = i;
+        p = 0;
+        if (free < 0) goto done;
+        const Sound* s = &b->sounds[which];
+        int length = lasts(b->commands + s->first, s->count);
+        if (++account.handles == 0) account.handles = 1;
+        handle = account.handles;
+        account.sound[free].handle = handle; account.sound[free].track = track; account.sound[free].priority = priority;
+        account.sound[free].ends = length == FOREVER ? FOREVER : account.tick + length;
+        for (int i = 0; i < SOUNDS; i++) if (playing[i].handle && playing[i].loose && playing[i].bank == b && playing[i].commands == b->commands + s->first && (p == 0 || abs(playing[i].since - account.tick) < abs(p->since - account.tick))) p = &playing[i];
+        if (p) { p->loose = p->stopped = p->hushed = 0; p->handle = handle; p->since = account.tick; p->track = track; p->priority = priority; if (memcmp(&p->asked, &(Levels){volume, pan, pitch}, sizeof p->asked)) p->asked = p->level = (Levels){volume, pan, pitch}; goto done; }
+    } else if (track >= 0) for (int i = 0; i < SOUNDS; i++) if (playing[i].handle && !playing[i].dying && playing[i].track == track) {     /* one at a time: music */
         if (playing[i].priority > priority) goto done;
         playing[i].dying = 1; playing[i].paused = 0;
     }
     for (int i = 0; i < SOUNDS; i++) if (playing[i].handle == 0) { p = &playing[i]; break; }
     if (p) {
         memset(p, 0, sizeof *p);
-        if (++handles == 0) handles = 1;
-        p->handle = handle = handles; p->bank = b; p->commands = b->commands + b->sounds[which].first; p->count = b->sounds[which].count;
-        p->track = track; p->priority = priority; p->level = (Levels){volume, pan, pitch}; p->next = now;
+        if (handle == 0) { if (++handles == 0) handles = 1; handle = handles; }
+        p->handle = handle; p->since = account.tick; p->bank = b; p->commands = b->commands + b->sounds[which].first; p->count = b->sounds[which].count;
+        p->track = track; p->priority = priority; p->asked = p->level = (Levels){volume, pan, pitch}; p->next = now;
     }
 done:
     leave();
@@ -307,17 +363,58 @@ done:
 void sound_not_loaded(const char* bank, int id) { if (say < 0) say = getenv("MKD_SOUNDS") != 0; if (say) printf("sound %s %d: its bank is not loaded\n", bank, id); }
 unsigned int mslBankPlayVol(Bank* b, int id, int track, int priority, float volume, unsigned int flags) { return mslBankPlayVolPanPitch(b, id, track, priority, volume, 0, 1, flags); }
 
-int mslSoundIsValid(unsigned int handle) { int is; enter(); is = find(handle) != 0; leave(); return is; }
-void mslSoundStop(unsigned int handle) { Playing* p; enter(); if ((p = find(handle))) p->dying = 1, p->paused = 0; leave(); }
+int mslSoundIsValid(unsigned int handle) { int is; if (by_ticks) return counted(handle) >= 0; enter(); is = find(handle) != 0; leave(); return is; }
+void mslSoundStop(unsigned int handle) { Playing* p; int i; enter(); if (by_ticks && (i = counted(handle)) >= 0) account.sound[i].handle = 0; if ((p = find(handle))) stop(p); leave(); }
 void mslSoundSetVol(unsigned int handle, float volume) { Playing* p; enter(); if ((p = find(handle))) p->level.volume = volume; leave(); }
 void mslSoundSetPan(unsigned int handle, float pan) { Playing* p; enter(); if ((p = find(handle))) p->level.pan = pan; leave(); }
-void mslStopAll(void* system) { enter(); for (int i = 0; i < SOUNDS; i++) playing[i].dying = 1, playing[i].paused = 0; leave(); }
-void mslPauseAll(void* system) { enter(); for (int i = 0; i < SOUNDS; i++) playing[i].paused = playing[i].handle && !playing[i].dying; leave(); }
-void mslUnPauseAll(void* system) { enter(); for (int i = 0; i < SOUNDS; i++) playing[i].paused = 0; leave(); }
-void mslSetVol(void* system, float volume) { enter(); everything.volume = volume; leave(); }
-float mslGetVol(void* system) { return everything.volume; }
-void mslSetDuckVol(void* system, float volume) { enter(); duck.volume = volume; leave(); }
-void mslUnDuckAll(void* system) { enter(); duck = (Levels){1, 0, 1}; leave(); }
+void mslStopAll(void* system) {
+    enter();
+    if (by_ticks) memset(account.sound, 0, sizeof account.sound);
+    for (int i = 0; i < SOUNDS; i++) if (playing[i].handle && !playing[i].stopped && !playing[i].loose) stop(&playing[i]);
+    leave();
+}
+static void pause_all(int on) { for (int i = 0; i < SOUNDS; i++) playing[i].paused = on && playing[i].handle && !playing[i].dying; }
+void mslPauseAll(void* system) { enter(); account.paused = 1; pause_all(1); leave(); }
+void mslUnPauseAll(void* system) { enter(); account.paused = 0; pause_all(0); leave(); }
+void mslSetVol(void* system, float volume) { enter(); account.all = all_applied = everything.volume = volume; leave(); }
+float mslGetVol(void* system) { return by_ticks ? account.all : everything.volume; }
+void mslSetDuckVol(void* system, float volume) { enter(); account.ducks = ducks_applied = duck.volume = volume; leave(); }
+void mslUnDuckAll(void* system) { enter(); duck = (Levels){1, 0, 1}; account.ducks = ducks_applied = 1; leave(); }
+
+/* --- by ticks --- */
+void sound_by_ticks(int on) {
+    enter();
+    if (on && !by_ticks) { memset(&account, 0, sizeof account); account.all = all_applied = everything.volume; account.ducks = ducks_applied = duck.volume; }
+    if (on != by_ticks) for (int i = 0; i < SOUNDS; i++) playing[i].dying = 1, playing[i].paused = playing[i].stopped = 0;      /* neither account knows the other's */
+    by_ticks = on;
+    leave();
+}
+void sound_ticked(void) {           /* after each tick */
+    if (!by_ticks) return;
+    enter();
+    account.tick++;
+    for (int i = 0; i < COUNTED; i++) if (account.sound[i].handle && account.sound[i].ends != FOREVER) {
+        if (account.paused) account.sound[i].ends++; else if (account.sound[i].ends <= account.tick) account.sound[i].handle = 0;
+    }
+    for (int i = 0; i < SOUNDS; i++) if (playing[i].stopped && playing[i].stopped + 30 < account.tick) playing[i].stopped = playing[i].paused = 0, playing[i].dying = 1;     /* it will not come back */
+    leave();
+}
+void sound_back(void) {             /* after the memory went back */
+    enter();
+    for (int i = 0; i < SOUNDS; i++) if (playing[i].handle && !playing[i].dying) {
+        if (playing[i].since >= account.tick) playing[i].loose = 1;
+        if (playing[i].stopped > account.tick) playing[i].stopped = playing[i].hushed = 0;
+    }
+    leave();
+}
+void sound_settled(void) {          /* once the ticks were played again */
+    enter();
+    for (int i = 0; i < SOUNDS; i++) if (playing[i].handle && playing[i].loose) playing[i].loose = playing[i].stopped = playing[i].paused = 0, playing[i].dying = 1;
+    if (account.all != all_applied) everything.volume = all_applied = account.all;
+    if (account.ducks != ducks_applied) duck.volume = ducks_applied = account.ducks;
+    pause_all(account.paused);
+    leave();
+}
 void* mslInit(void* a, void* b) { enter(); leave(); return &banks; }
 int mslSetWavePath(void* system, const char* path) { return 0; }
 int mslTick(void) { return 0; }

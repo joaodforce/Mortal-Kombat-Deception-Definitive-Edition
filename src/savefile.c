@@ -20,6 +20,8 @@ static size_t size;
 static char path[1024];
 static int broken, recovered;       /* the file was damaged; what is here is the one before it */
 
+static int shut;
+void save_shut(int on) { shut = on; }         /* online: what either player has saved must not matter to the other */
 static Uint32 sum(const unsigned char* p, size_t n) { Uint32 h = 2166136261u; while (n--) h = (h ^ *p++) * 16777619u; return h; }
 
 #ifdef SDL_PLATFORM_TVOS
@@ -112,6 +114,7 @@ void save_open(int for_real) {
 }
 
 int save_read(size_t from, void* to, size_t n) {
+    if (shut) return 0;
     if (all == 0 || HEAD + from + n > size) return 0;
     memcpy(to, all + HEAD + from, n);
     return 1;
@@ -163,6 +166,7 @@ static void join_one(const void* data, size_t n) {
 /* The game asks for this where a console would notice that a memory card was put in, when no profile is in use.
    1: other profiles are in the file now. EMPTY is what the game saves when there is nothing yet. */
 int save_news(const void* empty, size_t n) {
+    if (shut) return 0;
     static int asked;
     int started = 0;
     if (!asked) {
@@ -216,6 +220,7 @@ int save_news(const void* empty, size_t n) {
 }
 
 int save_write(size_t at, const void* what, size_t n) {
+    if (shut) return 1;
     if (HEAD + at + n > size) {
         unsigned char* more = SDL_realloc(all, HEAD + at + n);
         if (more == 0) return 0;

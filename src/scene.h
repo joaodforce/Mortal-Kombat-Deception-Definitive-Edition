@@ -167,6 +167,7 @@ int renderer_start(int width, int height, int show_window);
 /* a list of models: fighters and scenery */
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 void renderer_forget(void);          /* every picture and model is sent again when it is next drawn */
+void renderer_went_back(void);       /* after rewind_back(): what may be another picture or model now is sent again */
 void renderer_changed(const unsigned char* pixels);     /* a picture that was drawn before is not as it was */
 int renderer_save(const char* path);
 void renderer_filter(int on);           /* the textures twice as fine, or as they are; at any time */

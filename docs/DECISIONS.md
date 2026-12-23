@@ -236,7 +236,7 @@ We also tried Real-ESRGAN, an AI model, on the 3,541 textures of fighters, arena
 On a screen with room above white, HDR in Game Options, Video lets fire, sparks, sword trails, magic and the brightest highlights shine brighter than white. It is off by default; Stronger HDR makes them brighter still. Everything else keeps its brightness and colour.
 
 - The original never went beyond white, so the port has to choose what shines. Nearly all its light effects are added to the picture instead of drawn over it, and what adds is light. The same rule covers all arenas and finishing moves, with no list to keep.
-- The picture is still mixed exactly as without HDR, in the same steps up to white. Its fourth channel, unused before, collects how much light was added at each dot, and what is drawn in front takes that away again. A picture that let the colours themselves go beyond white was tried and dropped: smoke in front of a fire then came out brighter than it should.
+- The picture is still mixed exactly as without HDR, in the same steps up to white. Its fourth channel, unused before, collects how much light was added at each dot, and what is drawn in front takes that away again. Letting the colours themselves go beyond white would be simpler, but smoke in front of a fire would then come out brighter than without HDR.
 - Only at the end does each dot get brighter, by that amount and by how bright it already is. So thin haze stays as it is, and the brightest dots approach the screen's limit without reaching it.
 - Videos stay as they are. With HDR off, or on a screen without room above white, the port draws as before.
 - It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. On an Apple TV, SDL has no HDR yet.
@@ -410,10 +410,35 @@ The original has nothing like them. Both only press the buttons a controller has
 - **Chess Kombat.** The cursor jumps straight to the piece or square under the mouse, if the rules let it go there. While traps are set, a click sets one, and Finished has to be clicked as well.
 - **The remote.** The choice follows the finger as in Apple's own menus: about five lines for a stroke across the whole surface, stopping at both ends of a list. Pressing a side of the ring is one step. After a click the finger is ignored for a moment, because pressing makes it slip. Sideways, a volume moves by a tenth.
 
+## Playing online
+
+The GameCube version never went online. Its code has a few traces of the PS2's online mode, but the parts that talk to the network are empty, and the PS2's server is long gone. So this is our own.
+
+- **No server.** The two computers talk directly over UDP, and nobody else is involved. The host's invite holds up to three addresses to try (the home's address on the internet, a Tailscale address if there is one, and the one on the local network) and a key.
+- **Only buttons travel.** Both computers run the whole game. In a fight, the game does not wait for the other player's buttons but goes on as if they still held the last ones (rollback). If that was wrong, it goes back up to 7 ticks and plays them again before the next picture. Each press takes effect 2 ticks later on both sides, which hides most corrections. In menus and on the chess board it waits instead.
+- **The same fight on every computer.** The C library's sine, cosine and powers differ between systems by a hair, and so did combined multiply-and-add instructions. The game now uses its own (`src/maths.c`), and all 22 arenas give the same numbers on a Mac and on Windows (`tools/same.sh`). During a match the two games compare theirs every 8 ticks. If they ever differ, the match ends.
+- **Going back.** `src/rewind.c` notes which 4 KB pieces of the game's memory a tick changed. Noting takes 1 to 2 ms a tick and going back about 1 ms. Sounds that were already playing go on, and only pictures and models that changed are sent to the graphics chip again.
+- **Whose rules.** The host's: rounds, time, damage, blood, death traps, Skip Loading and Dark Fatalities. Volume and picture options stay your own, and so does your button configuration. Every fighter, outfit and arena is open to both. Nothing is saved, and no profile is used.
+- **Pausing and leaving** work as with two players on one computer. The pause menu's Main Menu ends the match for both.
+
+### Safety
+
+The code is public, so attackers can read it too. What we did about it:
+
+- Without the invite there is nothing to talk to: packets that were not made with its key are dropped without an answer. Only the local network is told that someone hosts. The key is new each time, and each match gets keys of its own, so recordings cannot be opened later. The cryptography is Monocypher's.
+- Packets have a few fixed sizes and hold nothing but numbers, which are checked before use. No file, text or code is ever sent, except a short name of plain letters.
+- `tools/attack/run.sh` throws broken, copied and made-up packets at this code with the compiler's memory checks on, and lets a cheating player with the right keys loose on it.
+- On Windows the program again starts at a different address each time, which makes such holes harder to use.
+- The router's port is only open while someone hosts or plays, for an hour at a time.
+
+None of this stops somebody from cheating with their own buttons, and the other player learns your internet address. There is no anti-cheat, on purpose: play with people you trust.
+
+If the router does not open the port, the game asks a public STUN server (Google's, else Cloudflare's) for the home's internet address, so that the invite is right for players who open the port by hand. Nothing else ever contacts a third party.
+
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Game:** playing online.
+- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router. Both players need files from the same discs.
 - **Konquest:** compared with the PS2 version side by side in one or two spots of each realm, by day. Nights, the insides of houses and the rest of the realms were not.
 - **Apple TV remote:** tested only with a made-up one, not yet by hand.
 - **Options:** screen brightness can be changed but does nothing.
@@ -427,6 +452,7 @@ The original has nothing like them. Both only press the buttons a controller has
 - `./check.sh` builds and runs a version with memory checks.
 - `--screen 5` starts a chess match for two players, `6` one against the computer, `7` the game's demonstration, and `8` lets the computer play itself to the end. `MKD_WIN=0` or `1` decides every fight for that side.
 - `--every 100` with `--shot` saves a picture every 100 ticks, and `--draw-from` skips drawing before that tick.
+- `tools/pair.sh` and `tools/pair_menu.sh` start two muted copies that play each other, with made-up delay and loss. `MKD_ROUTER=none` keeps a test away from the router, and `MKD_CLIPBOARD=file` from the clipboard. `tools/router.py` is a made-up router.
 - Tests can run without a window or sound:
 
   ```sh

@@ -24,16 +24,20 @@
 #include "snapshot.h"
 #include "msl.h"
 #include "movies.h"
+#include "online.h"
+#include "rewind.h"
+extern void online_page_wanted(int on);
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick_ctr;
 extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void), scripts_start(void), native_fill_move_tables(void),
     init_screen_engine(void), init_sounds(void), init_switch_log(void), init_port_info_struct(void), init_bet_info_struct(void),
     init_player_switch_maps(void), reset_game_state(void), push_game_state(int state), open_everything(void), name_voices(void);
-extern float p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
+extern float p_online_page(void), p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
 extern int init_memcard(void), screen_width, screen_height;
 extern float p_soundtrack(void), p_bg_pselect(void), p_game_options(void), p_controller_config(void);
 
@@ -108,7 +112,7 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 
 /* The screens with a background that goes on to the sides (Places in screens.cpp). The others stay 4:3. */
 static int fills_screen(MainProcEntryFn entry) {
-    static const MainProcEntryFn all[] = {p_main_menu, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
+    static const MainProcEntryFn all[] = {p_main_menu, p_online_page, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (all[i] == entry) return 1;
     return 0;
 }
@@ -122,6 +126,7 @@ static void begin(MainProcEntryFn entry) {
     int fills = fills_screen(entry);
     screen_shape(wide_screen ? wide : fills ? fminf(wide, 16 / 9.0f) : 4 / 3.0f);      /* before anything is placed on it */
     menus_fill(fills);
+    online_page_wanted(entry == p_online_page);
     init_screen_engine();
     init_sounds();
     reset_game_state(); push_game_state(1);
@@ -141,6 +146,71 @@ void filter_turn(void) {
     if (save_read(AT, &saved, sizeof saved)) { saved = (saved & ~EXTRA_FILTER) | (game_settings.extras & EXTRA_FILTER); save_write(AT, &saved, sizeof saved); }
 }
 
+/* ---- online ---- */
+static OUTLIVES int together;       /* two computers play this */
+static OUTLIVES int left;
+
+void flow_rules(OnlineRules* r) {
+    const GameSettings* s = &game_settings;
+    *r = (OnlineRules){s->rounds_to_win, s->puzzle_rounds_to_win, s->round_time, s->damage_level, s->blood_level, s->death_traps != 0, s->extras & EXTRA_SKIP_LOADING, s->lit_finishers == 0};
+}
+int flow_rules_good(const OnlineRules* r) {
+    return r->rounds >= 1 && r->rounds <= 3 && r->puzzle_rounds >= 1 && r->puzzle_rounds <= 2 && r->seconds >= 20 && r->seconds <= 95 && r->damage <= 10 && r->blood <= 3 && r->traps <= 1
+        && (r->extras & ~EXTRA_SKIP_LOADING) == 0 && r->dark <= 1;
+}
+/* Both players start from the same: what this one has saved is put aside, and the rules are the host's. Everybody and every place is open. */
+extern OUTLIVES int p1_use_temp_switch_map, p2_use_temp_switch_map;
+extern SwitchMapEntry p2_temp_switch_map[];
+void flow_keys(unsigned char keys[ONLINE_KEYS]) {
+    for (int i = 0; i < ONLINE_KEYS; i++) {
+        unsigned int bit = p1_use_temp_switch_map ? p1_temp_switch_map[i].mask : p1_profile_status == 1 ? (unsigned int)p1_profile.common.switch_map[i] : default_switch_map[i].mask;
+        keys[i] = 0; for (int k = 0; k < 16; k++) if (bit & 1u << k) { keys[i] = (unsigned char)(k + 1); break; }
+    }
+}
+static void give_keys(SwitchMapEntry* map, const unsigned char keys[ONLINE_KEYS]) {
+    for (int i = 0; i < ONLINE_KEYS; i++) { map[i] = default_switch_map[i]; map[i].mask = keys[i] ? 1u << (keys[i] - 1) : 0; }
+}
+void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsigned char keys[2][ONLINE_KEYS]) {
+    enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_FILTER | EXTRA_NO_SHELF };      /* how this player's picture looks changes nothing in the game */
+    GameSettings own = game_settings;
+    keep_aside(KEEP_OWN); keep_back(KEEP_FRESH);
+    snapshot_restore(SNAPSHOT_CLEAN);
+    memcpy(game_settings.volume, own.volume, sizeof own.volume);
+    game_settings.rounds_to_win = r->rounds; game_settings.puzzle_rounds_to_win = r->puzzle_rounds; game_settings.round_time = r->seconds;
+    game_settings.damage_level = r->damage; game_settings.blood_level = r->blood; game_settings.death_traps = r->traps; game_settings.lit_finishers = !r->dark;
+    game_settings.extras = r->extras | (own.extras & OWN_LOOK);
+    gp_data.cat1.value = gp_data.cat2.value = gp_data.cat3.value = gp_data.pz_chars.value = gp_data.pz_bgnds.value = ~0ull;
+    for (int i = 0; i <= 10; i++) { mark_as_unlocked(&p1_profile, 4, i); mark_as_unlocked(&p2_profile, 4, i); }      /* Shujinko's moves */
+    give_keys(p1_temp_switch_map, keys[0]); give_keys(p2_temp_switch_map, keys[1]); p1_use_temp_switch_map = p2_use_temp_switch_map = 1;
+    mode_of_play = mode == ONLINE_PUZZLE ? 6 : mode == ONLINE_CHESS ? 9 : 1;
+    for (int i = 0; i < 2; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; }
+    g_game_info.assigned_player_count = 2;
+    one_player_ladder_init();
+    sgenrand(seed); reload_rnd_tbl();
+    only_fights = 0; together = 1; left = 0;
+    sound_forget(); films_stop();
+    begin(mode == ONLINE_PUZZLE ? p_pz_pselect : mode == ONLINE_CHESS ? p_bg_pselect : p_pselect);
+}
+void flow_online_over(void) {
+    int look = game_settings.extras & EXTRA_FILTER;       /* can be turned on and off while playing */
+    if (!together) return;
+    keep_back(KEEP_OWN);
+    game_settings.extras = (game_settings.extras & ~EXTRA_FILTER) | look;
+    snapshot_restore(SNAPSHOT_CLEAN);
+    sgenrand((unsigned int)time(0)); reload_rnd_tbl();
+    only_fights = 0; together = 0;
+    sound_forget(); films_stop();
+    begin(p_online_page);
+}
+int flow_online_left(void) { return left; }
+int flow_moving(void) { return next != 0 || rematch; }
+int flow_can_guess(void) {
+    const PlyrInfo* p = g_game_info.players;
+    if (!in_3d || display_off || mode_of_play == 9) return 0;      /* 9: the chess board, with all its loading */
+    return puzzle || (p[0].mirror_a && p[1].mirror_a && p[0].pdata && p[1].pdata);
+}
+int flow_together(void) { return together; }
+
 /* Between ticks, when no process is running. */
 void flow_step(void) {
     extern int deep_blacks, filter_asked;
@@ -152,8 +222,11 @@ void flow_step(void) {
     if (!filter_asked) renderer_filter(get_texture_filter());
     if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
-    if (next == 0 && running && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
+    if (next == 0 && running && !together && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
+    if (next == 0 && running == p_online_page && !together) { lobby_step(); if (lobby_left()) next = p_main_menu; }
     if (next == 0) return;
+    if (together && next == p_main_menu && mode_of_play == 12) { mode_of_play = 9; next = p_bg_pselect; }      /* after a match of chess, which ends in the menu, comes the next */
+    if (together && (next == p_main_menu || next == p_attract_mode)) { left = 1; return; }
     MainProcEntryFn entry = there_is(next);
     keep(&k);
     if (!snapshot_restore(SNAPSHOT_CLEAN)) return;
@@ -189,7 +262,7 @@ void flow_start(int with) {
     mode_of_play = 0xD;
     only_fights = 0;
     wide = (float)screen_width / screen_height;
-    snapshot_take(SNAPSHOT_CLEAN);
+    snapshot_take(SNAPSHOT_CLEAN); keep_aside(KEEP_FRESH);
     update_storage_status(0);
     load_game_settings();
     summarize_unlocked_items();
