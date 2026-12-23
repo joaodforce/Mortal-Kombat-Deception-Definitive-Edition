@@ -182,6 +182,9 @@ void renderer_hdr_square(float level);      /* the setup's square of this bright
 float hdr_room(void), hdr_glow(void);       /* hdrsetup.c */
 void hdr_setup_open(void), hdr_setup_draw(void), native_menu_layer(int on);
 unsigned int hdr_setup(unsigned int held);
+void pause_options(unsigned int held[2]), pause_options_draw(void);         /* pauseoptions.c */
+int pause_options_up(void);
+unsigned int pause_options_point(const Pointer* p);
 void renderer_hdr(float strength);     /* light brighter than white where the screen has room for it; 0: none */
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 void renderer_crt(float strength);     /* the shades, colours and glow of a television with a tube: 0 for none, 1 for all of it */

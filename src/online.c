@@ -261,6 +261,7 @@ int online_step(unsigned int buttons) {
     return 1;
 }
 
+int online_me(void) { return me; }
 void online_leave(void) {
     if (on) for (int i = 0; i < 5; i++) tell(LEFT);
     if (online_busy()) over("The match was left");

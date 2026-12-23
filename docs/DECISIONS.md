@@ -334,6 +334,18 @@ Game Options, Gameplay ends with four lines the original does not have, and a fi
 
 The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds four lines: Deep Blacks, off by default, which leaves out the PS2's lighter picture, [CRT Look](#crt-look), [Texture Filter](#texture-filter) and [HDR](#hdr).
 
+### Options in the pause menu
+
+The pause menus of the fights, Chess, Puzzle and Konquest have a line OPTIONS that the original does not have. It opens a page at the side of the paused picture, without the menu's dimming, so each change shows at once.
+
+- It holds what can change in the middle of a game and leaves the game itself as it is: CRT Look, Texture Filter, HDR, Deep Blacks, Blood Level, Dark Fatalities and the five volumes. Without blood there are no fatalities, so the page only goes from Low to Max; None stays in Game Options, and the line is away while it is chosen there.
+- The line is a copy of the menu's last one, and each mode's lines are spread anew (`PauseLine` in `src/screens.cpp`). The page is our own, in the menu's font (`src/pauseoptions.c`).
+- Music and surroundings go on while the page is open, and sounds that are already playing follow a new volume. The original only used it for the next sound.
+- The page saves its own settings when it closes, and nothing else that may have changed since the last save.
+- **Online**, only the player who paused sees the page and changes only their own game. Blood Level and Dark Fatalities are the host's rules, so they are not on it. HDR turns on without its setup. The page is part of what both computers play, by the buttons alone, so they stay in step; the changes are saved after the match.
+- The Krypt has no pause menu in the original, and so no such line.
+- For tests, `MKD_TOUR_END=n` stops Konquest's automatic play after n ticks and leaves the rest to `--input`, and `MKD_STAY=1` goes on after an online match.
+
 ### The arcade tower
 
 The original shows simplified models from Konquest on the tower, and Onaga only once you reach him. We show everyone's full model, with moving hair and clothes, and Onaga at the top from the start.

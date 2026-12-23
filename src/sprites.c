@@ -257,6 +257,7 @@ void sprites_gather(void) {
     particles_gather();
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
+    pause_options_draw();
     hdr_setup_draw();
 }
 

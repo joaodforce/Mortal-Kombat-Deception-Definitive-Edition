@@ -44,6 +44,7 @@ typedef struct Playing {
     int passes[COMMANDS];
     Voice voice[COMMANDS];
     Levels asked, level; Slide slide;
+    int setting, lent; float share;                       /* which of the volumes in the options, and how loud it is without it */
 } Playing;
 
 static Bank* banks;
@@ -313,6 +314,29 @@ void* mslBankUnLoad(Bank* b) {
 }
 
 /* --- what the game asks for --- */
+static struct { int which; float share; } next_sound;       /* which: 1 and up, 0 for none */
+void sound_of_setting(int which, float share) { next_sound.which = which + 1; next_sound.share = share; }
+static void belongs(Playing* p) { p->setting = next_sound.which; p->share = next_sound.share; next_sound.which = 0; }
+/* The music and the surroundings go on while their volume is set in a paused game. */
+void sound_through_pause(int on) {
+    enter();
+    for (Playing* p = playing; p < playing + SOUNDS; p++) if (p->handle && !p->dying && (p->setting == 1 || p->setting == 2)) {
+        if (on && p->paused) { p->paused = 0; p->lent = 1; }
+        else if (!on && p->lent) { p->paused = 1; p->lent = 0; }
+    }
+    leave();
+}
+/* The volume in the options changed: what is playing follows, also while it fades. */
+void sound_setting(int which, float volume) {
+    enter();
+    for (Playing* p = playing; p < playing + SOUNDS; p++) if (p->handle && p->setting == which + 1) {
+        float to = SDL_clamp(p->share * volume, 0, 1), by = p->asked.volume > 0 ? to / p->asked.volume : 0;
+        if (p->asked.volume > 0) { p->level.volume *= by; p->slide.a.volume *= by; p->slide.b.volume *= by; } else p->level.volume = to;
+        p->asked.volume = to;
+        if (say > 0) printf("playing %s now at %.2f\n", p->bank->name, p->level.volume);
+    }
+    leave();
+}
 static void stop(Playing* p) { if (by_ticks) p->stopped = account.tick + 1, p->hushed = 0; else p->dying = 1, p->paused = 0; }
 static Playing* find(unsigned int handle) { for (int i = 0; handle && i < SOUNDS; i++) if (playing[i].handle == handle && !playing[i].dying && !playing[i].loose && !playing[i].stopped) return &playing[i]; return 0; }
 
@@ -350,7 +374,7 @@ unsigned int mslBankPlayVolPanPitch(Bank* b, int id, int track, int priority, fl
         memset(p, 0, sizeof *p);
         if (handle == 0) { if (++handles == 0) handles = 1; handle = handles; }
         p->handle = handle; p->since = account.tick; p->bank = b; p->commands = b->commands + b->sounds[which].first; p->count = b->sounds[which].count;
-        p->track = track; p->priority = priority; p->asked = p->level = (Levels){volume, pan, pitch}; p->next = now;
+        p->track = track; p->priority = priority; p->asked = p->level = (Levels){volume, pan, pitch}; p->next = now; belongs(p);
     }
 done:
     leave();
