@@ -298,8 +298,12 @@ static int moved_on(void) {
 static float steady(float seconds) {
     const SDL_DisplayMode* m = SDL_GetCurrentDisplayMode(SDL_GetPrimaryDisplay());
     float rate = m && m->refresh_rate > 0 ? m->refresh_rate : 60, shown = roundf(seconds * rate);
-    if (fabsf(rate - 60) < 0.5f) rate = 60;     /* 59.94 */
-    return shown >= 1 && fabsf(seconds * rate - shown) < 0.3f ? shown / rate : seconds;
+    static float owing;     /* what rounding left out. On another screen than the one asked about, or one without a fixed rate, it adds up and must be paid */
+    if (shown < 1 || fabsf(seconds * rate - shown) >= 0.3f) return seconds;
+    owing += seconds - shown / rate;
+    if (fabsf(owing) * rate < 0.5f) return shown / rate;
+    seconds = shown / rate + owing; owing = 0;
+    return seconds;
 }
 
 /* On an Apple TV the home screen can take over at any time, and drawing behind it is forbidden. */

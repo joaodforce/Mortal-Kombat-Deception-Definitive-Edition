@@ -10,7 +10,7 @@ if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsew
   LIBS+=" -Wl,--image-base=0x400000,--disable-dynamicbase,--disable-high-entropy-va,--stack=8388608 -mwindows"       # every address in 32 bits, see compat/runtime/wide.h
 elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, because it also signs the app
   OBJ+=-appletv; CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; WINFLAGS=()
-  SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3"
+  SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3 -framework CoreFoundation"      # stubs.py would make placeholders for what is not named here
 else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main"; WINFLAGS=(); fi       # the game's own C++ new and delete must stay its own: seen from outside, they would replace the system's
 mkdir -p $OBJ; SAN=${SAN:-}; SDL=$SDLFLAGS
 failed=$OBJ/failed; : > $failed   # a file that fails must not be linked from its old object
