@@ -10,7 +10,7 @@ Arcade mode, from the main menu up the opponent tower to the ending and credits,
 
 Konquest can be played from the first lesson to the ending, with its realms, quests, training, chests and krypt keys. It is new and has mostly been played by an automatic test, so expect rough edges. It needs a player profile: create one under Profiles, then press Change style in the main menu and enter its kode.
 
-Online play is in the menu but not ported.
+MK ONLINE in the main menu lets two players fight, or play Chess Kombat or Puzzle Kombat, straight from one computer to the other. There is no server. Whoever hosts gets an invite to send to the other player; on the same network, the host simply appears in the list. Both need the same version of the game, made from the same discs. Over the internet, the host's router has to let the game in. The game asks it to, and if that fails, forward UDP port 26004 to the host's computer. Only play with people you trust. [How it works](docs/DECISIONS.md#playing-online).
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 

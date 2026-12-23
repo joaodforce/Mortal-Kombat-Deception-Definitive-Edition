@@ -29,9 +29,9 @@ SRC=($GW $GAME ${${(f)"$(print -l src/*.c src/*.cpp)"}:|HOST})
 SRC=(${SRC:#src/snapshot.c}); HOST+=(src/snapshot.c)
 print -l $SRC | xargs -P 8 -I{} ./compile.sh {} $F
 
-$=CC -c -g -O2 $=SAN $WINFLAGS third_party/monocypher/monocypher.c -o $OBJ/monocypher.o || echo monocypher >> $failed
-for f in third_party/miniupnpc/src/*.c; do $=CC -c -g -O2 -w $=SAN $WINFLAGS -DMINIUPNP_STATICLIB -DMINIUPNPC_GET_SRC_ADDR -Ithird_party/miniupnpc/include -Ithird_party/miniupnpc/src $f -o $OBJ/upnp_${f:t:r}.o || echo $f >> $failed; done
-for f in $HOST; do $=CC -c -g -O2 -ffp-contract=off $=SAN $WINFLAGS -Wall $=SDL -Isrc -Ithird_party -Ithird_party/miniupnpc/include -DMINIUPNP_STATICLIB -D$DISC=1 $ICLOUD $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
+$=CC -c -g -O2 -fstack-protector-strong $=SAN $WINFLAGS third_party/monocypher/monocypher.c -o $OBJ/monocypher.o || echo monocypher >> $failed
+for f in third_party/miniupnpc/src/*.c; do $=CC -c -g -O2 -w -fstack-protector-strong $=SAN $WINFLAGS -DMINIUPNP_STATICLIB -DMINIUPNPC_GET_SRC_ADDR -Ithird_party/miniupnpc/include -Ithird_party/miniupnpc/src $f -o $OBJ/upnp_${f:t:r}.o || echo $f >> $failed; done
+for f in $HOST; do $=CC -c -g -O2 -fstack-protector-strong -ffp-contract=off $=SAN $WINFLAGS -Wall $=SDL -Isrc -Ithird_party -Ithird_party/miniupnpc/include -DMINIUPNP_STATICLIB -D$DISC=1 $ICLOUD $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
 [[ -z $ICLOUD ]] || $=CC -c -g -O2 -fobjc-arc -Wall $=SDL -Isrc src/icloud.m -o $OBJ/src_icloud.o || { echo FAIL icloud; echo icloud >> $failed; }
 [[ $TARGET != appletv ]] || $=CC -c -g -O2 -fobjc-arc -Wall -Isrc src/topshelf.m -o $OBJ/src_topshelf.o || { echo FAIL topshelf; echo topshelf >> $failed; }
 if [[ -s $failed ]]; then echo "not linked"; exit 1; fi

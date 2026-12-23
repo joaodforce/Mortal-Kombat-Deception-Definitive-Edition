@@ -15,7 +15,6 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netinet/in.h>
-#include <sys/random.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
@@ -58,7 +57,7 @@ static void dice(void* to, size_t n) {
 #ifdef _WIN32
     int ok = SystemFunction036(to, (ULONG)n);
 #else
-    int ok = getentropy(to, n) == 0;
+    int ok = 1; arc4random_buf(to, n);
 #endif
     if (!ok) { fprintf(stderr, "no random numbers for a key\n"); abort(); }
 }
