@@ -6149,10 +6149,10 @@ index 60f7c4e1..99cc2f8a 100644
                  plyr_aux_weapon_grab(player, weapon);
              }
 diff --git a/src/game/nis.c b/src/game/nis.c
-index f354ceb7..a56c1acd 100644
+index f354ceb7..7b374369 100644
 --- a/src/game/nis.c
 +++ b/src/game/nis.c
-@@ -35,6 +35,15 @@
+@@ -35,10 +35,27 @@
  #define NIS_WAIT_OVERRIDE_ACTIVE (nis_wait_override != 0)
  #endif
  
@@ -6161,13 +6161,25 @@ index f354ceb7..a56c1acd 100644
 +#undef NIS_SKIP_TEXT_Y
 +#undef NIS_KAMIDOGU_DROP_SOUND
 +#define NIS_SKIP_STRING 0x10000
++#ifdef MKD_NATIVE
++#define NIS_SKIP_TEXT_Y 0x1A1      /* the port's screen has 480 lines, as the GameCube's */
++#else
 +#define NIS_SKIP_TEXT_Y 0x185
++#endif
 +#define NIS_KAMIDOGU_DROP_SOUND 0x17E7
 +#endif
 +
  #ifdef VERSION_SLUS_208_81
  #define NIS_PROC_PRIORITY 0x1E
  #define NIS_SKIP_STRING 0x10000
++#ifdef MKD_NATIVE
++#define NIS_SKIP_TEXT_Y 0x1A1      /* the port's screen has 480 lines, as the GameCube's */
++#else
+ #define NIS_SKIP_TEXT_Y 0x185
++#endif
+ #define NIS_KAMIDOGU_DROP_SOUND 0x17E7
+ #define NIS_WAIT_OVERRIDE_ACTIVE 0
+ #endif
 diff --git a/src/game/pfxscript.c b/src/game/pfxscript.c
 index 053332cb..e5230d22 100644
 --- a/src/game/pfxscript.c

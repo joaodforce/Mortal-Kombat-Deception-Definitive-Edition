@@ -19,6 +19,7 @@ typedef struct SceneMaterial {
     const unsigned char* mirror;    /* a picture reflected instead of the round highlight, such as ice */
     int mirror_width, mirror_height, iced;     /* iced: all over, not only where the picture is glossy */
     float slide[4];                 /* how far moving textures have scrolled */
+    int unlit, full_at_255;         /* scenery: only the colours painted on it; those have 255 as full strength and not 128 */
 } SceneMaterial;
 
 typedef struct SceneLights {
@@ -47,6 +48,7 @@ typedef struct SceneModel {
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, two_sided, order, no_depth_test, no_depth_write;
     int sky;                        /* the backdrop: neither fog nor the arena's light reaches it. 2: further than the camera sees, and still drawn */
+    float cutoff;                   /* scenery: dots fainter than this are left out */
     int blend_from, blend_to;       /* the engine's blend codes; 0 means the usual mix */
     float depth_bias;
     int copy_count;                 /* more than 0: drawn once at each of these places instead of at world */

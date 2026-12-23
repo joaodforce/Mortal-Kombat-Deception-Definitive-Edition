@@ -24,6 +24,7 @@ typedef struct NativeMesh {
     NativeSubMesh* subs;
     int sub_count;
     int from_gamecube;          /* some numbers mean different things by the kind of model, which assets.c learns last */
+    int halved;                 /* GameCube: 1 its painted colours are at half the PS2's strength, 2 its opacity too */
     void* gpu;                  /* owned by the renderer */
 } NativeMesh;
 

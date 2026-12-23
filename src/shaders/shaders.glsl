@@ -126,7 +126,7 @@ void main() {
     vec3 n = (f.world * vec4(v_normal, 0)).xyz; if (dot(n, n) > 0) n = normalize(n);
     spot = vec2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz));
     vec3 lit = glow(p.xyz, n) + max(0.0, -dot(n, f.lamp_dir.xyz)) * f.lamp_color.rgb + max(0.0, -dot(n, f.lamp2_dir.xyz)) * f.lamp2_color.rgb;
-    color = vec4(min(baked.rgb * f.ambient.a + f.ambient.rgb + lit, vec3(1)), min(baked.a, 1.0)) * f.color;
+    color = vec4(min(baked.rgb * f.ambient.a + f.ambient.rgb + lit, vec3(1)), min(baked.a * f.ambient.a, 1.0)) * f.color;
     // distance fog; fighters, blood and pools do not get it, as on the PS2
     clear = f.fog.w > 0 ? (f.fog_range.y - gl_Position.w) * f.fog_range.x : 1.0;
 }
@@ -146,7 +146,7 @@ layout(location = 0) out vec4 result;
 void main() {
     vec4 t = texture(base, uv), over = texture(shadow, uv2), c = t * color;
 #ifdef scenery_fragment
-    if (c.a <= 0.0) discard;
+    if (c.a <= f.second.y) discard;
     if (f.opening.w > 0 && at.z < f.opening.z) {
         float x = mix(f.seen_from.x, at.x, (f.opening.z - f.seen_from.z) / (at.z - f.seen_from.z));
         if (x < f.opening.x || x > f.opening.y) discard;

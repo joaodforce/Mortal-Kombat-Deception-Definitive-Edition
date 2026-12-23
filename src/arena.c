@@ -195,6 +195,15 @@ static RwFrame* find_skeleton(RwFrame* frame, void* found) {
     return frame;
 }
 
+/* A realm's painted colours in the GameCube's files are at half the PS2's strength (compared part by part in every realm). */
+static void raise_colors(NativeMesh* mesh) {
+    for (unsigned i = 0; i < mesh->vertex_count; i++) for (int k = 0; k < 2 + mesh->halved; k++) {
+        int c = mesh->vertices[i].color[k] * 2;
+        mesh->vertices[i].color[k] = c > 255 ? 255 : c;
+    }
+    mesh->halved = 0;
+}
+
 int fighters_light;     /* the next model is a fighter's: lit with them, not with the arena */
 static RpAtomic* add_atomic(RpAtomic* atomic, void* none) {
     SceneModel* m;
@@ -836,6 +845,9 @@ void arena_update(const float eye[4][4]) {
         m->no_depth_test = s ? s->flags.bit09_6 : 0;
         m->blend_from = s ? s->render_flags >> 16 : 0;
         m->blend_to = s ? s->render_flags & 0xFFFF : 0;
+        if (in_konquest && m->mesh->halved && owners[i]->oid == 0x1004 && g_game_info.sky && !m->sky) raise_colors(m->mesh);
+        /* trees are drawn without blending; at today's resolutions the faint rim of their leaves would show as a black outline */
+        m->cutoff = in_konquest && m->blend_from == 2 && m->blend_to == 1 ? 0.35f : 0;
         to_columns(m->world, RwFrameGetLTM(atomic->object.parent));
         if (m->bones && !m->hidden && RpSkinGeometryGetSkin(atomic->geometry)) {
             RpHAnimHierarchy* skeleton = 0;
@@ -876,7 +888,16 @@ void arena_update(const float eye[4][4]) {
                 m->materials[k].pixels = picture->unk04; m->materials[k].width = picture->unk0C; m->materials[k].height = picture->unk10;
                 m->materials[k].sampling = material->texture->filter_flags;
             }
-            if (!m->scenery && m->blend_from == 2) {        /* trails fade by their colour */
+            if (m->scenery) {       /* scripts colour koins and portals */
+                float full = fminf(material->surface.diffuse, 1);
+                m->materials[k].color[0] = material->color.red / 255.0f * full;
+                m->materials[k].color[1] = material->color.green / 255.0f * full;
+                m->materials[k].color[2] = material->color.blue / 255.0f * full;
+                /* painted colours: the PS2 counts 128 as full strength on the ground (part numbers with 0x800) and on what gets no light
+                   (portals, koins, the beam), and 255 on houses, trees and moving pictures such as water, flames and the Nexus's sky */
+                m->materials[k].full_at_255 = in_konquest && (MK_MATERIAL_PLUGIN(material)->flags & 0x10000000 || (!m->sky && atomic->geometry->flags & 0x20 && !(plug->flags & 0x800)));
+                m->materials[k].unlit = in_konquest && !m->sky && !(atomic->geometry->flags & 0x20);
+            } else if (m->blend_from == 2) {        /* trails fade by their colour */
                 m->materials[k].color[0] = material->color.red / 255.0f;
                 m->materials[k].color[1] = material->color.green / 255.0f;
                 m->materials[k].color[2] = material->color.blue / 255.0f;

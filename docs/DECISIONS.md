@@ -307,6 +307,9 @@ It is the game's own code, with the scripts, people and realms of whichever disc
 - **What was tested.** `src/tour.c` plays the story by itself, for tests. It puts Shujinko at the green beam, talks to people, uses doors and chests, and answers every question. It has reached the ending with both discs' files. It counts lessons as passed. With `MKD_FIGHT=3` it really fights the fights with random buttons, loses most of them and tries again.
 - **Not harder to unlock.** Fighters and arenas that Konquest unlocks on the consoles stay open from the start here.
 - **Shadows and camera** follow the PS2's program where the two consoles differ.
+- **Painted colours.** Each corner of a realm's scenery has a colour painted on it. The PS2 counts 128 as full strength on the ground and 255 on houses, trees, water, flames and portals. The GameCube's files hold the same colours at half strength, so we double them. After that every part has the PS2's values with either disc.
+- **The green beam** goes away when you stand in it, as on the PS2, which leaves out triangles that reach far outside the picture.
+- **Leaves** of trees are drawn without blending, as on the PS2. We leave out their faint rim, which would show as a black outline at today's resolutions.
 - **Wide windows** show more of the world at the sides. The ending is played in the same world, so it fills the window too, unlike the fighters' endings.
 - **Profile.** The main menu forgets the profile whenever it opens, so the kode has to be entered again after leaving Konquest. That is the original's behaviour.
 - **Saving.** "Save and quit" is in the pause menu. The game also saves when you go to another realm. With Konquest in it, the file of profiles grows from 12 KB to about 76 KB.
@@ -337,7 +340,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
 - **Game:** playing online.
-- **Konquest:** only parts of Earthrealm were compared with the PS2 version side by side.
+- **Konquest:** compared with the PS2 version side by side in one or two spots of each realm, by day. Nights, the insides of houses and the rest of the realms were not.
 - **Options:** screen brightness can be changed but does nothing.
 - **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.

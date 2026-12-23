@@ -151,7 +151,7 @@ RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int
         NativeMesh* mesh = atomic->geometry->repEntry ? *(NativeMesh**)(atomic->geometry->repEntry + 1) : 0;
         int kind = MK_ATOMIC_PLUGIN(atomic)->pipeline_type;
         if (mesh == 0 || !mesh->from_gamecube) continue;
-        mesh->from_gamecube = 0;
+        mesh->from_gamecube = 0; mesh->halved = kind == 0x304 ? 2 : 1;
         for (unsigned int i = 0; i < mesh->vertex_count; i++) {
             NativeVertex* v = &mesh->vertices[i];
             if (kind == 0x303) for (int c = 0; c < 3; c++) v->pos[c] *= 2;

@@ -740,6 +740,20 @@ static void draw_shadow(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, const 
     SDL_DrawGPUPrimitives(pass, 4, 1, 0, 0);
 }
 
+/* The PS2's routine for unlit parts does not cut triangles at the screen's edge: it leaves out those with a corner behind the eye or outside
+   the 4096 x 4096 dots around a picture of 640 x 448. That is why the green beam over a goal goes away when one stands in it. */
+static int ps2_draws(const NativeMesh* mesh, unsigned first, const float world[4][4], const float vp[4][4]) {
+    float wide = sqrtf(vp[0][0] * vp[0][0] + vp[1][0] * vp[1][0] + vp[2][0] * vp[2][0]), high = sqrtf(vp[0][1] * vp[0][1] + vp[1][1] * vp[1][1] + vp[2][1] * vp[2][1]);
+    for (int i = 0; i < 3; i++) {
+        const float* p = mesh->vertices[mesh->indices[first + i]].pos;
+        float w[3], o[4];
+        for (int k = 0; k < 3; k++) w[k] = world[0][k] * p[0] + world[1][k] * p[1] + world[2][k] * p[2] + world[3][k];
+        for (int k = 0; k < 4; k++) o[k] = vp[0][k] * w[0] + vp[1][k] * w[1] + vp[2][k] * w[2] + vp[3][k];
+        if (o[3] <= 0 || o[2] < 0 || fabsf(o[0]) * high / wide * 0.75f > o[3] * 2048 / 320 || fabsf(o[1]) > o[3] * 2048 / 224) return 0;
+    }
+    return 1;
+}
+
 static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, SceneModel* model, SceneLights* lights, const float vp[4][4]) {
     SceneryFrame frame;
     ModelBuffers* b = model->mesh->gpu;
@@ -757,6 +771,8 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         memcpy(frame.lamp_dir, lights->scenery_dir[0], 16); memcpy(frame.lamp_color, lights->scenery_color[0], 16);
         memcpy(frame.lamp2_dir, lights->scenery_dir[1], 16); memcpy(frame.lamp2_color, lights->scenery_color[1], 16);
     }
+    static const float none[4]; float lamps[2][4];
+    memcpy(lamps[0], frame.lamp_color, 16); memcpy(lamps[1], frame.lamp2_color, 16);
     aim_highlight(lights->eye_at, lights->scenery_shine_dir, frame.half_right, frame.half_up);
     bind_mesh(pass, b);
     int usual = (model->blend_from == 0 || model->blend_from == 5) && (model->blend_to == 0 || model->blend_to == 6) && !(model->opening[3] > 0);
@@ -768,11 +784,14 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         memcpy(frame.color, m->color, sizeof frame.color); memcpy(frame.slide, m->slide, sizeof frame.slide);
         for (int k = 0; k < 4; k++) frame.ambient[k] = (model->lights ? lights->ambient : lights->scenery_ambient)[k] * m->ambient[k];
         if (model->sky && model->lights == 0) memset(frame.ambient, 0, 12);
-        frame.ambient[3] = baked;
+        frame.ambient[3] = m->full_at_255 ? baked * 128 / 255 : baked;
+        if (m->unlit) memset(frame.ambient, 0, 12);
+        memcpy(frame.lamp_color, m->unlit ? none : lamps[0], 16); memcpy(frame.lamp2_color, m->unlit ? none : lamps[1], 16);
         for (int k = 0; k < 3; k++) frame.shine[k] = m->shine[k] * m->shine_limit * lights->scenery_shine_color[k];
         frame.shine[3] = m->shine[0] > 0 ? m->shine[3] : 0;
         frame.second[0] = m->shadow_covers;
-        int hides = usual && m->color[3] == 1 && b->full[i] && b->full_pictures[sub->material];
+        frame.second[1] = model->cutoff;
+        int hides = usual && !m->full_at_255 && m->color[3] == 1 && b->full[i] && b->full_pictures[sub->material];
         if (hides != solid) SDL_BindGPUGraphicsPipeline(pass, scenery_pipeline(model, solid = hides));
         SDL_PushGPUFragmentUniformData(c, 0, &frame, sizeof frame);
         SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], sampler_for(m->sampling)},
@@ -781,7 +800,12 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         for (int k = 0; k < (model->copy_count ? model->copy_count : 1); k++) {
             if (model->copy_count) memcpy(frame.world, model->copies[k], sizeof frame.world);
             SDL_PushGPUVertexUniformData(c, 0, &frame, sizeof frame);
-            SDL_DrawGPUIndexedPrimitives(pass, sub->index_count, 1, sub->first_index, 0, 0);
+            if (!m->unlit) { SDL_DrawGPUIndexedPrimitives(pass, sub->index_count, 1, sub->first_index, 0, 0); continue; }
+            for (unsigned from = 0, at = 0; at <= sub->index_count; at += 3) {
+                if (at < sub->index_count && ps2_draws(model->mesh, sub->first_index + at, frame.world, vp)) continue;
+                if (at > from) SDL_DrawGPUIndexedPrimitives(pass, at - from, 1, sub->first_index + from, 0, 0);
+                from = at + 3;
+            }
         }
     }
 }
