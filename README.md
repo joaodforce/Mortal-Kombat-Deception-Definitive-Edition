@@ -8,7 +8,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 Arcade mode, from the main menu up the opponent tower to the ending and credits, plus versus and practice. All 26 fighters and all 22 arenas are open, with weapons, throws, blood, fatalities, hara-kiris, sound and music. Chess Kombat and Puzzle Kombat work too, against the computer or a second player. In the Krypt you can spend the koins you win, and see what you found under Kontent. Player profiles, options, the pause menu, move lists and the title videos work, and your progress is saved.
 
-Konquest and online play are in the menu but not ported yet. 73 of the Krypt's 400 koffins need keys from Konquest.
+Konquest can be played from the first lesson to the ending, with its realms, quests, training, chests and krypt keys. It is new and has mostly been played by an automatic test, so expect rough edges. It needs a player profile: create one under Profiles, then press Change style in the main menu and enter its kode.
+
+Online play is in the menu but not ported.
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 
@@ -104,6 +106,17 @@ You need a game controller to fight. The remote is meant to work in the menus, b
 In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. With only the GameCube disc, square (J, or keypad 4) goes back, and the move list shows the GameCube's buttons. On the select screen, throw opens the arena picker.
 
 In Puzzle Kombat, down speeds the pieces up, up drops them at once, attacks 3 and 4 turn them, and attack 1 uses the super move when the bar is full.
+
+In Konquest, you walk with the left stick or the movement keys, and turn the camera with the right stick or Q, E, R and F.
+
+| | Player 1 | Controller |
+|---|---|---|
+| Talk, open, go in | K | Cross |
+| Run | Space | R2 |
+| Meditate, to let time pass | L | Circle |
+| Punch | J | Square |
+| Map | O | R1 |
+| Inventory | I | Triangle |
 
 Controllers go to player 1 first, then player 2. Esc quits.
 

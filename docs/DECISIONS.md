@@ -270,7 +270,7 @@ The Krypt, its prices, its prizes and the Kontent pages are the game's own code 
 
 - **Differences between the discs.** The two consoles' versions differ in lettering, brightness, buttons and the list of prizes. With the PS2's files we follow the PS2: gold and silver lettering, letters and koins on the stones at about half the GameCube's brightness, triangle to leave, and biographies in larger letters in a narrower column. With the GameCube disc alone, those details are the GameCube's.
 - **Koins** come from arcade fights, only with a profile, as in the original. A whole tower pays 2,250 at the default difficulty.
-- **Koffins that stay shut.** 73 of the 400 need a key found in Konquest, which is not ported.
+- **Koffins that stay shut.** 73 of the 400 need a key from one of Konquest's gold chests, as in the original.
   - 51 of them hold something the port has open anyway: fighters, second costumes and arenas, those of Puzzle Kombat too, and Shujinko's moves.
   - The other 22 hold ten biographies, six pieces of music, five practice videos and a storyboard.
 - **Wide windows.** The open wallet covered the labels next to it on a 4:3 screen. On a wide one they would stick out, so they are hidden while it is open.
@@ -300,6 +300,18 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 - **The GameCube's weights** in the Beetle Lair are blank. "1 TON" is written only on the PS2's.
 - Two mistakes in the original's code read or wrote outside of their memory without harm on a console: counting the pieces of an empty column, and a message that outlived its match. Both are fixed.
 
+### Konquest
+
+It is the game's own code, with the scripts, people and realms of whichever disc you have.
+
+- **What was tested.** `src/tour.c` plays the story by itself, for tests. It puts Shujinko at the green beam, talks to people, uses doors and chests, and answers every question. It has reached the ending with both discs' files. It counts lessons as passed. With `MKD_FIGHT=3` it really fights the fights with random buttons, loses most of them and tries again.
+- **Not harder to unlock.** Fighters and arenas that Konquest unlocks on the consoles stay open from the start here.
+- **Shadows and camera** follow the PS2's program where the two consoles differ.
+- **Wide windows** show more of the world at the sides. The ending is played in the same world, so it fills the window too, unlike the fighters' endings.
+- **Profile.** The main menu forgets the profile whenever it opens, so the kode has to be entered again after leaving Konquest. That is the original's behaviour.
+- **Saving.** "Save and quit" is in the pause menu. The game also saves when you go to another realm. With Konquest in it, the file of profiles grows from 12 KB to about 76 KB.
+- **The two discs' files.** The GameCube counts the bits of a word from the other end, so people's flags in its scripts are turned round (`NPC_FLAGS`).
+
 ### Saving
 
 Profiles and options are saved when the original saves them, with one change: after every arcade fight you win and every versus match, not every fifth. The original spared a slow memory card, and closing the window could have lost the last koins. It also saves when a koffin is opened, when you quit to the menu, after an ending, and when you confirm options or a controller layout.
@@ -324,7 +336,8 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Game:** Konquest, and playing online. Without Konquest, [73 koffins](#the-krypt-and-kontent) cannot be opened.
+- **Game:** playing online.
+- **Konquest:** only parts of Earthrealm were compared with the PS2 version side by side.
 - **Options:** screen brightness can be changed but does nothing.
 - **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
