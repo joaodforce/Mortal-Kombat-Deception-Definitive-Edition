@@ -150,8 +150,22 @@ void filter_turn(void) {
     if (save_read(AT, &saved, sizeof saved)) { saved = (saved & ~EXTRA_FILTER) | (game_settings.extras & EXTRA_FILTER); save_write(AT, &saved, sizeof saved); }
 }
 
+/* How this player's picture looks changes nothing in the game. */
+enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_CRT | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_SETUP | EXTRA_NO_SHELF };
+void look_save(int rules) {
+    int extras;
+    if (!save_read(offsetof(GameSettings, extras), &extras, sizeof extras)) return;
+    extras = (extras & ~OWN_LOOK) | (game_settings.extras & OWN_LOOK);
+    if (rules) {
+        save_write(offsetof(GameSettings, blood_level), &game_settings.blood_level, sizeof(int));
+        save_write(offsetof(GameSettings, lit_finishers), &game_settings.lit_finishers, sizeof(int));
+    }
+    save_write(offsetof(GameSettings, volume), game_settings.volume, sizeof game_settings.volume);
+    save_write(offsetof(GameSettings, extras), &extras, sizeof extras);
+}
+
 /* ---- online ---- */
-static OUTLIVES int left;
+static OUTLIVES int left, look_unsaved;
 
 void flow_rules(OnlineRules* r) {
     const GameSettings* s = &game_settings;
@@ -174,7 +188,6 @@ static void give_keys(SwitchMapEntry* map, const unsigned char keys[ONLINE_KEYS]
     for (int i = 0; i < ONLINE_KEYS; i++) { map[i] = default_switch_map[i]; map[i].mask = keys[i] ? 1u << (keys[i] - 1) : 0; }
 }
 void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsigned char keys[2][ONLINE_KEYS]) {
-    enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_CRT | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_SETUP | EXTRA_NO_SHELF };      /* how this player's picture looks changes nothing in the game */
     GameSettings own = game_settings;
     keep_aside(KEEP_OWN); keep_back(KEEP_FRESH);
     snapshot_restore(SNAPSHOT_CLEAN);
@@ -195,10 +208,12 @@ void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsign
     begin(mode == ONLINE_PUZZLE ? p_pz_pselect : mode == ONLINE_CHESS ? p_bg_pselect : p_pselect);
 }
 void flow_online_over(void) {
-    int look = game_settings.extras & EXTRA_FILTER;       /* can be turned on and off while playing */
+    GameSettings now = game_settings;       /* the look and the volumes can change while playing */
     if (!together) return;
     keep_back(KEEP_OWN);
-    game_settings.extras = (game_settings.extras & ~EXTRA_FILTER) | look;
+    int look = (game_settings.extras & ~OWN_LOOK) | (now.extras & OWN_LOOK);
+    look_unsaved = look != game_settings.extras || memcmp(now.volume, game_settings.volume, sizeof now.volume);
+    game_settings.extras = look; memcpy(game_settings.volume, now.volume, sizeof now.volume);
     snapshot_restore(SNAPSHOT_CLEAN);
     sgenrand((unsigned int)time(0)); reload_rnd_tbl();
     only_fights = 0; together = 0;
@@ -224,6 +239,7 @@ void flow_step(void) {
     if (crt_asked < 0) renderer_crt(get_crt_look() / 10.0f);
     renderer_hdr(hdr_asked > 0 ? hdr_asked : hdr_glow());
     if (!filter_asked) renderer_filter(get_texture_filter());
+    if (look_unsaved && !together) { look_unsaved = 0; look_save(0); }
     if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0 && running && !together && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;

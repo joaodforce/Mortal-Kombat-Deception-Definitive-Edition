@@ -18,7 +18,7 @@
 #include "rewind.h"
 #include "scene.h"
 
-enum { VERSION = 2 /* higher whenever a tick can come out differently */, DELAY = 2, FURTHEST = 7, RING = 256, SENT_MOST = 24, SILENCE = 10000, CHECK_EVERY = 8 };
+enum { VERSION = 3 /* higher whenever a tick can come out differently */, DELAY = 2, FURTHEST = 7, RING = 256, SENT_MOST = 24, SILENCE = 10000, CHECK_EVERY = 8 };
 enum { PLAY = 1, LEFT, DRIFTED };
 enum { FINE, OTHER_VERSION, OTHER_FILES };
 
@@ -261,6 +261,7 @@ int online_step(unsigned int buttons) {
     return 1;
 }
 
+int online_me(void) { return me; }
 void online_leave(void) {
     if (on) for (int i = 0; i < 5; i++) tell(LEFT);
     if (online_busy()) over("The match was left");

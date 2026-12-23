@@ -419,7 +419,7 @@ int pointer_wanted(void) {
 
 int pointer_wraps(int direction) {
     ScreenMgr* m = native_screens();
-    if (!screen_open()) return 0;
+    if (!screen_open() || pause_options_up()) return 0;
     int pad = pointer_pad(), user = g_game_info.pads[pad].player ? g_game_info.pads[pad].player->plyr_num + 1 : 0;
     int id = direction == PAD_UP ? SE_EVT_DPAD_UP : direction == PAD_DOWN ? SE_EVT_DPAD_DOWN : direction == PAD_LEFT ? SE_EVT_DPAD_LEFT : SE_EVT_DPAD_RIGHT;
     Chain c;
@@ -480,6 +480,7 @@ unsigned int remote_step(const Remote* r) {
     float to[2] = {r->x, r->y}, by[2] = {to[0] - last[0], to[1] - last[1]};
     bool up = to[0] == 0 && to[1] == 0, down_now = last[0] == 0 && last[1] == 0;
     memcpy(last, to, sizeof last);
+    if (!pointer_wanted()) { way[0] = way[1] = 0; pressed_last = false; still = 0; return 0; }      /* only where the finger is, so that a menu does not start with a jump */
     if (r->click) { b |= flow_place() == PLACE_TITLE ? PAD_START : PAD_3; still = STILL; }
     if (r->back) b |= pointer_back();
     if (r->start) b |= PAD_START;
@@ -515,6 +516,7 @@ unsigned int pointer_step(const Pointer* p) {
     bool menu = asked;
     asked = false;
     mouse = *p;
+    if (pause_options_up()) { moved = pressed = fresh = dragging = false; hold = 0; wheel_left = 0; return pause_options_point(p); }
     mouse_x = p->x * screen_width - (screen_width - 640) / 2; mouse_y = p->y * 480;
     if (part.left) part.left--;
     if (part.board_left) part.board_left--;

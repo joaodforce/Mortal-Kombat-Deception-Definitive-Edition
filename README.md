@@ -102,7 +102,7 @@ Use your own team's ten letters and digits, and your Apple TV's name. With a pai
 
 Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks which profile to use if none is loaded. Top Shelf in Game Options, Gameplay turns them off.
 
-You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. We have only tested this with a made-up remote so far.
+You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. It is also enough for Puzzle Kombat: the sides of the ring move and drop the pieces, a click turns them, Back uses the super move and Play/Pause pauses. We have only tested this with a made-up remote so far.
 
 ## Sharing saves through iCloud
 

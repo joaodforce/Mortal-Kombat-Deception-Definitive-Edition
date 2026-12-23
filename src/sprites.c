@@ -56,6 +56,10 @@ void native_widen(Pfx2dObj* o) {
     Pfx2dVert* v = o->verts;
     float start = -fill - 1 - native_aside(), end = 641 + fill - native_aside(), l = v[0].x, r = v[0].x, low = v[0].y, high = v[0].y, u[2] = {0, 0};
     o->native_more = 0;
+    if (native_place & (PLACE_LEADS | PLACE_FOLLOWS)) {      /* the menu's courtyard ends just below the PS2's 448 lines: it goes on in a mirror there too */
+        for (int i = 0; i < 4; i++) low = fminf(low, v[i].y);
+        if (low > 0 && low < 40) o->native_more = 4;
+    }
     if (fill == 0) return;
     static Pfx2dVert first;
     if (native_place & PLACE_LEADS) first = v[0];
@@ -89,7 +93,7 @@ void native_widen(Pfx2dObj* o) {
         v[i].u += each * (right ? to_r - r : to_l - l);
         v[i].x += native_aside();
     }
-    if (native_place & PLACE_MIRROR) o->native_more = (l > start && l <= 45 && !(native_place & PLACE_NOT_LEFT)) | (r < end && r >= 600 && !(native_place & PLACE_NOT_RIGHT)) << 1;
+    if (native_place & PLACE_MIRROR) o->native_more |= (l > start && l <= 45 && !(native_place & PLACE_NOT_LEFT)) | (r < end && r >= 600 && !(native_place & PLACE_NOT_RIGHT)) << 1;
 }
 
 static void on_screen(SpriteVertex* v, float x, float y) {
@@ -140,6 +144,16 @@ void native2d_reset_renderstate(void) {}
 void native2d_instance_geometry(Pfx2dObj* o) {}         /* native2d_draw works it out */
 void native2d_init_object(Pfx2dObj* o) { memset(o->gpu, 0, sizeof o->gpu); o->alpha_texture = 0; o->native_keep = o->native_more = 0; }
 
+static void add_with_floor(Pfx2dObj* o, const SpriteVertex v[4]) {
+    SpriteVertex b[4];
+    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    if (!(o->native_more & 4)) return;
+    float end = fmaxf(fmaxf(v[0].pos[1], v[1].pos[1]), v[2].pos[1]);
+    memcpy(b, v, sizeof b);
+    for (int i = 0; i < 4; i++) b[i].pos[1] = 2 * end - v[i].pos[1];
+    sprite_add(layer, o->texture, blend_from, blend_to, b);
+}
+
 void native2d_draw(Pfx2dObj* o) {
     const RwRaster* r = o->texture->raster;
     float w = r->unk28, h = r->unk2C;
@@ -169,7 +183,7 @@ void native2d_draw(Pfx2dObj* o) {
         for (int n = 0; n < 8 && (side ? at < 1 : at > 0); n++) {       /* each corner stays where the last picture ended, or goes to its other side */
             memcpy(b, a, sizeof b);
             for (int i = 0; i < 4; i++) b[i].pos[0] = 2 * at - a[i].pos[0];
-            sprite_add(layer, o->texture, blend_from, blend_to, b);
+            add_with_floor(o, b);
             memcpy(a, b, sizeof a); at += side ? r - l : l - r;
         }
     }
@@ -189,7 +203,7 @@ void native2d_draw(Pfx2dObj* o) {
         sprite_add(layer, o->texture, blend_from, blend_to, b);
         return;
     }
-    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    add_with_floor(o, v);
 }
 
 /* ---- text: each run of letters keeps its quads in the space the font code gives it ---- */
@@ -243,6 +257,7 @@ void sprites_gather(void) {
     particles_gather();
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
+    pause_options_draw();
     hdr_setup_draw();
 }
 
