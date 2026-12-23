@@ -1645,7 +1645,7 @@ index 2526bd8..ed16cfc 100644
          YXZ_angles_to_MKMATRIX(
              angles, jug->bones[0]->parent_matrix);
 diff --git a/src/game/game.c b/src/game/game.c
-index 92b1c36..5633b40 100644
+index 92b1c36..9096b44 100644
 --- a/src/game/game.c
 +++ b/src/game/game.c
 @@ -1,3 +1,4 @@
@@ -1677,7 +1677,19 @@ index 92b1c36..5633b40 100644
  
  static char timer_string[10];
  
-@@ -973,9 +974,11 @@ void do_win_effect(void) {
+@@ -575,7 +576,11 @@ float do_join_in(void) {
+     g_game_info.plyr1.player_state = 1;
+     overlay = load_2d_pfxobj(0, 0x2020, 0x10017, 0, 0x1E);
+     if (overlay != 0) {
++#ifdef MKD_NATIVE
++        overlay->x = (screen_width - 640) / 2 + 0x8F;      /* behind the text on wide screens too */
++#else
+         overlay->x = 0x8F;
++#endif
+         overlay->y = 0xBE;
+         overlay->flag_bits.scaled = 1;
+         overlay->scale_x = 22.0f;
+@@ -973,9 +978,11 @@ void do_win_effect(void) {
              sound_id = victor->pdata->runtime_data->win_sound_id;
          }
          format = get_string_by_id(0x10004);
@@ -1691,7 +1703,7 @@ index 92b1c36..5633b40 100644
          }
      }
  
-@@ -1838,6 +1841,28 @@ static struct LoadingScreenEntry* get_loading_table(void) {
+@@ -1838,6 +1845,28 @@ static struct LoadingScreenEntry* get_loading_table(void) {
      }
  }
  
@@ -1720,7 +1732,7 @@ index 92b1c36..5633b40 100644
  static float p_load_screen(void) {
      ScreenObj* last_image;
      struct LoadScreenPdata* pdata;
-@@ -1847,6 +1872,30 @@ static float p_load_screen(void) {
+@@ -1847,6 +1876,30 @@ static float p_load_screen(void) {
      pdata = (struct LoadScreenPdata*)apdata;
      meter = MK_LIVE(pdata->meter, pdata->meter_instance);
  
@@ -1751,7 +1763,7 @@ index 92b1c36..5633b40 100644
      if (meter == 0) {
          ScreenObj* image;
          ScreenObj* line;
-@@ -1868,7 +1917,11 @@ static float p_load_screen(void) {
+@@ -1868,7 +1921,11 @@ static float p_load_screen(void) {
              image->x = -50;
              image->y = -50;
              image->flag_bits.scaled = 1;
@@ -1763,7 +1775,7 @@ index 92b1c36..5633b40 100644
              image->scale_y = 40.0f;
          }
  
-@@ -1891,6 +1944,9 @@ static float p_load_screen(void) {
+@@ -1891,6 +1948,9 @@ static float p_load_screen(void) {
              pdata->section_slot, 0x2058,
              pdata->table[pdata->image_index].left_image, 0,
              x, 0x70, 0x34);
@@ -1773,7 +1785,7 @@ index 92b1c36..5633b40 100644
          if (last_image != 0) {
              mk_insert((MkHdr*)last_image, &aproc->pdata_list_b);
              if ((int)pdata->table[pdata->image_index].right_image != -1) {
-@@ -1898,6 +1954,9 @@ static float p_load_screen(void) {
+@@ -1898,6 +1958,9 @@ static float p_load_screen(void) {
                      pdata->section_slot, 0x2058,
                      pdata->table[pdata->image_index].right_image, 0,
                      x + 0x200, 0x70, 0x34);
@@ -1783,7 +1795,7 @@ index 92b1c36..5633b40 100644
                  if (last_image != 0) {
                      mk_insert((MkHdr*)last_image, &aproc->pdata_list_b);
                  }
-@@ -1908,7 +1967,7 @@ static float p_load_screen(void) {
+@@ -1908,7 +1971,7 @@ static float p_load_screen(void) {
              if (line != 0) {
                  mk_insert((MkHdr*)line, &aproc->pdata_list_b);
                  line->flag_bits.scaled = 1;
@@ -1792,7 +1804,7 @@ index 92b1c36..5633b40 100644
                  line->scale_y = 1.0f;
                  line->x = 0;
                  line->y = last_image->y - 3;
-@@ -1919,10 +1978,10 @@ static float p_load_screen(void) {
+@@ -1919,10 +1982,10 @@ static float p_load_screen(void) {
              if (line != 0) {
                  mk_insert((MkHdr*)line, &aproc->pdata_list_b);
                  line->flag_bits.scaled = 1;
@@ -1805,7 +1817,7 @@ index 92b1c36..5633b40 100644
              }
          }
  
-@@ -1943,7 +2002,11 @@ static float p_load_screen(void) {
+@@ -1943,7 +2006,11 @@ static float p_load_screen(void) {
      } else {
          if (g_game_info.flag_bits.load_complete) {
              meter->scale_x = 91.0f;
@@ -1817,7 +1829,7 @@ index 92b1c36..5633b40 100644
              aproc->vtbl->sleep();
              delete_screen_obj_oid(0x2058);
              unload_section_slot(pdata->section_slot);
-@@ -1951,7 +2014,11 @@ static float p_load_screen(void) {
+@@ -1951,7 +2018,11 @@ static float p_load_screen(void) {
              return -1.0f;
          }
  
@@ -1829,7 +1841,7 @@ index 92b1c36..5633b40 100644
  
          if (progress > 1.0f) {
              progress = 1.0f;
-@@ -1962,6 +2029,9 @@ static float p_load_screen(void) {
+@@ -1962,6 +2033,9 @@ static float p_load_screen(void) {
      return 1.0f;
  }
  
@@ -1839,7 +1851,7 @@ index 92b1c36..5633b40 100644
  int is_load_meter_active(void) {
      return g_game_info.flag_bits.high_res_path;
  }
-@@ -1998,6 +2068,11 @@ static int get_loading_image_offset(void) {
+@@ -1998,6 +2072,11 @@ static int get_loading_image_offset(void) {
          break;
      }
  
@@ -1851,7 +1863,7 @@ index 92b1c36..5633b40 100644
      if (table[*image_index].left_image == 0xFFFFFFFFu) {
          *image_index = 0;
      }
-@@ -2019,6 +2094,9 @@ void display_load_meter(int section_slot) {
+@@ -2019,6 +2098,9 @@ void display_load_meter(int section_slot) {
          return;
      }
  
@@ -1861,7 +1873,7 @@ index 92b1c36..5633b40 100644
      pdata->meter = 0;
      pdata->meter_instance = 0;
      pdata->image_index = get_loading_image_offset();
-@@ -2145,7 +2223,7 @@ static float p_say_finish_him(void) {
+@@ -2145,7 +2227,7 @@ static float p_say_finish_him(void) {
              first->x = -((float)combined_width * first->scale_x -
                           (float)(screen_width / 2));
              first->y = -((float)(first->pfx2d->tex_h / 2) *
@@ -1870,7 +1882,7 @@ index 92b1c36..5633b40 100644
              second->scale_x = scale;
              second->scale_y = scale;
              second->x = (float)first->pfx2d->tex_w * first->scale_x +
-@@ -2632,14 +2710,23 @@ float p_gamelogic(void) {
+@@ -2632,14 +2714,23 @@ float p_gamelogic(void) {
      if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
          gamelogic_jump(6, p_main_menu);
      }
