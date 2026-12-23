@@ -129,8 +129,8 @@ static unsigned int scripted(const char* list, int tick) {
         }
         return tick < 20 ? 0 : held[which];
     }
-    static const char names[] = "udlr1234bstipx";
-    static const unsigned int bits[] = {PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_1, PAD_2, PAD_3, PAD_4, PAD_BLOCK, PAD_STYLE, PAD_THROW, PAD_ITEM, PAD_START, 0};
+    static const char names[] = "udlr1234bstipxqewz";
+    static const unsigned int bits[] = {PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT, PAD_1, PAD_2, PAD_3, PAD_4, PAD_BLOCK, PAD_STYLE, PAD_THROW, PAD_ITEM, PAD_START, 0, PAD_LOOK_LEFT, PAD_LOOK_RIGHT, PAD_LOOK_UP, PAD_LOOK_DOWN};
     unsigned int now = 0;
     while (list && *list) {
         char* end;
@@ -154,7 +154,8 @@ static unsigned int keyboard(int player) {
         {{SDL_SCANCODE_K, SDL_SCANCODE_KP_5}, PAD_3}, {{SDL_SCANCODE_L, SDL_SCANCODE_KP_6}, PAD_4},
         {{SDL_SCANCODE_SPACE, SDL_SCANCODE_KP_0}, PAD_BLOCK}, {{SDL_SCANCODE_U, SDL_SCANCODE_KP_7}, PAD_STYLE},
         {{SDL_SCANCODE_O, SDL_SCANCODE_KP_9}, PAD_THROW}, {{SDL_SCANCODE_Y, SDL_SCANCODE_KP_1}, PAD_ITEM},
-        {{SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PAD_START}};
+        {{SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PAD_START}, {{SDL_SCANCODE_Q, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_LEFT}, {{SDL_SCANCODE_E, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_RIGHT},
+        {{SDL_SCANCODE_R, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_UP}, {{SDL_SCANCODE_F, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_DOWN}};
     unsigned int b = 0;
     for (size_t i = 0; i < SDL_arraysize(keys); i++) {
         SDL_Scancode k = keys[i].key[player];
@@ -175,6 +176,9 @@ static unsigned int controller(int player) {
         {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_THROW}, {SDL_GAMEPAD_BUTTON_START, PAD_START}};
     SDL_Gamepad* g = gamepads[player];
     unsigned int b = 0;
+    float stick[2][2] = {{0}};
+    if (g) for (int i = 0; i < 4; i++) stick[i / 2][i % 2] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX + i) / 32767.0f;
+    fight_sticks(player, stick[0], stick[1]);
     if (g == 0) return 0;
     for (size_t i = 0; i < SDL_arraysize(buttons); i++) if (SDL_GetGamepadButton(g, buttons[i].button)) b |= buttons[i].bit;
     if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) b |= PAD_BLOCK;

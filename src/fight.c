@@ -50,6 +50,24 @@ extern GlobalPlayerEntry global_player_data[];
 static unsigned int held[2];        /* what each pad holds now, in the game's own button bits */
 
 void fight_buttons(int pad, unsigned int buttons) { held[pad] = buttons; }
+static float sticks[2][2][2];
+void fight_sticks(int pad, const float left[2], const float right[2]) { memcpy(sticks[pad][0], left, 8); memcpy(sticks[pad][1], right, 8); }
+
+/* Konquest is walked with the sticks. The direction buttons and the keyboard push them all the way. */
+static void walk_with(GcPadSlot* pad, int which) {
+    static const unsigned int pushes[2][4] = {{PAD_LEFT, PAD_RIGHT, PAD_UP, PAD_DOWN}, {PAD_LOOK_LEFT, PAD_LOOK_RIGHT, PAD_LOOK_UP, PAD_LOOK_DOWN}};
+    unsigned char at[2][2];
+    for (int s = 0; s < 2; s++) {
+        float *v = sticks[which][s], to[2] = {v[0], v[1]};
+        if (hypotf(v[0], v[1]) < 0.3f) for (int i = 0; i < 2; i++) {
+            int push = ((held[which] & pushes[s][i * 2 + 1]) != 0) - ((held[which] & pushes[s][i * 2]) != 0);
+            if (push) to[i] = push;
+        }
+        float all = hypotf(to[0], to[1]);
+        for (int i = 0; i < 2; i++) at[s][i] = 0x7F + (int)(to[i] / (all > 1 ? all : 1) * 127);
+    }
+    pad->stick_axis_3 = at[0][0]; pad->stick_axis_2 = at[0][1]; pad->stick_axis_1 = at[1][0]; pad->stick_axis_0 = at[1][1];
+}
 int fight_paused(void) { return find_mkproc_pid(0x208B) != 0; }
 int fight_person(void) { return g_game_info.plyr0.player_state == 2 ? 0 : g_game_info.plyr1.player_state == 2 ? 1 : -1; }
 
@@ -167,7 +185,8 @@ void fight_step(void) {
     for (int i = 0; i < 2; i++) {
         GcPadSlot* pad = &g_game_info.pads[i];
         pad->prev_buttons = pad->buttons;
-        pad->buttons = held[i];
+        pad->buttons = held[i] & 0xFFFF;
+        if (mode_of_play == 7) walk_with(pad, i); else pad->stick_pack = 0;
         pad->edge = pad->buttons & ~pad->prev_buttons;
         if (pad->edge && pad->player == 0) assign_player(i);        /* whoever presses something first is player one, or two */
     }
