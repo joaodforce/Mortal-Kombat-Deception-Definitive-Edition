@@ -27,7 +27,7 @@ typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4]
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
 
-typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; SDL_GPUTexture **textures, **shadows; const unsigned char** pictures; char *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
+typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char** pictures; char *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
 
 static SDL_Window* window;
 static SDL_GPUDevice* gpu;
@@ -385,7 +385,7 @@ static SDL_GPUBuffer* make_buffer(SDL_GPUBufferUsageFlags usage, const void* dat
     return b;
 }
 
-static void fill_texture(SDL_GPUTexture* texture, const unsigned char* pixels, int w, int h, int again) {
+static void send_pixels(SDL_GPUTexture* texture, const unsigned char* pixels, int w, int h, int again) {
     SDL_GPUTransferBuffer* own;
     SDL_GPUTextureTransferInfo from = {0};
     SDL_GPUTextureRegion to = {0};
@@ -395,25 +395,93 @@ static void fill_texture(SDL_GPUTexture* texture, const unsigned char* pixels, i
     SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(loading);
     SDL_UploadToGPUTexture(pass, &from, &to, again);
     SDL_EndGPUCopyPass(pass);
-    if (w > 1 || h > 1) SDL_GenerateMipmapsForGPUTexture(loading, texture);
     if (own) SDL_ReleaseGPUTransferBuffer(gpu, own);
 }
+static void fill_texture(SDL_GPUTexture* texture, const unsigned char* pixels, int w, int h, int again) {
+    send_pixels(texture, pixels, w, h, again);
+    if (w > 1 || h > 1) SDL_GenerateMipmapsForGPUTexture(loading, texture);
+}
 
-static SDL_GPUTexture* make_texture(const unsigned char* pixels, int w, int h) {
-    static const unsigned char white[4] = {255, 255, 255, 255};
+static int level_count(int w, int h) { int n = 0; for (int m = w > h ? w : h; m; m >>= 1) n++; return n; }
+static SDL_GPUTexture* empty_texture(int w, int h, int levels) {
     SDL_GPUTextureCreateInfo info = {0};
-    if (pixels == 0) { pixels = white; w = h = 1; }
     info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
-    info.width = w; info.height = h; info.layer_count_or_depth = 1;
-    for (int m = w > h ? w : h; m; m >>= 1) info.num_levels++;
-    SDL_GPUTexture* texture = SDL_CreateGPUTexture(gpu, &info);
+    info.width = w; info.height = h; info.layer_count_or_depth = 1; info.num_levels = levels;
+    return SDL_CreateGPUTexture(gpu, &info);
+}
+static SDL_GPUTexture* make_texture(const unsigned char* pixels, int w, int h) {
+    static const unsigned char white[4] = {255, 255, 255, 255};
+    if (pixels == 0) { pixels = white; w = h = 1; }
+    SDL_GPUTexture* texture = empty_texture(w, h, level_count(w, h));
     fill_texture(texture, pixels, w, h, 0);
     return texture;
 }
 
-static struct { const unsigned char* pixels; SDL_GPUTexture* texture; int changed, full; /* full: no dot lets anything through */ } *known;
-static int known_count;
+/* ---- the texture filter: textures twice as fine, made the first time they are drawn ---- */
+
+typedef struct Known {
+    const unsigned char* pixels; SDL_GPUTexture *texture, *finer;
+    int w, h, sampling;
+    char changed, full, moving;     /* full: no dot lets anything through; moving: a video */
+} Known;
+static Known* known;
+static int known_count, filtering;
+
+void renderer_filter(int on) { filtering = on; }
+
+static SDL_GPUGraphicsPipeline* painter(const char* fragment) {
+    SDL_GPUGraphicsPipelineCreateInfo p = {0};
+    SDL_GPUColorTargetDescription color = {SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM};
+    p.vertex_shader = shader("soft_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+    p.fragment_shader = shader(fragment, SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+    p.target_info.color_target_descriptions = &color; p.target_info.num_color_targets = 1;
+    SDL_GPUGraphicsPipeline* made = SDL_CreateGPUGraphicsPipeline(gpu, &p);
+    SDL_ReleaseGPUShader(gpu, p.vertex_shader); SDL_ReleaseGPUShader(gpu, p.fragment_shader);
+    if (made == 0) fail(fragment);
+    return made;
+}
+static void paint(SDL_GPUTexture* to, SDL_GPUGraphicsPipeline* with, SDL_GPUTexture* from, SDL_GPUSampler* edges) {
+    SDL_GPUColorTargetInfo color = {0};
+    SDL_GPUTextureSamplerBinding t = {from, edges};
+    color.texture = to; color.load_op = SDL_GPU_LOADOP_DONT_CARE; color.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(loading, &color, 1, 0);
+    SDL_BindGPUGraphicsPipeline(pass, with);
+    SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
+    SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+
+/* Only the finest level is new. From where the original's own size is enough, its own dots are seen, as ever. */
+static SDL_GPUTexture* finer(const Known* k) {
+    static SDL_GPUGraphicsPipeline *enlarge, *crisp;
+    if (enlarge == 0) { enlarge = painter("enlarge_fragment"); crisp = painter("crisp_fragment"); }
+    if (!enlarge || !crisp) return 0;
+    int levels = level_count(k->w, k->h);
+    SDL_GPUSampler* edges = sampler_for(k->sampling);
+    SDL_GPUTexture *smooth = empty_texture(k->w * 2, k->h * 2, 1), *out = empty_texture(k->w * 2, k->h * 2, levels + 1);
+    if (smooth == 0 || out == 0) { fail("a finer texture"); if (smooth) SDL_ReleaseGPUTexture(gpu, smooth); if (out) SDL_ReleaseGPUTexture(gpu, out); return 0; }
+    if (loading == 0) loading = SDL_AcquireGPUCommandBuffer(gpu);
+    paint(smooth, enlarge, k->texture, edges);
+    paint(out, crisp, smooth, edges);
+    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(loading);
+    for (int i = 0; i < levels; i++) {
+        SDL_GPUTextureLocation from = {k->texture, i}, to = {out, i + 1};
+        SDL_CopyGPUTextureToTexture(pass, &from, &to, SDL_max(k->w >> i, 1), SDL_max(k->h >> i, 1), 1, false);
+    }
+    SDL_EndGPUCopyPass(pass);
+    SDL_ReleaseGPUTexture(gpu, smooth);
+    return out;
+}
+
+/* The texture to draw with. */
+static SDL_GPUTexture* pick(int i) {
+    Known* k = &known[i];
+    if (!filtering || k->pixels == 0 || k->moving || k->w < 4 || k->h < 4) return k->texture;
+    if (k->finer == 0) k->finer = finer(k);
+    return k->finer ? k->finer : k->texture;
+}
+
 static ModelBuffers** sent;
 static int sent_count;
 
@@ -445,27 +513,25 @@ static unsigned char* clean_edges(const unsigned char* pixels, int w, int h) {
 }
 
 /* Scenery parts share pictures, so each is sent once. */
-static SDL_GPUTexture* shared_texture(const unsigned char* pixels, int w, int h) {
+static int shared_texture(const unsigned char* pixels, int w, int h, int sampling) {
     for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) {
         if (known[i].changed) { known[i].changed = 0; fill_texture(known[i].texture, pixels, w, h, 1); }
-        return known[i].texture;
+        return i;
     }
     known = realloc(known, (known_count + 1) * sizeof *known);
-    known[known_count].pixels = pixels; known[known_count].changed = 0; known[known_count].full = 1;
-    for (int i = 0; pixels && i < w * h; i++) if (pixels[i * 4 + 3] != 255) { known[known_count].full = 0; break; }
-    unsigned char* clean = cut_out && pixels && !known[known_count].full ? clean_edges(pixels, w, h) : 0;
-    known[known_count].texture = make_texture(clean ? clean : pixels, w, h);
+    Known* k = &known[known_count];
+    *k = (Known){pixels, 0, 0, w, h, sampling, 0, 1};
+    for (int i = 0; pixels && i < w * h; i++) if (pixels[i * 4 + 3] != 255) { k->full = 0; break; }
+    unsigned char* clean = cut_out && pixels && !k->full ? clean_edges(pixels, w, h) : 0;
+    k->texture = make_texture(clean ? clean : pixels, w, h);
     free(clean);
-    return known[known_count++].texture;
+    return known_count++;
 }
 
 /* What a changed picture lets through is not looked at again, so it no longer counts as full. */
-void renderer_changed(const unsigned char* pixels) { for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) known[i].changed = 1, known[i].full = 0; }
+void renderer_changed(const unsigned char* pixels) { for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) known[i].changed = known[i].moving = 1, known[i].full = 0; }
 
-static int full_picture(const unsigned char* pixels) {
-    for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) return known[i].full;
-    return 0;
-}
+static int wraps(const SceneModel* model, const SceneMaterial* m) { return model->scenery || model->order >= 0x12 ? m->sampling : 0; }      /* as they are drawn below */
 
 /* A material can change its picture while the game runs, as flames do. */
 static void follow_pictures(SceneModel* model) {
@@ -474,7 +540,7 @@ static void follow_pictures(SceneModel* model) {
         SceneMaterial* m = &model->materials[i];
         if (b->pictures[i] == m->pixels) continue;
         b->pictures[i] = m->pixels;
-        b->textures[i] = shared_texture(m->pixels, m->width, m->height); b->full_pictures[i] = full_picture(m->pixels);
+        b->textures[i] = shared_texture(m->pixels, m->width, m->height, wraps(model, m)); b->full_pictures[i] = known[b->textures[i]].full;
     }
 }
 
@@ -491,8 +557,8 @@ static ModelBuffers* upload(SceneModel* model) {
     for (int i = 0; i < model->material_count; i++) {
         SceneMaterial* m = &model->materials[i];
         b->pictures[i] = m->pixels;
-        b->textures[i] = shared_texture(m->pixels, m->width, m->height); b->full_pictures[i] = full_picture(m->pixels);
-        b->shadows[i] = shared_texture(m->shadow, m->shadow_width, m->shadow_height);
+        b->textures[i] = shared_texture(m->pixels, m->width, m->height, wraps(model, m)); b->full_pictures[i] = known[b->textures[i]].full;
+        b->shadows[i] = shared_texture(m->shadow, m->shadow_width, m->shadow_height, m->shadow_sampling);
     }
     b->full = malloc(model->mesh->sub_count + 1);
     for (int i = 0; i < model->mesh->sub_count; i++) {
@@ -506,7 +572,7 @@ static ModelBuffers* upload(SceneModel* model) {
 /* After a snapshot is put back: other pictures and models may stand at the same addresses, so all are sent afresh. */
 void renderer_forget(void) {
     send_loaded();
-    for (int i = 0; i < known_count; i++) SDL_ReleaseGPUTexture(gpu, known[i].texture);
+    for (int i = 0; i < known_count; i++) { if (known[i].texture) SDL_ReleaseGPUTexture(gpu, known[i].texture); if (known[i].finer) SDL_ReleaseGPUTexture(gpu, known[i].finer); }
     for (int i = 0; i < sent_count; i++) {
         SDL_ReleaseGPUBuffer(gpu, sent[i]->vertices); SDL_ReleaseGPUBuffer(gpu, sent[i]->indices);
         free(sent[i]->textures); free(sent[i]->shadows); free(sent[i]->pictures); free(sent[i]->full); free(sent[i]->full_pictures); free(sent[i]);
@@ -633,7 +699,9 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         SDL_PushGPUVertexUniformData(c, 1, &s, sizeof s);
         s.mirrors[2] = !marked_turn ? 0 : j < pieces ? -1 : 1;      /* here: which side to draw */
         SDL_PushGPUFragmentUniformData(c, 0, &s, sizeof s);
-        SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], model->order >= 0x12 ? sampler_for(m->sampling) : sampler}, {shared_texture(m->mirror, m->mirror_width, m->mirror_height), mirror_sampler}};
+        int mirror = shared_texture(m->mirror, m->mirror_width, m->mirror_height, 0x3300);      /* first: it can move the list */
+        SDL_GPUTextureSamplerBinding t[2] = {{pick(b->textures[sub->material]), model->order >= 0x12 ? sampler_for(m->sampling) : sampler},
+                                             {known[mirror].texture, mirror_sampler}};
         /* marked pieces come last and let what is behind them through, by their picture's alpha */
         if (m->blended && !through && !glows && model->order < 0x12) { through = 1; SDL_BindGPUGraphicsPipeline(pass, clear_pipelines[1][1]); }
         SDL_BindGPUFragmentSamplers(pass, 0, t, 2);
@@ -794,8 +862,8 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         int hides = usual && !m->full_at_255 && m->color[3] == 1 && b->full[i] && b->full_pictures[sub->material];
         if (hides != solid) SDL_BindGPUGraphicsPipeline(pass, scenery_pipeline(model, solid = hides));
         SDL_PushGPUFragmentUniformData(c, 0, &frame, sizeof frame);
-        SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], sampler_for(m->sampling)},
-                                             {b->shadows[sub->material], sampler_for(m->shadow_sampling)}};
+        SDL_GPUTextureSamplerBinding t[2] = {{pick(b->textures[sub->material]), sampler_for(m->sampling)},
+                                             {pick(b->shadows[sub->material]), sampler_for(m->shadow_sampling)}};
         SDL_BindGPUFragmentSamplers(pass, 0, t, 2);
         for (int k = 0; k < (model->copy_count ? model->copy_count : 1); k++) {
             if (model->copy_count) memcpy(frame.world, model->copies[k], sizeof frame.world);
@@ -863,7 +931,7 @@ static void send_sprites(SDL_GPUCommandBuffer* c, int which) {
     for (int i = 0; i < l->batch_count; i++) {
         SpriteBatch* b = &l->batches[i];
         cut_out = (which == 1 || which == 4) && b->blend_from == 5;
-        shared_texture(b->pixels, b->width, b->height);
+        pick(shared_texture(b->pixels, b->width, b->height, b->sampling));
     }
     cut_out = 0;
     if (l->quad_count > sprite_index_room) {
@@ -896,7 +964,7 @@ static void draw_sprites(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, int w
     if (l->quad_count == 0) return;
     for (int i = 0; i < l->batch_count; i++) {
         SpriteBatch* b = &l->batches[i];
-        SDL_GPUTextureSamplerBinding t = {shared_texture(b->pixels, b->width, b->height), sampler_for(b->sampling)};
+        SDL_GPUTextureSamplerBinding t = {pick(shared_texture(b->pixels, b->width, b->height, b->sampling)), sampler_for(b->sampling)};
         SDL_BindGPUGraphicsPipeline(pass, sprite_pipeline(which, b->blend_from, b->blend_to));
         if (i == 0) { SDL_BindGPUVertexBuffers(pass, 0, &vb, 1); SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT); }
         SDL_PushGPUVertexUniformData(c, 0, vp, 64);
@@ -1062,6 +1130,32 @@ static int draw_film(SDL_GPUCommandBuffer* c) {
     return 1;
 }
 
+/* Some words in the lower left corner for a moment, whatever the game is showing. */
+static SDL_GPUTexture* notice;
+static int notice_w, notice_h;
+static Uint64 notice_until;
+void renderer_say(const char* words) {
+    SDL_Surface* s = SDL_CreateSurface((int)strlen(words) * 8 + 8, 16, SDL_PIXELFORMAT_RGBA32);
+    SDL_Renderer* r = s ? SDL_CreateSoftwareRenderer(s) : 0;
+    if (r == 0) { if (s) SDL_DestroySurface(s); return; }
+    SDL_SetRenderDrawColor(r, 0, 0, 0, 255); SDL_RenderClear(r);
+    SDL_SetRenderDrawColor(r, 255, 255, 255, 255); SDL_RenderDebugText(r, 4, 4, words); SDL_RenderPresent(r);
+    if (notice) SDL_ReleaseGPUTexture(gpu, notice);
+    notice = empty_texture(notice_w = s->w, notice_h = s->h, 1); send_pixels(notice, s->pixels, s->w, s->h, 0);
+    notice_until = SDL_GetTicks() + 1500;
+    SDL_DestroyRenderer(r); SDL_DestroySurface(s);
+}
+static void draw_notice(SDL_GPUCommandBuffer* c) {
+    SDL_GPUBlitInfo b = {0};
+    int times = SDL_max(height / 360, 1);
+    if (notice == 0 || SDL_GetTicks() > notice_until || notice_w * times + 32 * times > width) return;
+    send_loaded();
+    b.source.texture = notice; b.source.w = notice_w; b.source.h = notice_h;
+    b.destination.texture = resolved; b.destination.x = 16 * times; b.destination.y = height - (16 + notice_h) * times; b.destination.w = notice_w * times; b.destination.h = notice_h * times;
+    b.load_op = SDL_GPU_LOADOP_LOAD; b.filter = SDL_GPU_FILTER_NEAREST;
+    SDL_BlitGPUTexture(c, &b);
+}
+
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {
     extern int display_off;
     SDL_GPUCommandBuffer* c = SDL_AcquireGPUCommandBuffer(gpu);
@@ -1071,6 +1165,7 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
         count = 0; for (int i = 0; i < 3; i++) sprites_clear(i);
     }
     if (!draw_film(c)) draw_scene(c, models, count, lights, vp);
+    draw_notice(c);
     if (window) {
         SDL_GPUTexture* screen; Uint32 w, h;
         if (SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen)

@@ -14,6 +14,7 @@ Setup fetches these projects, at fixed versions. They are not copied here:
 What this repository does contain from others:
 
 - `patches/` holds our changes to mk-deception and gameware, so it quotes the lines around or replaced by each change.
+- Two of the shaders in `src/shaders/shaders.glsl` (`enlarge_fragment` and `crisp_fragment`) follow EASU and RCAS from [FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR). Copyright (c) 2021 Advanced Micro Devices, Inc., under the MIT licence, whose text is the same as in [LICENSE](LICENSE).
 - `src/borrowed.c`, and a few short functions elsewhere in `src/`, follow functions in mk-deception.
 
 [ps2-native-recomp](docs/DECISIONS.md#why-not-a-recompilation) (GPL-3.0) served as a reference for how the PS2 version looks. None of its code is here.

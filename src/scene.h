@@ -103,6 +103,7 @@ void fight_prepare(unsigned int seed);           /* before the arena */
 void fight_walls(void);
 int fight_start(const char* first, const char* second, int first_look, int second_look, int practice, int computer);   /* computer: 1 for the first fighter, 2 for the second, 3 for both */
 void fight_buttons(int pad, unsigned int buttons);
+void fight_new_screen(void);
 void fight_step(void);              /* a 60th of a second */
 void fight_report(int tick);
 void fight_middle(float at[3], float* apart);
@@ -111,6 +112,7 @@ void fight_camera(float eye[4][4], float window[2]);
 const char* fighter_name(int number);
 
 /* flow.c: the game's screens */
+void filter_turn(void);             /* the texture filter on or off */
 void flow_start(int with);          /* 0 from the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits */
 float flow_shape(void);         /* a menu's width for its height; 0: it fills the window */
 enum { PLACE_MENU, PLACE_TITLE, PLACE_KRYPT, PLACE_CHESS, PLACE_KONQUEST, PLACE_FIGHT };
@@ -157,6 +159,8 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
 void renderer_forget(void);          /* every picture and model is sent again when it is next drawn */
 void renderer_changed(const unsigned char* pixels);     /* a picture that was drawn before is not as it was */
 int renderer_save(const char* path);
+void renderer_filter(int on);           /* the textures twice as fine, or as they are; at any time */
+void renderer_say(const char* words);
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);

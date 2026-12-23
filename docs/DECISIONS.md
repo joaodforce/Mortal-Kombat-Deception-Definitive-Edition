@@ -207,6 +207,17 @@ Jade's boomerang and Ashrah's wooden doll are models with a single bone that the
 
 The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Deep Blacks in Game Options, Video leaves it out.
 
+## Texture filter
+
+The game's textures were drawn for a television, most of them 128 or 256 dots wide. On a sharp screen their edges show as steps. The graphics chip makes each texture twice as wide and high the first time it is drawn, by a method that follows edges, and sharpens it lightly (`finer` in `src/renderer.c`). A new dot never gets a colour outside those of its four neighbours before the sharpening.
+
+- **Everything gets it**, letters and menus included. Only videos and the highlight pictures on metal do not.
+- **Only the nearest view changes.** It replaces a texture's finest level alone. From where the original's own dots are enough, those are shown, so distant scenery cannot change.
+- **It costs memory rather than time.** A filtered texture takes about four times the original's memory, and the original stays beside it so that switching is instant. On a GeForce GTX 960 at 1080p, a picture takes 0.15 to 0.3 ms longer, and the first switch in a fight stops the game for about 0.1 seconds.
+- **It is on from the start** on a Mac and a PC, and off on the Apple TV, where the cost is not measured yet. The settings keep "no choice yet" apart from ON and OFF, so this can change without overruling anyone.
+
+We also tried Real-ESRGAN, an AI model, on the 3,541 textures of fighters, arenas and Konquest. The result took 388 MB, could not be checked by eye, wiped away some of the grain of sand and stone, and was barely noticeable in play. So we dropped it.
+
 ## One fix to the original picture
 
 In the Beetle Lair, the corridor behind the closed door runs behind the windows to its left. Up close, the PS2 shows it as a dark slab outside. We draw it only where it is seen through the doorway, so the windows show sky. This is the only place where we knowingly leave the original's scenery.
@@ -228,6 +239,7 @@ These are the game's own code. The menu engine reads the disc's screen files, so
 - Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
 - Entries for parts that are not ported yet are still in the menus. Choosing one leads back to the main menu.
 - The PS2's Kontent list has a demo of another game, Area 51. The GameCube's leaves it out and moves the credits up, and we do the same to the PS2's (`KontentList` in `src/screens.cpp`).
+- **One press, one screen.** The console took a while to load the next screen, and by then a button was up again. Here the next screen is there at once, and one press used to lead from the logo past the opening and the title screen into the main menu. A button that is still down when a screen comes up now counts only after it was let go (`fight_new_screen` in `src/fight.c`).
 - **Quit Game** is a line of our own below the main menu's last one, because a console has a power button instead. It is a copy of the Puzzle Kombat line (`QuitLine` in `src/screens.cpp`), and the original's lines stay where they were. It fades out and closes the game without asking, since nothing is unsaved in the main menu.
 - **Edges.** Cut-out pictures have a colour, mostly white or black, where nothing shows. Enlarging them for a modern screen mixed it into their edges, as thin pale lines on roofs and hills. The renderer now gives those dots the colour of the picture next to them (`clean_edges` in `src/renderer.c`).
 - **Fighting style names** at the start of a fight are skipped while a loading picture is still up. Ours could end a moment after the fight began, so the fight now waits for it.
@@ -257,7 +269,7 @@ Game Options, Gameplay ends with four lines the original does not have. Reset pu
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
 
-The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds one line, Deep Blacks, off by default. It leaves out the PS2's lighter picture.
+The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds two lines: Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
 
 ### The arcade tower
 
@@ -388,5 +400,6 @@ The original has nothing like them. Both only press the buttons a controller has
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
 - `MKD_AT=x,z` keeps the second fighter at that place with the first beside them, until the arena takes over; `x,z,a,b` puts the first on the side a,b. After a space, a second place is for a lower level. `MKD_TRAP=n,obstacle` then sets off function n of the arena's script as if they had touched that obstacle. `MKD_AFTER=tick` leaves both alone until then. The piranhas of Yin Yang Island in the dark are `MKD_AT=-14,0`. The statue in Golden Desert is `MKD_AT="20.3,23 26,-4.5,0,1" MKD_TRAP=231,76`.
+- `--texture-filter 0` or `1` starts without or with the filter, whatever the settings say. `MKD_TURN=60` switches it every 60 ticks.
 - `--draw-from N` draws every tick from N on, as in play. Use it for anything that changes over time: a test that draws only its last picture missed a fog colour that was never sent to the shader.
 - `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.
