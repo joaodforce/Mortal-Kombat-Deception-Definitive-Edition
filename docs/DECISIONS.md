@@ -228,6 +228,7 @@ João compared the port with a real PS2 on a CRT: our colours were muted, and fi
 
 - **Darker shadows.** A tube shows dark shades much darker than a computer's screen does, which is why the game could lighten its picture. We work out the light a tube would give (a power of 2.4). Without HDR, a screen darkens shadows itself, so only the difference is added: some on a computer's screen, none on a television.
 - **Glow.** Bright places light up what is around them. Only what is brighter than its wider surroundings does, or bright arenas such as Yin Yang Island would turn pale. It is worked out on a picture a quarter as large (`tube_glow` in `src/renderer.c`).
+- **It is on from the start** on a Mac and a PC, and off on the Apple TV, where some arenas leave little time to spare and its cost is not measured yet.
 - **Strength is judged by eye**, as televisions differ. There are no scan lines and no softening.
 - It takes about 1 ms more per picture at 4K on a MacBook Air, and 0.3 to 0.5 ms at 1920x1080 on a GTX 960.
 

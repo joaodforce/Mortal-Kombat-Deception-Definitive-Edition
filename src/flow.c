@@ -174,7 +174,7 @@ static void give_keys(SwitchMapEntry* map, const unsigned char keys[ONLINE_KEYS]
     for (int i = 0; i < ONLINE_KEYS; i++) { map[i] = default_switch_map[i]; map[i].mask = keys[i] ? 1u << (keys[i] - 1) : 0; }
 }
 void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsigned char keys[2][ONLINE_KEYS]) {
-    enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_NO_CRT | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_SETUP | EXTRA_NO_SHELF };      /* how this player's picture looks changes nothing in the game */
+    enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_CRT | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_SETUP | EXTRA_NO_SHELF };      /* how this player's picture looks changes nothing in the game */
     GameSettings own = game_settings;
     keep_aside(KEEP_OWN); keep_back(KEEP_FRESH);
     snapshot_restore(SNAPSHOT_CLEAN);
@@ -221,7 +221,7 @@ void flow_step(void) {
     extern void set_top_shelf(int shown);
     Kept k;
     renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
-    if (crt_asked < 0) renderer_crt(!(game_settings.extras & EXTRA_NO_CRT));
+    if (crt_asked < 0) renderer_crt(get_crt_look());
     renderer_hdr(hdr_asked > 0 ? hdr_asked : hdr_glow());
     if (!filter_asked) renderer_filter(get_texture_filter());
     if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));

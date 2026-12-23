@@ -515,7 +515,7 @@ int deep_blacks;        /* asked for at the start; else the Video page says */
 float hdr_asked;        /* and for HDR, how strong */
 int crt_asked = -1;     /* the same for the CRT look */
 int filter_asked;       /* the same for the texture filter */
-int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Apple TV is not measured yet */
+int filter_at_first = !ON_TV, crt_at_first = !ON_TV;    /* until someone chooses; what they cost an Apple TV is not measured yet */
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
