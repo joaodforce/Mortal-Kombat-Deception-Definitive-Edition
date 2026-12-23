@@ -4,6 +4,7 @@
 #import <Foundation/Foundation.h>
 #include <SDL3/SDL.h>
 #include <stdio.h>
+#include <string.h>
 #include "host_data.h"
 #include "cloud.h"
 
@@ -22,6 +23,15 @@ int icloud_start(void) {
             else SDL_SetAtomicInt(&news, 1);
         }];
         watching = (void*)CFBridgingRetain(watch);
+        const char* test = SDL_getenv("MKD_ICLOUD_TEST");
+        if (test && !strcmp(test, "clear")) {       /* what tests left behind, on all devices */
+            for (NSString* name in store.dictionaryRepresentation) if ([name hasPrefix:@"test."]) [store removeObjectForKey:name];
+#if TARGET_OS_TV
+            for (NSString* name in @[@"profiles", @"profiles before", @"profiles alone", @"sync"]) [NSUserDefaults.standardUserDefaults removeObjectForKey:[@"test " stringByAppendingString:name]];
+#endif
+            [store synchronize];
+            return 0;
+        }
         if (![store synchronize]) fprintf(stderr, "this copy of the game is not signed for iCloud; saves stay on this device\n");
         SDL_SetAtomicInt(&news, 1);
         return 1;
