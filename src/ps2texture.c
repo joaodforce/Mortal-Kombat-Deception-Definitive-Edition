@@ -25,6 +25,13 @@ unsigned char* ps2_decode_texture(const unsigned char* d, unsigned int size, int
             i += 80 + bytes; chain = i;
         } else i++;    /* padding length depends on where the file was packed */
     }
+    if (depth == 32) {      /* its colours as they are, row by row */
+        if (image == 0 || image_size < (unsigned)w * h * 4) return 0;
+        out = malloc((size_t)w * h * 4);
+        memcpy(out, image, (size_t)w * h * 4);
+        for (i = 3; i < (unsigned)w * h * 4; i += 4) out[i] = out[i] >= 128 ? 255 : out[i] * 255 / 128;
+        return out;
+    }
     int wide = w < 16 ? 16 : w;     /* the smallest pictures sit in the corner of a wider block */
     if (image == 0 || depth != 8 || palette == image || palette_size != 1024 || image_size < (unsigned)(wide * h) ||
         (w & 15 && w & (w - 1)) || (h & 15 && h & (h - 1)))

@@ -227,6 +227,7 @@ int start_engine(void) {
 int engine_start(void) { return start_engine(); }
 
 /* The highlight, which the game's code can change at any time. */
+extern int mode_of_play;        /* 7 is Konquest, whose people have clothes under the same numbers */
 void refresh_material(SceneMaterial* s, RpMaterial* m) {
     MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(m);
     SpecularMaterialPluginData* extra = mk_get_specular_material_plugin(m);
@@ -234,11 +235,12 @@ void refresh_material(SceneMaterial* s, RpMaterial* m) {
     /* the console's 128 is full strength, so a bright tint reaches twice that; only the picture itself has a limit */
     float shine = plug->field_04 > 0.0f ? 2.0f * fminf(m->surface.specular, 1.0f) : 0.0f;
     s->shine_limit = shine > 1.0f ? 1.0f / shine : 1.0f;
-    RwTexture* mirror = extra->saved_texture ? extra->saved_texture : extra->texture;
+    RwTexture* saved = mode_of_play == 7 ? 0 : extra->saved_texture;      /* in Konquest: what someone wore before */
+    RwTexture* mirror = saved ? saved : extra->texture;
     /* the game keeps three highlight pictures and takes the nearest */
     for (int c = 0; c < 3; c++) s->shine[c] = (tint[c] < 0x40 ? 0x40 : tint[c]) / 255.0f * shine;
     s->shine[3] = plug->field_04 >= 32.5f ? 40.0f : plug->field_04 >= 17.5f ? 25.0f : 10.0f;
-    s->iced = extra->saved_texture != 0;
+    s->iced = saved != 0;
     /* set by the fighter's script. Measured: -0.05 raises the PS2's depth by 65.5 of 65535, and that depth is a quarter of 1 / distance */
     s->nearer = plug->z_bias * -0.08f;
     if (getenv("MKD_BIAS") && plug->z_bias != 0) printf("bias %s %08x %g\n", m->texture ? m->texture->name : "-", plug->flags, plug->z_bias);
@@ -287,7 +289,7 @@ SceneMaterial* read_materials(RpGeometry* geometry, int* count_out) {
         s->order = (plug->flags >> 16) & 0xFF;
         s->limb = (int)((plug->flags & 0xBFF) / 10) - 1;        /* as the console's skin drawing works it out */
         if (s->limb >= 15) s->limb = -1;
-        for (int k = 0; RpSkinGeometryGetSkin(geometry) && limb_meat_chunk_list[k] > -1; k++)      /* a fighter's; scenery uses the same numbers for other things */
+        for (int k = 0; mode_of_play != 7 && RpSkinGeometryGetSkin(geometry) && limb_meat_chunk_list[k] > -1; k++)      /* a fighter's; scenery uses the same numbers for other things */
             if (id == (unsigned int)limb_meat_chunk_list[k]) { s->hidden = 1; hide_material(m); }
         if (getenv("MKD_VERBOSE") && plug->extra) {
             printf("list %2d: %d;", i, plug->extra->field_00);
