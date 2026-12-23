@@ -318,6 +318,13 @@ static void pretend_pad(int which, const char* script, int tick) {
         else SDL_SetJoystickVirtualAxis(made[which], made_of[i].button == -1 ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER, now & made_of[i].bit ? 32767 : -32768);
     }
 }
+/* After the program was away, or a player's gamepad went: Start is pressed for them until the fight is paused. The game only
+   pauses once the fighters stand ready, so this may take a while. */
+static int pausing;
+static void pause_soon(void) { if (!menu_running() && !fight_paused()) pausing = 300; }
+static unsigned int pause_press(int player) { return pausing && pausing % 20 == 0 && player == fight_person() ? PAD_START : 0; }
+static void pause_step(void) { if (pausing) pausing = fight_paused() || menu_running() ? 0 : pausing - 1; }
+
 static void pretend(const char* const pads[2], const char* keys, int tick) {
     static unsigned int before;
     unsigned int typed = scripted(keys, tick);
@@ -602,10 +609,10 @@ int main(int argc, char** argv) {
             pretend(made_pad, made_keys, i);
             while (SDL_PollEvent(&e)) input_event(&e, ON_TV);
             input_step(0);
-            if (input_lost()) printf("a controller is gone in tick %d\n", i);
+            if (input_lost()) { printf("a controller is gone in tick %d\n", i); if (fight_person() >= 0) pause_soon(); }
         }
-        for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (made ? input_buttons(p) : 0) | (p == pointer_pad() ? clicks : 0));
-        ticks_done = i; fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
+        for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (made ? input_buttons(p) | pause_press(p) : 0) | (p == pointer_pad() ? clicks : 0));
+        ticks_done = i; fight_step(); pause_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (back || agreeing) sound_ticked();
     stepped:
@@ -673,12 +680,11 @@ int main(int argc, char** argv) {
         int ticks = 0, pictures = 0, late = 0, uneven = 0, moved = 1;
         float longest = 0, spent[3] = {0}, most[3] = {0};
         for (int run = 1; run;) {
-            static int back;
             SDL_Event e;
             if (window_test) { static int last_turn; if (turn_every && ticks / turn_every > last_turn) { last_turn = ticks / turn_every; filter_turn(); } pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
                 input_event(&e, ON_TV); point(&e);
-                if (ON_TV && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) back = 0;      /* an address from the Top Shelf */
+                if (ON_TV && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) pausing = 0;      /* an address from the Top Shelf */
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK && input_free_control(CONTROL_R3)) filter_turn();
                 if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_T && input_free_key(SDL_SCANCODE_T)) filter_turn();
                 if (e.type == SDL_EVENT_QUIT || (!fighting && e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;       /* in the game, Escape goes back or pauses */
@@ -689,7 +695,7 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_EVENT_MOUSE_WHEEL) distance = SDL_clamp(distance * (1 - e.wheel.y * 0.05f), 0.8f, 12);
             }
             if (SDL_GetAtomicInt(&away)) { SDL_WaitEventTimeout(0, 100); last = SDL_GetTicksNS(); continue; }
-            if (SDL_SetAtomicInt(&was_away, 0) && fighting && !menu_running() && !fight_paused()) back = 300;      /* come back to a paused fight; the game only pauses once the fighters stand ready */
+            if (SDL_SetAtomicInt(&was_away, 0) && fighting) pause_soon();      /* come back to a paused fight */
             Uint64 now = SDL_GetTicksNS(), stepped, gathered;
             float step = SDL_min(steady((now - last) / 1e9f) * 60, 4);
             if (window_test && ticks > 60) { float ms = (now - last) / 1e6f; pictures++; late += ms > 25; uneven += moved != 1; longest = SDL_max(longest, ms); }
@@ -707,11 +713,11 @@ int main(int argc, char** argv) {
                     }
                     unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons(), remote_now = made_remote ? scripted_remote(made_remote, ticks) : remote_buttons();
                     input_step(0);
-                    if (input_lost() && fight_person() >= 0 && !menu_running() && !fight_paused()) back = 300;        /* its battery is empty: pause, and any other can go on */
+                    if (input_lost() && fight_person() >= 0) pause_soon();        /* its battery is empty: pause, and any other can go on */
                     if (clicks) input_used(LOOK_KEYS); if (remote_now) input_used(LOOK_REMOTE);
-                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | input_buttons(i) | (i == pointer_pad() ? remote_now : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
+                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | input_buttons(i) | (i == pointer_pad() ? remote_now : 0) | pause_press(i));
                     fight_step();
-                    if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
+                    pause_step();
                     if (moved_on()) renderer_forget();
                     ticks_done = ++ticks;
                     if (report && ticks % report == 0) fight_report(ticks);

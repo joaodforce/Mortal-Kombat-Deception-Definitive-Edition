@@ -219,6 +219,11 @@ void input_step(int together) {
         Uint32 held = held_on(d->pad) | d->tapped, fresh = held & ~d->down;
         d->tapped = 0; d->pressed = (int)fresh; d->started = fresh >> CONTROL_START & 1; d->down = held;
     }
+    if (SDL_getenv("MKD_INPUT")) {
+        static int was = -1, second_was = -1;
+        if (menu != was || second != second_was) fprintf(stderr, "step %d: %s, second player %d\n", (int)steps, menu ? "menu" : "play", second);
+        was = menu; second_was = second;
+    }
     Device* k = &device[KEYBOARD];
     k->pressed = k->started = 0;
     for (int i = 1; i < SDL_SCANCODE_COUNT; i++) if (key_tapped[i]) { k->pressed = 1; if (is_enter(i)) k->started = 1; }
@@ -227,7 +232,7 @@ void input_step(int together) {
     if (second == SECOND_NONE) for (int i = 0; i < DEVICES; i++) device[i].player = 0;
     if (second == SECOND_NONE) current[1] = -1;
     for (int i = 0; i < DEVICES; i++) theirs += device[i].here && device[i].player == 1;
-    if (!taken && !theirs && second != SECOND_NONE) for (int i = 0; i <= KEYBOARD; i++) {
+    if (!taken && !theirs && second != SECOND_NONE && current[0] >= 0) for (int i = 0; i <= KEYBOARD; i++) {
         if (!device[i].here || i == current[0] || !(second == SECOND_MAY ? device[i].started : device[i].pressed)) continue;
         device[i].player = 1; current[1] = i; current_at[1] = steps;
         break;
@@ -249,6 +254,7 @@ void input_step(int together) {
         now[k->player] |= key_means[i];
         key_tapped[i] = false;
     }
+    if (SDL_getenv("MKD_INPUT")) { static unsigned int before[2]; for (int p = 0; p < 2; p++) { if (now[p] & ~before[p]) fprintf(stderr, "step %d: player %d presses %x\n", (int)steps, p + 1, now[p] & ~before[p]); before[p] = now[p]; } }
     for (int p = 0; p < 2; p++) {           /* of several gamepads, the stick that is pushed furthest */
         float best[2][2] = {{0}};
         for (int i = 0; i < MOST_PADS; i++) if (device[i].here && device[i].player == p) for (int s = 0; s < 2; s++) {
@@ -272,9 +278,9 @@ static int pad_of(int player) {
     if (player == 1) for (int i = 0, n = 0; i < MOST_PADS; i++) if (device[i].here && n++) return i;       /* who may be the second one */
     return -1;
 }
-static int look_for_tests(void) {       /* MKD_LOOK=keys, playstation, xbox, nintendo or remote */
+static int look_for_tests(void) {       /* MKD_SIGNS=keys, playstation, xbox, nintendo or remote */
     static const char* const names[] = {"keys", "playstation", "xbox", "nintendo", "remote"};
-    const char* said = SDL_getenv("MKD_LOOK");
+    const char* said = SDL_getenv("MKD_SIGNS");
     for (int i = 0; said && i < 5; i++) if (!SDL_strcmp(said, names[i])) return i;
     return -1;
 }
