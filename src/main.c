@@ -213,6 +213,14 @@ static unsigned int remote_buttons(void) {
     if (abs(y) > 20000 && abs(y) >= abs(x)) b |= y > 0 ? PAD_DOWN : PAD_UP;
     return b;
 }
+/* Fights, Chess and Konquest need more buttons than the Apple TV's remote has, so the main menu asks. Elsewhere there is a keyboard.
+   For tests, MKD_GAMEPAD_AT=tick is a television where a gamepad is connected at that tick. */
+static int ticks_done;
+int gamepad_here(void) {
+    const char* at = getenv("MKD_GAMEPAD_AT");
+    if (at) return ticks_done >= atoi(at);
+    return !ON_TV || gamepads[0] || gamepads[1];
+}
 /* The game does not notice: afterwards its memory is as it was. */
 static void load_pointer(void) {
     snapshot_take(SNAPSHOT_CLEAN);
@@ -519,7 +527,7 @@ int main(int argc, char** argv) {
     for (int i = 0; fighting && i < before; i++) {
         unsigned int clicks = scripted_mouse(made_mouse, i) | scripted_remote(made_remote, i);
         for (int p = 0; p < 2; p++) fight_buttons(p, scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
-        fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
+        ticks_done = i; fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
@@ -610,7 +618,7 @@ int main(int argc, char** argv) {
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
                     if (moved_on()) renderer_forget();
-                    ticks++;
+                    ticks_done = ++ticks;
                     if (report && ticks % report == 0) fight_report(ticks);
                 }
             } else if (step > 0) stage_step(step);

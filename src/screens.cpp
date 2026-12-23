@@ -716,6 +716,24 @@ public:
 
 }
 
+/* The main menu's PROFILE REQUIRED, which can also say that a gamepad is. Whether something is missing is asked in one place,
+   native_menu_refuses, so the line for Konquest leaves the menu in both of its cases instead of asking for a profile itself. */
+static SEText_t* required;
+static void find_required(SEObject_t* o) {
+    enum { LEAVE_FOR = 0x1389, TELL_ALL = 0x408, MODE_KONQUEST = 2, SHOW_REQUIRED = 0x927CF };
+    if (o == 0) return;
+    if (o->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)o; if (t->string0 && !strcmp(t->string0, "PROFILE_REQUIRED")) required = t; return; }
+    if (o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) return;
+    for (int i = 0; o->events && i < o->events->count; i++) {
+        SEEvent_t* e = (SEEvent_t*)o->events->events[i];
+        SEAction_t* leave = 0;
+        for (unsigned int k = 0; e && k < e->actionCount; k++) if (e->actions[k].actionType == LEAVE_FOR && e->actions[k].attrs->attributes[0]->value == MODE_KONQUEST) leave = &e->actions[k];
+        for (unsigned int k = 0; leave && k < e->actionCount; k++) if (e->actions[k].actionType == TELL_ALL && e->actions[k].attrs->attributes[0]->value == SHOW_REQUIRED) e->actions[k] = *leave;
+    }
+    for (int i = 0; o->children && i < o->children->count; i++) find_required((SEObject_t*)o->children->entries[i]);
+}
+extern "C" ScreenText* native_required(void) { return required ? required->liveObject : 0; }
+
 /* a line of some menu lights up */
 extern "C" void native_menu_line_chosen(const void* line) { option_list.chosen((const SEObject_t*)line); }
 
@@ -756,7 +774,7 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         *to = r.screen();
         if (!strcmp(made->names[i], "op_options")) add_options(*to);
         Places::edges(*to, made->names[i]);
-        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine add(*to); }
+        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine add(*to); required = 0; find_required((*to)->objects); }
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);
