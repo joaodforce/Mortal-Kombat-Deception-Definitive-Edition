@@ -209,6 +209,7 @@ static unsigned int remote_buttons(void) {
 static void press(const SDL_Event* e) {
     if (e->type != SDL_EVENT_KEY_DOWN && e->type != SDL_EVENT_KEY_UP) return;
     key_down[e->key.scancode] = e->type == SDL_EVENT_KEY_DOWN;
+    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_T) filter_turn();
     if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) key_tapped[e->key.scancode] = true;
 }
 
@@ -329,6 +330,8 @@ static bool SDLCALL leaving(void* user, SDL_Event* e) {
 }
 
 int deep_blacks;        /* asked for at the start; else the Video page says */
+int filter_asked;       /* the same for the texture filter */
+int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Apple TV is not measured yet */
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
@@ -338,7 +341,7 @@ int main(int argc, char** argv) {
     int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);
     const char *made_pad = 0, *made_keys = 0;
-    int window_test = 0;
+    int window_test = 0, filter = filter_at_first, turn_every = getenv("MKD_TURN") ? atoi(getenv("MKD_TURN")) : 0;
     const char *file = 0, *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
     const char *one = 0, *two = 0, *input[2] = {0, 0};
     int looks[2] = {0, 0}, hard = 2, report = 0, practice = 0, computer = 0, select = 0, begin = 1;
@@ -356,6 +359,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--lit-finishers")) { finishers_go_dark = 0; continue; }
         else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(deep_blacks = 1); continue; }
+        else if (!strcmp(argv[i], "--texture-filter")) { filter_asked = 1; filter = atoi(v) != 0; }
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;
         else if (!strcmp(argv[i], "--input2")) input[1] = v;
@@ -403,6 +407,7 @@ int main(int argc, char** argv) {
     }
     if (one == 0 && !file && !second && !select) { select = 1; begin = 0; }      /* just the game */
     if (!file) file = "data/scorpion.ssf";
+    renderer_filter(filter);
     fighting = one != 0 || select;
     if (fighting) { if (!engine_start()) return 1; screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
     if (!fighting && !stage_start(file, stance, palette)) return 1;
@@ -425,6 +430,7 @@ int main(int argc, char** argv) {
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
+        if (turn_every && draw_from && i > draw_from && i % turn_every == 0) filter_turn();
         if (draw_from && i >= draw_from && i + 1 < before && (!every || i % every == 0)) {       /* as in play: a picture for every tick */
             game_view(vp, lights, renderer_shape());
             if (in_arena) arena_camera(eye_matrix);
@@ -484,9 +490,10 @@ int main(int argc, char** argv) {
         float longest = 0, spent[3] = {0}, most[3] = {0};
         for (int run = 1; run;) {
             SDL_Event e;
-            if (window_test) { pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
+            if (window_test) { static int last_turn; if (turn_every && ticks / turn_every > last_turn) { last_turn = ticks / turn_every; filter_turn(); } pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
                 plug(&e); press(&e);
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) filter_turn();
                 if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
                 if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
                     turn += e.motion.xrel * 0.4f;

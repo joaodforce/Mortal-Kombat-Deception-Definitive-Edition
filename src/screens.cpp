@@ -473,7 +473,8 @@ class ExtraOption : LineCopy {
 public:
     enum { FIRST = 0x332C, LAST = 0x3333 };
     /* The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's place. None of
-       it means anything here. Its WIDESCREEN line, which is ON or OFF, becomes DEEP BLACKS and stays alone, at the top. */
+       it means anything here. Its WIDESCREEN line, which is ON or OFF, becomes DEEP BLACKS, at the top, and a copy below it
+       TEXTURE FILTER. The copy stands for what was progressive scan's number. */
     static void video_page(SEScreen_t* s) {
         enum { WIDESCREEN = 0x3716, TOP = 98, SET_FOCUS = 0x3E8 };
         for (int water = 0; water < 2; water++) {
@@ -492,12 +493,18 @@ public:
             if (water) continue;
             line->flags |= kObjectFlagVisible | kObjectFlagEnabled;      /* the GameCube disc has the line but does not show it */
             line->transform->translation.y = TOP;
-            for (int e = 0; e < line->events->count; e++) {
-                SEEvent_t* event = (SEEvent_t*)line->events->events[e];
-                if (event && (event->id == UP || event->id == DOWN)) event->numActions = event->actionCount = 0;
-            }
+            ExtraOption filter(s, line, parent);
             rename(line, "WIDESCREEN", "DEEP_BLACKS");
         }
+    }
+    ExtraOption(SEScreen_t* s, SEObject_t* like, SEObject_t* parent) : LineCopy(s, 0x3716, 0x3717, "WIDESCREEN", "TEXTURE_FILTER") {
+        if (s->animScenes == 0) return;
+        SEObject_t* added = (SEObject_t*)copy((SEBaseElement_t*)like);
+        wire();
+        added->transform->translation.y += 29;
+        parent->children = with(parent->children, (SEBaseElement_t*)added); join(like, added); show_again(s->objects, like, added);
+        lead(added, UP, like); lead(added, DOWN, like); lead(like, UP, added); lead(like, DOWN, added);
+        keep_scenes();
     }
     static void rename(SEObject_t* in, const char* from, const char* to) {
         for (int i = 0; in->children && i < in->children->count; i++) {
@@ -714,6 +721,7 @@ extern "C" void native_menu_line_chosen(const void* line) { option_list.chosen((
 
 extern "C" char* extra_option_text(const char* name) {
     if (!strcmp(name, "DEEP_BLACKS")) return (char*)"DEEP BLACKS";
+    if (!strcmp(name, "TEXTURE_FILTER")) return (char*)"TEXTURE FILTER";
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;

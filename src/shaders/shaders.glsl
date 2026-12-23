@@ -231,3 +231,62 @@ layout(location = 2) flat in vec4 box;
 layout(location = 0) out vec4 result;
 void main() { result = texture(picture, clamp(uv, box.xy, box.zw)) * color; }
 #endif
+
+// ---- pictures twice as fine ----
+
+#if defined(enlarge_fragment) || defined(crisp_fragment)
+layout(set = 2, binding = 0) uniform sampler2D picture;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 result;
+#endif
+#ifdef enlarge_fragment     // follows edges instead of making steps of them: after EASU from AMD's FidelityFX Super Resolution 1 (MIT, see NOTICE.md)
+vec4 dot_at(vec2 p) { return textureLod(picture, (p + 0.5) / vec2(textureSize(picture, 0)), 0); }
+float light(vec4 c) { return c.g + 0.5 * (c.r + c.b); }
+void lean(inout vec2 dir, inout float len, float w, float up, float left, float here, float right, float down) {
+    float x = right - left, y = down - up;
+    float lx = clamp(abs(x) / max(max(abs(right - here), abs(here - left)), 1e-5), 0.0, 1.0);
+    float ly = clamp(abs(y) / max(max(abs(down - here), abs(here - up)), 1e-5), 0.0, 1.0);
+    dir += vec2(x, y) * w; len += (lx * lx + ly * ly) * w;
+}
+void main() {
+    vec2 at = uv * vec2(textureSize(picture, 0)) - 0.5, p = floor(at), f = at - p;
+    vec4 c[16];
+    for (int i = 0; i < 16; i++) c[i] = dot_at(p + vec2(i & 3, i >> 2) - 1.0);
+    float l[16];
+    for (int i = 0; i < 16; i++) l[i] = light(c[i]);
+    vec2 dir = vec2(0); float len = 0;
+    lean(dir, len, (1.0 - f.x) * (1.0 - f.y), l[1], l[4], l[5], l[6], l[9]);
+    lean(dir, len, f.x * (1.0 - f.y), l[2], l[5], l[6], l[7], l[10]);
+    lean(dir, len, (1.0 - f.x) * f.y, l[5], l[8], l[9], l[10], l[13]);
+    lean(dir, len, f.x * f.y, l[6], l[9], l[10], l[11], l[14]);
+    float much = dot(dir, dir);
+    dir = much < 1.0 / 32768.0 ? vec2(1, 0) : dir / sqrt(much);
+    len *= 0.5; len *= len;
+    float stretch = 1.0 / max(abs(dir.x), abs(dir.y));
+    vec2 size = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+    float lobe = 0.5 + (0.21 - 0.5) * len, most = 1.0 / lobe, all = 0;
+    vec4 sum = vec4(0);
+    for (int i = 0; i < 16; i++) {
+        if (i == 0 || i == 3 || i == 12 || i == 15) continue;
+        vec2 o = vec2(i & 3, i >> 2) - 1.0 - f;
+        vec2 v = vec2(dot(o, dir), dot(o, vec2(-dir.y, dir.x))) * size;
+        float d = min(dot(v, v), most), b = 0.4 * d - 1.0, a = lobe * d - 1.0;
+        float w = (1.5625 * b * b - 0.5625) * a * a;
+        sum += c[i] * w; all += w;
+    }
+    // nothing beyond the four dots around: no halos, and no colour that was not there
+    result = clamp(sum / all, min(min(c[5], c[6]), min(c[9], c[10])), max(max(c[5], c[6]), max(c[9], c[10])));
+}
+#endif
+#ifdef crisp_fragment       // a little sharper, within what the neighbours allow: after RCAS, from the same
+void main() {
+    vec2 one = 1.0 / vec2(textureSize(picture, 0));
+    vec4 e = textureLod(picture, uv, 0);
+    vec3 b = textureLod(picture, uv - vec2(0, one.y), 0).rgb, d = textureLod(picture, uv - vec2(one.x, 0), 0).rgb;
+    vec3 f = textureLod(picture, uv + vec2(one.x, 0), 0).rgb, h = textureLod(picture, uv + vec2(0, one.y), 0).rgb;
+    vec3 low = min(min(b, d), min(f, h)), high = max(max(b, d), max(f, h));
+    vec3 room = max(-low / max(4.0 * high, vec3(1e-4)), (1.0 - high) / min(4.0 * low - 4.0, vec3(-1e-4)));
+    float k = max(-0.1875, min(max(room.r, max(room.g, room.b)), 0.0)) * 0.8;
+    result = vec4(clamp((k * (b + d + f + h) + e.rgb) / (4.0 * k + 1.0), 0.0, 1.0), e.a);
+}
+#endif

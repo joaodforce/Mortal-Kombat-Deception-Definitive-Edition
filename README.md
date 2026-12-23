@@ -78,6 +78,10 @@ The game starts as the original does, with its logos and title. A second player 
 | `--deep-blacks` | Darker blacks than the PS2 version. To keep them, turn on Deep Blacks in Game Options, Video |
 | `--lit-finishers` | The arena stays lit during finishing moves. To keep it that way, turn off Dark Fatalities in Game Options, Gameplay |
 
+## Texture filter
+
+The textures are shown twice as fine, with smooth edges in place of jagged ones. This happens while the game runs and adds no detail. T, or pressing the right stick, switches it off and on at any moment to compare, and so does Texture Filter in Game Options, Video. The game remembers the choice. On the Apple TV it starts switched off. [How it works](docs/DECISIONS.md#texture-filter).
+
 ## Apple TV
 
 With a Mac, Xcode and an Apple developer account, you can put the game on your own Apple TV 4K. Do the setup above with both discs first, and pair the Apple TV in Xcode (Window > Devices and Simulators).
@@ -102,6 +106,7 @@ You need a game controller to fight. The remote is meant to work in the menus, b
 | Throw | O | Keypad 9 | R1 |
 | Pick up | Y | Keypad 1 | L2 |
 | Start, pause | Return | Keypad Enter | Start |
+| [Texture filter](#texture-filter) on or off | T | | Press the right stick |
 
 In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. With only the GameCube disc, square (J, or keypad 4) goes back, and the move list shows the GameCube's buttons. On the select screen, throw opens the arena picker. Quit Game at the end of the main menu, or Escape at any time, closes the game.
 

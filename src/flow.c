@@ -20,6 +20,7 @@
 #include "runtime/mk_proc.h"
 #include "runtime/mtRand2.h"
 #include "scene.h"
+#include "savefile.h"
 #include "snapshot.h"
 #include "msl.h"
 #include "movies.h"
@@ -126,11 +127,21 @@ static void begin(MainProcEntryFn entry) {
     turn_controllers_on();
 }
 
+/* The texture filter on or off, at once and from now on: the settings in the file get it too, but nothing else that may have changed since. */
+void filter_turn(void) {
+    enum { AT = offsetof(GameSettings, extras) };
+    int on = !get_texture_filter(), saved;
+    set_texture_filter(on);
+    renderer_say(on ? "TEXTURE FILTER: ON" : "TEXTURE FILTER: OFF");
+    if (save_read(AT, &saved, sizeof saved)) { saved = (saved & ~EXTRA_FILTER) | (game_settings.extras & EXTRA_FILTER); save_write(AT, &saved, sizeof saved); }
+}
+
 /* Between ticks, when no process is running. */
 void flow_step(void) {
-    extern int deep_blacks;
+    extern int deep_blacks, filter_asked;
     Kept k;
     renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
+    if (!filter_asked) renderer_filter(get_texture_filter());
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0) return;
     MainProcEntryFn entry = there_is(next);

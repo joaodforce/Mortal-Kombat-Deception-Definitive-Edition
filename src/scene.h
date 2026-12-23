@@ -111,6 +111,7 @@ void fight_camera(float eye[4][4], float window[2]);
 const char* fighter_name(int number);
 
 /* flow.c: the game's screens */
+void filter_turn(void);             /* the texture filter on or off */
 void flow_start(int with);          /* 0 from the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits */
 float flow_shape(void);         /* a menu's width for its height; 0: it fills the window */
 int flow_changed(void);             /* true once after a new screen, or a rematch, began */
@@ -135,6 +136,8 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
 void renderer_forget(void);          /* every picture and model is sent again when it is next drawn */
 void renderer_changed(const unsigned char* pixels);     /* a picture that was drawn before is not as it was */
 int renderer_save(const char* path);
+void renderer_filter(int on);           /* the textures twice as fine, or as they are; at any time */
+void renderer_say(const char* words);
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);
