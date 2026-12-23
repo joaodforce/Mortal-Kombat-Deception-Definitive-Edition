@@ -402,23 +402,36 @@ protected:
             whole->events->events[i] = (ScreenEvent*)e; k++;
         }
     }
-    /* the same movement, further down the screen */
-    static SEAnimControls_t* lowered(const SEAnimControls_t* from, float down) {
+    /* the same movement, further down the screen, and starting later: what is there from the first moment on only waits longer */
+    static SEAnimControls_t* lowered(const SEAnimControls_t* from, float down, int later) {
         enum { PLACE = 0 };
         SEAnimControls_t* to = again(from, sizeof *from + from->count * sizeof(void*));
         for (unsigned int i = 0; i < to->count; i++) {
-            if (to->controls[i]->type != PLACE) continue;
             ScreenAnimControl* c = to->controls[i] = again(to->controls[i], sizeof(ScreenAnimControl));
             c->m_keys = again(c->m_keys, sizeof *c->m_keys + c->m_keys->count * sizeof(void*));
             for (unsigned int k = 0; k < c->m_keys->count; k++) {
                 ScreenAnimKey* key = c->m_keys->keys[k];
                 key = c->m_keys->keys[k] = again(key, sizeof *key + key->m_count * sizeof(float));
-                key->samples[1] += down;       /* sideways, down, and what the curve needs */
+                if (key->m_time > 0) key->m_time += later;
+                if (c->type == PLACE) key->samples[1] += down;       /* sideways, down, and what the curve needs */
             }
         }
         return to;
     }
-    void join(SEObject_t* like, SEObject_t* added, float down = 0) {     /* the movements that take in every line */
+    /* where the screen has a movement play up to its end, that is the new end */
+    static void play_on(SEObject_t* o, int scene, int was, int end) {
+        enum { PLAY_UNTIL = 0x3FD };
+        if (!holds(o)) return;
+        for (int i = 0; o->events && i < o->events->count; i++) {
+            SEEvent_t* e = (SEEvent_t*)o->events->events[i];
+            for (unsigned int k = 0; e && k < e->actionCount; k++) {
+                SEAttributes_t* a = e->actions[k].attrs;
+                if (e->actions[k].actionType == PLAY_UNTIL && a && a->count > 1 && (int)a->attributes[0]->value == scene && (int)a->attributes[1]->value == was) a->attributes[1]->value = end;
+            }
+        }
+        for (int i = 0; o->children && i < o->children->count; i++) play_on((SEObject_t*)o->children->entries[i], scene, was, end);
+    }
+    void join(SEObject_t* like, SEObject_t* added, float down = 0, int later = 0) {     /* the movements that take in every line */
         for (int i = 0; i < first_scene; i++) {
             ScreenAnimScene* s = &screen->animScenes->scenes[i];
             int at = place(s->m_elements, like);
@@ -431,12 +444,13 @@ protected:
                     SEAnimEffects_t* more = (SEAnimEffects_t*)game_alloc(sizeof *more + (old->count + 1) * sizeof(void*));
                     memcpy(more, old, sizeof *old + old->count * sizeof(void*));
                     more->effects[more->count] = again(old->effects[k], sizeof(ScreenAnimEffect));
-                    if (down) more->effects[more->count]->m_tracks = lowered(old->effects[k]->m_tracks, down);
+                    if (down) more->effects[more->count]->m_tracks = lowered(old->effects[k]->m_tracks, down, later);
                     more->effects[more->count++]->m_elementIndex = now;
                     s->m_data->tracks[t].effects = more;
                     break;
                 }
             }
+            if (later) { int was = s->CalculateMaxTime() - later; play_on(screen->objects, i, was, was + later); }
         }
     }
 
@@ -530,7 +544,7 @@ public:
 /* QUIT GAME, below the main menu's last line: a console has a power button instead. It is made from PUZZLE KOMBAT, a line
    that leads straight to another part of the game; p_main_menu ends the game for the number it leads to. */
 class QuitLine : LineCopy {
-    enum { LINE_CHOSEN = 0x238D, PUZZLE = 3, QUIT = 10, BETWEEN = 29, SET_NUMBER = 0x2AF8, SET_TEXT = 0x2AFA, LEAVE_FOR = 0x1389, MODE_PUZZLE = 9, MODE_QUIT = 25 };
+    enum { LINE_CHOSEN = 0x238D, PUZZLE = 3, QUIT = 10, BETWEEN = 29, AFTER = 256, SET_NUMBER = 0x2AF8, SET_TEXT = 0x2AFA, LEAVE_FOR = 0x1389, MODE_PUZZLE = 9, MODE_QUIT = 25 };
 
     static bool says(const SEObject_t* o, const char* text) {
         if (!holds(o)) return o && o->typeTag == kScreenTagTEXT && ((const SEText_t*)o)->string0 && !strcmp(((const SEText_t*)o)->string0, text);
@@ -570,7 +584,7 @@ public:
         if (SEAttributes_t* a = does(added, SET_NUMBER, 2, LINE_CHOSEN, 0)) a->attributes[1]->value = QUIT;
         if (SEAttributes_t* a = does(added, SET_TEXT, 2, 0, 0)) a->attributes[1]->value = (size_t)"QUIT_GAME_HELP";
         added->transform->translation.y = last->transform->translation.y + BETWEEN;
-        parent->children = with(parent->children, (SEBaseElement_t*)added); join(last, added, BETWEEN);
+        parent->children = with(parent->children, (SEBaseElement_t*)added); join(last, added, BETWEEN, AFTER);      /* the lines come in one after the other */
         lead(added, UP, last); lead(added, DOWN, top); lead(last, DOWN, added); lead(top, UP, added);
         keep_scenes();
     }
