@@ -28,6 +28,10 @@ def same(bank, n):          # the end of fightfx1 is numbered 10 lower on the PS
     return n
 to = [place.get((names[b], same(names[b], n)), -1) for b, n in ((int(g[0]), int(g[1])) for g in gc)]
 to[0x1C06] = place['permanent', 11]          # the tune of the credits: another file there, the same call in both programs
+# Tunes that the GameCube keeps in its jukebox. The PS2's own banks have them in the same order and with the same volumes.
+for start, bank, n in (0x1BF8, 'music_boss_fight', 0), (0x1BFD, 'shell_music', 1), (0x1BFF, 'puzzle', 0):     # the Dragon King; character select and the arenas; Puzzle Kombat
+    for k in range(2 if bank == 'shell_music' else 5):
+        to[start + k] = place[bank, n + k]; assert round(sounds[to[start + k]][4], 3) == round(gc[start + k][4], 3)
 # The arenas' music is one bank on the GameCube and one for each arena on the PS2, in the same order: 80 pieces, Yin Yang Island's last.
 first = next(i for i, s in enumerate(sounds) if banks[s[0]][0] == 'music_tune_1')
 jukebox = next(i for i, g in enumerate(gc) if names[int(g[0])] == 'shell_jukebox' and g[1] == 125)
@@ -82,7 +86,8 @@ print(len(to), 'source sounds,', to.count(-1), 'are not on this disc')
 b = open(sys.argv[2], 'rb').read(); ms4 = open(sys.argv[3], 'rb')
 n, end = struct.unpack_from('<2I', b, 4); T = [struct.unpack_from('<3I', b, 24 + 12 * i) for i in range(n)]
 waves = {t[0]: t for t in T if t[0] >> 28 == 2}
-z = b[:end]; files = [x.decode()[:-4] for x in z[z.rfind(b'announcr.mst'):].split(b'\0') if x.endswith(b'.mst')]
+z = b[:end + 12]; files = [x.decode()[:-4] for x in z[z.rfind(b'announcr.mst'):].split(b'\0') if x.endswith(b'.mst')]
+assert files[-1] == 'shell_music'
 where = dict(zip(files, [t for t in T if t[0] >> 28 == 0 and t[2]]))
 os.makedirs(R + 'data/sound', exist_ok=True)
 for name in sys.argv[4:] or files:

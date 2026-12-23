@@ -52,14 +52,15 @@ PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_pr
     music_tune_yin_yang permanent pf_fat_crusher pf_fat_fire pf_fat_grinder pf_fat_lightning pf_fat_snake
     pf_fat_stomper pf_fat_weight pf_fightfx1 pf_jax pf_scorpion pf_super_arrange pf_super_breaker_buster
     pf_super_doublebomb pf_super_drill pf_super_edger pf_super_freeze pf_super_inviso pf_super_jumble
-    pf_super_kollapse pf_super_levitate pf_super_stack pf_super_storm puzzle shell shell_jukebox'''.split()
+    pf_super_kollapse pf_super_levitate pf_super_stack pf_super_storm puzzle shell shell_jukebox
+    shell_music'''.split()
 
 MOVIES = 'ARCADE CHESS KONQUEST PUZZLE LOGOW TITLEW QUADW OPENINGW'.split()      # those of the menus, and the wide ones of the title loop
 GAMECUBE_MOVIES = 'ARCADE.SFD CHESS.SFD KONQUEST.SFD PUZZLE.SFD LOGON.sfd titlen.sfd quadn.sfd openingn.sfd'.split()        # only narrow ones there
 
 GAMECUBE_FILES = [f for f in PS2_FILES if f != 'permanent_strings'] + ['goro', 'goro_alt', 'shaokahn', 'shaokahn_alt']
 GAMECUBE_SOUNDS = [f for f in PS2_SOUNDS if not re.fullmatch(r'music_tune_.*|music_boss_fight|konq_..\d_mission|announcr_names|fighter_(hotaru|jade|raiden)', f)] + [
-    'c_goro', 'c_shao_kahn', 'fighter_goro', 'fighter_sk', 'shell_music']
+    'c_goro', 'c_shao_kahn', 'fighter_goro', 'fighter_sk']
 
 # The videos in the Krypt's koffins, which the Kontent pages play. Both discs have them under the same names.
 KRYPT_MOVIES = '''V_MK4FLY V_MKDASK V_MKDATV V_MKDRSB V_MKDTPC V_MKDTRE V_MKDTRL V_MKDTRS V_MKD_OA V_MKMOUT V_MKMPRO V_MKMSZD
@@ -67,7 +68,7 @@ KRYPT_MOVIES = '''V_MK4FLY V_MKDASK V_MKDATV V_MKDRSB V_MKDTPC V_MKDTRE V_MKDTRL
 CARD_MOVIES = 'VTC_BARA VTC_GORO VTC_JAX VTC_KITA VTC_RAID VTC_SCOR VTC_SHUJ VTC_SIND VTC_SONY VTC_SUBZ'.split()
 
 BOSS_FILES = '''goro goro_alt shaokahn shaokahn_alt mk_chess misc_anims_list fatalityanims pselect screen_engine dairou dairou_alt kenshi
-    kenshi_alt subzero subzero_alt'''.split()        # all that tools/bosses.py looks into
+    kenshi_alt subzero subzero_alt msel_art'''.split()        # all that tools/bosses.py looks into
 BOSS_SOUNDS = 'c_goro c_shao_kahn fighter_goro fighter_sk announcr'.split()
 
 def say(text): print('==', text, flush=True)

@@ -74,7 +74,8 @@ The PS2 disc does not have them. We compared every script that both discs have, 
 
 - Their models, animations and voices are the GameCube's, so their textures are a little softer than the others'.
 - The announcer's lines for them come from the GameCube too.
-- Character select uses the GameCube's layout, because the PS2's has 24 places and this one has 27: the two of them and a random fighter. Pictures come from the PS2 wherever it has the same one. The fighters are in the GameCube's order.
+- Character select uses the GameCube's layout, because the PS2's has 24 places and this one has 27: the two of them and a random fighter. Pictures come from the PS2 wherever it has the same one. The fighters are in the GameCube's order. The sky, its lightning and the turning light behind VS are the PS2's, because the GameCube's screen does without most of their movement.
+- The main menu shows a random fighter you can play. The PS2 has no large picture of these two, so theirs is the GameCube's.
 - Three finishing moves have another version for when Goro is the loser: one each of Dairou's, Kenshi's and Sub-Zero's. Those come from the GameCube. Its other small changes to scripts stay out, so the PS2's 24 fighters play as they do on the PS2.
 
 ## How setup works
@@ -178,7 +179,7 @@ Drawn weapons reflect a small picture with two bright bands. The PS2 always comp
 
 ## Sound
 
-`src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the disc's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the PS2 disc's scripts are its own. `tools/sounds.py` finds most translations by name; the arenas' music is in one bank on the GameCube and one for each arena on the PS2, so those are matched by their order. Yin Yang Island's C code asks for its music that way: one tune by day, one in the dark.
+`src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the disc's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the PS2 disc's scripts are its own. `tools/sounds.py` finds most translations by name; the arenas' music is in one bank on the GameCube and one for each arena on the PS2, so those are matched by their order. The GameCube also keeps the music of character select, Puzzle Kombat and the Dragon King's fight together in one bank that the PS2 does not have. There, each is in the bank of its own part of the game. Yin Yang Island's C code asks for its music that way: one tune by day, one in the dark.
 
 ## Glows from hits and projectiles
 
@@ -213,12 +214,20 @@ In the Beetle Lair, the corridor behind the closed door runs behind the windows 
 These are the game's own code. The menu engine reads the disc's screen files, so layout, letters, pictures and sounds are the disc's. Character select is the exception: it has [the GameCube's layout](#goro-and-shao-kahn-beside-the-ps2s-fighters) with either disc.
 
 - **From one screen to the next**, the console took down everything it had built and kept some of its variables. We put all of the game's memory back to how it was at the start and carry over what the console kept (`src/flow.c`, and `OUTLIVES` in the game's code). A screen therefore cannot be disturbed by the one before it. If something is forgotten between screens, look there first.
-- **Shape.** Menus, endings and credits were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Fights, the opponent tower and the champion picture fill it. Over a fight, the pause menu's dimming covers the full width.
+- **Shape.** Menus were made for a 4:3 screen, and most of their pictures end just past its sides. In a wide window they fill the width, and nothing is stretched out of shape. At 4:3 the layout is the original's.
+  - Lists, dialogs and grids keep their size and stay in the middle. On the main menu, the banner and the list stand at the left edge and the fighter at the right one. The half-hidden pills on the select screens stay at the edges.
+  - Clouds and mist repeat further out, plain shades reach the edge, and painted scenery goes on in a mirror. On the options pages the building stands at the right edge, and the mountains and the lake go on to the left.
+  - `Places` in `src/screens.cpp` says which picture does what, and `native_widen` in `src/sprites.c` does it.
+  - Windows wider than 16:9 show the menus at 16:9 in the middle. The scenery would need too much mirroring to fill them.
+  - Fights, the opponent tower and the champion picture fill any width. Endings, title pages and Kontent's full pages stay 4:3, because each is one finished picture. Over a fight, the pause menu's dimming covers the full width.
 - **Arcade mode** is the original's from the tower to the ending and the credits, with its difficulty steps, continue screen, clock and koins.
 - We compared one fight with an idle player against the PS2 version at the default difficulty. The computer took health at about the same pace: a quarter to a half in 40 seconds.
 - All 26 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
 - Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
-- Entries for parts that are not ported yet are still in the menus. Choosing one leads back to the main menu. So does the PS2's Area 51 demo, which is a separate PS2 program.
+- Entries for parts that are not ported yet are still in the menus. Choosing one leads back to the main menu.
+- The PS2's Kontent list has a demo of another game, Area 51. The GameCube's leaves it out and moves the credits up, and we do the same to the PS2's (`KontentList` in `src/screens.cpp`).
+- **Edges.** Cut-out pictures have a colour, mostly white or black, where nothing shows. Enlarging them for a modern screen mixed it into their edges, as thin pale lines on roofs and hills. The renderer now gives those dots the colour of the picture next to them (`clean_edges` in `src/renderer.c`).
+- **Fighting style names** at the start of a fight are skipped while a loading picture is still up. Ours could end a moment after the fight began, so the fight now waits for it.
 
 ### Finishing moves in the move list
 

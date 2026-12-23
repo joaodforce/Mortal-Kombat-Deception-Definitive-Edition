@@ -7,8 +7,11 @@
 #include "mwScreenEngine/ScreenSet.h"
 #include "mwScreenEngine/ScreenText.h"
 #include "mwScreenEngine/ScreenUtil.h"
+#include "places.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 extern "C" { void* game_alloc(size_t size); void game_free(void* p); }
 
@@ -20,6 +23,106 @@ void operator delete(void* p) throw() { game_free(p); }
 typedef unsigned int Off;       /* an offset from the start of its screen; 0 is nothing */
 
 namespace {
+
+/* The menus on a wide screen. Their pictures reach a little past a 4:3 screen, as televisions cut off more or less of the edges. To
+   go on from there, plain shades are pulled wider, clouds that repeat repeat again, and painted scenery is mirrored: nothing is
+   stretched out of shape. Lists and figures at the edges of a 4:3 screen stay at the edges. The numbers go to pad04, which the
+   original leaves unused, and native_widen in sprites.c acts on them. */
+class Places {
+    static bool one_of(const char* name, const char* const* all) { for (; *all; all++) if (!strcasecmp(name, *all)) return true; return false; }
+    static bool shows(const SEObject_t* o, const char* picture, float x, float* at) {       /* and how far right it starts */
+        if (o->typeTag == kScreenTagPOLY) {
+            const SEPoly_t* p = (const SEPoly_t*)o;
+            if (p->textureString == 0 || strcasecmp(p->textureString, picture)) return false;
+            *at = x + p->positions[0].x;
+            return true;
+        }
+        if (o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) return false;
+        if (o->transform) x += o->transform->translation.x;
+        for (int i = 0; o->children && i < o->children->count; i++) if (shows((const SEObject_t*)o->children->entries[i], picture, x, at)) return true;
+        return false;
+    }
+
+public:
+    static int of(const SEPoly_t* p) {
+        static const char *const shades[] = {"8x8", "black_tint", 0}, *const tiles[] = {"layer_10_8bit", "longCloudBank", "cloudLayer2", "mistLayer", 0},
+            *const scenery[] = {"kontent_bkgd", "topClouds", "bg_mountains_a", "bg_mountains_b", "waterLeft", "lakeMountains",
+                "sky_left", "sky_right", "house", "tree", "dippyHill", "waterfall", "waterBacking_left", "waterBacking_right", "waterMove_left", "waterMove_right",
+                "controllerLback1", "controllerLback2", "bgAnim_largeTemple1", "bgAnim_largeTemple2", 0},
+            *const strips[] = {"mountains_wide", "waterLeft_wide", 0};      /* the few dots beyond a 4:3 screen, where the mirrored picture is now */
+        if (p->textureString == 0) return 0;
+        if (one_of(p->textureString, shades)) return PLACE_SHADE;
+        if (one_of(p->textureString, tiles)) return PLACE_TILES;
+        if (one_of(p->textureString, strips)) return PLACE_STRIP;
+        /* the menu's courtyard is in two halves, and only the right one grows lighter and darker: the fighter stood before the join */
+        if (!strcasecmp(p->textureString, "light1") || !strcasecmp(p->textureString, "dark1")) return PLACE_MIRROR | PLACE_LEADS;
+        if (!strcasecmp(p->textureString, "light2") || !strcasecmp(p->textureString, "dark2")) return PLACE_MIRROR | PLACE_FOLLOWS;
+        if (!strcasecmp(p->textureString, "pf_floor")) return PLACE_MIRROR | PLACE_STRIP;       /* its side pieces are of another brightness */
+        if (one_of(p->textureString, scenery)) return PLACE_MIRROR;
+        return 0;
+    }
+    static bool only(const SEObject_t* o, const char* picture) {
+        if (o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) return o->typeTag == kScreenTagPOLY && ((const SEPoly_t*)o)->textureString && !strcasecmp(((const SEPoly_t*)o)->textureString, picture);
+        for (int i = 0; o->children && i < o->children->count; i++) if (!only((const SEObject_t*)o->children->entries[i], picture)) return false;
+        return true;
+    }
+    static bool says(const SEObject_t* o) {         /* any text */
+        if (o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) return o->typeTag == kScreenTagTEXT;
+        for (int i = 0; o->children && i < o->children->count; i++) if (says((const SEObject_t*)o->children->entries[i])) return true;
+        return false;
+    }
+    static bool lake(const SEObject_t* o) { float at; return shows(o, "lakeMountains", 0, &at); }
+    static void range(const SEPoly_t* p, bool y, float* from, float* to) {
+        for (int i = 0; i < 4; i++) {
+            float at = y ? p->positions[i].y : p->positions[i].x;
+            if (i == 0 || at < *from) *from = at;
+            if (i == 0 || at > *to) *to = at;
+        }
+    }
+    static void joins(SEObject_t* o) {       /* pictures that already go on in the next one */
+        if ((o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) || !o->children) return;
+        for (int i = 0; i < o->children->count; i++) {
+            SEPoly_t* a = (SEPoly_t*)o->children->entries[i];
+            if (a->typeTag != kScreenTagPOLY) { joins((SEObject_t*)a); continue; }
+            for (int k = 0; k < o->children->count; k++) {
+                SEPoly_t* b = (SEPoly_t*)o->children->entries[k];
+                float al, ar, at, ab, bl, br, bt, bb;
+                if (b->typeTag != kScreenTagPOLY || !(a->reserved04 & b->reserved04 & PLACE_MIRROR)) continue;
+                range(a, 0, &al, &ar); range(b, 0, &bl, &br); range(a, 1, &at, &ab); range(b, 1, &bt, &bb);
+                if (fabsf(ar - bl) >= 2 || at >= bb - 2 || bt >= ab - 2) continue;
+                if (br - bl < 100) b->reserved04 = PLACE_STRIP;         /* a narrow end piece that does not match, on the chess screen */
+                else { a->reserved04 |= PLACE_NOT_RIGHT; b->reserved04 |= PLACE_NOT_LEFT; }
+            }
+        }
+    }
+    static void bars(SEObject_t* o, float x) {      /* the pills half out of sight at both sides of the select screens */
+        float at;
+        if ((o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) || !shows(o, "bars", x, &at)) return;
+        if (only(o, "bars")) { o->pad04 = at < 0 ? PLACE_LEFT : PLACE_RIGHT; return; }
+        if (o->transform) x += o->transform->translation.x;
+        for (int i = 0; o->children && i < o->children->count; i++) bars((SEObject_t*)o->children->entries[i], x);
+    }
+    static void edges(SEScreen_t* s, const char* name) {
+        SEObject_t* all = s->objects && s->objects->children && s->objects->children->count ? (SEObject_t*)s->objects->children->entries[0] : 0;
+        bool menu = !strcmp(name, "m_mode_select"), select = !strcmp(name, "p_select") || !strcmp(name, "p_arena") || !strcmp(name, "p_practice") || !strcmp(name, "bg_player_select") || !strcmp(name, "bg_arena") || !strcmp(name, "pf_player_select") || !strcmp(name, "pf_arena");
+        bool options = !strncmp(name, "op_", 3);
+        if (s->objects) joins(s->objects);
+        if (select && s->objects) bars(s->objects, 0);
+        if (!menu && !options) return;
+        for (int k = 0; k < 2; k++) {
+            SEElements_t* list = k ? (all && all->typeTag != kScreenTagPOLY ? all->children : 0) : s->objects->children;
+            for (int i = 0; list && i < list->count; i++) {
+                SEObject_t* o = (SEObject_t*)list->entries[i];
+                float at;
+                if (o == all && k == 0) continue;
+                if (menu && (shows(o, "bannerTop", 0, &at) || i == 9)) o->pad04 = PLACE_LEFT;       /* the banner and the list */
+                if (menu && i == 6) o->pad04 = PLACE_RIGHT;     /* the fighter */
+                /* the lake: its building stands at the right edge, and the water and the mountains go on to the left */
+                if (options && k == 1 && lake(all) && !shows(o, "kontent_titleBar", 0, &at) && !says(o)) o->pad04 |= PLACE_RIGHT;
+            }
+        }
+    }
+};
 
 struct Reader {
     unsigned char* base;
@@ -104,7 +207,7 @@ struct Reader {
         switch (word(at)) {
         case kScreenTagOBJ: case kScreenTagGROP: {
             SEObject_t* o = make<SEObject_t>(at);
-            memcpy(o, base + at, 8);
+            o->typeTag = word(at);
             o->flags = word(at + 12);
             o->events = events(word(at + 16));
             if (word(at + 20)) { o->transform = (SETransform*)game_alloc(sizeof(SETransform)); memcpy(o->transform, base + word(at + 20), sizeof(SETransform)); }
@@ -118,14 +221,15 @@ struct Reader {
         }
         case kScreenTagPOLY: {
             SEPoly_t* p = make<SEPoly_t>(at);
-            memcpy(p, base + at, 8);
+            p->typeTag = word(at);
             memcpy(&p->flags, base + at + 12, 0x70 - 12);
             p->textureString = text(word(at + 0x70));
+            p->reserved04 = Places::of(p);
             return (SEBaseElement_t*)p;
         }
         case kScreenTagTEXT: {
             SEText_t* t = make<SEText_t>(at);
-            memcpy(t, base + at, 8);
+            t->typeTag = word(at);
             t->unk0c = word(at + 12);
             t->string0 = text(word(at + 16)); t->string1 = text(word(at + 20));
             memcpy(&t->posX, base + at + 24, 26);
@@ -133,7 +237,7 @@ struct Reader {
         }
         default: {      /* a particle or a model: numbers after the first three words */
             SEBaseElement_t* e = make<SEBaseElement_t>(at, 64);
-            memcpy(e, base + at, 8);
+            memcpy(e, base + at, 8);        /* the second is a model's name */
             memcpy(e + 1, base + at + 12, 64);
             return e;
         }
@@ -483,6 +587,49 @@ void add_options(SEScreen_t* s) {
     ExtraOption::video_page(s);
 }
 
+/* The PS2's Kontent list has a trailer for another game, Area 51, as its last line but one. The GameCube's leaves it out: KREDITS takes
+   its place, and the last line goes. The lines are the main menu's own, given other texts, so it is what happens to them that changes. */
+class KontentList {
+    enum { ONLY_IF = 0x2AF9, SET_TEXT = 0x2AFA, VISIBLE = 0x3F0, ENABLED = 0x403 };
+    typedef void Visit(SEObject_t* o, SEEvent_t* e, SEObject_t** lines);
+
+    static void each_event(SEObject_t* o, Visit* visit, SEObject_t** lines) {
+        if (o == 0 || (o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP)) return;
+        for (int i = 0; o->events && i < o->events->count; i++) if (o->events->events[i]) visit(o, (SEEvent_t*)o->events->events[i], lines);
+        for (int i = 0; o->children && i < o->children->count; i++) each_event((SEObject_t*)o->children->entries[i], visit, lines);
+    }
+    static const char* new_text(const SEAction_t* a) { return a->actionType == SET_TEXT && a->attrs && a->attrs->count > 1 && a->attrs->attributes[1]->type == 4 ? (const char*)a->attrs->attributes[1]->value : 0; }
+    static void find(SEObject_t* o, SEEvent_t* e, SEObject_t** lines) {
+        for (unsigned int k = 0; k < e->actionCount; k++) if (const char* t = new_text(&e->actions[k])) {
+            if (!strcmp(t, "button7kontent_text")) lines[0] = o;
+            if (!strcmp(t, "button8kontent_text")) lines[1] = o;
+        }
+    }
+    static void shorten(SEObject_t* o, SEEvent_t* e, SEObject_t** lines) {
+        bool in_list = false;
+        for (unsigned int k = 0; k < e->actionCount; k++) {
+            SEAction_t* a = &e->actions[k];
+            const char* t = new_text(a);
+            if (a->actionType == ONLY_IF) in_list = false;
+            if (t && !strcmp(t, "kontent_submenu_AREA_51_DEMO")) { a->attrs->attributes[1]->value = (size_t)"CREDITS"; in_list = true; }
+            if (in_list && (a->actionType == VISIBLE || a->actionType == ENABLED) && a->attrs->attributes[0]->value == (size_t)lines[1]) a->attrs->attributes[1]->value = 0;
+        }
+    }
+
+public:
+    static void without_trailer(SEScreen_t* s) {
+        SEObject_t* lines[2] = {0, 0};
+        each_event(s->objects, find, lines);
+        if (lines[0] == 0 || lines[1] == 0 || lines[0] == lines[1]) return;
+        each_event(s->objects, shorten, lines);
+        for (int i = 0; i < lines[0]->events->count; i++) for (int j = 0; j < lines[1]->events->count; j++) {     /* what it says and where it leads */
+            SEEvent_t *to = (SEEvent_t*)lines[0]->events->events[i], *from = (SEEvent_t*)lines[1]->events->events[j];
+            if (to && from && to->id == from->id && to->actionCount == from->actionCount && to->actionCount && to->actions[0].actionType == ONLY_IF && from->actions[0].actionType == ONLY_IF)
+                memcpy(to->actions, from->actions, to->actionCount * sizeof *to->actions);
+        }
+    }
+};
+
 }
 
 /* a line of some menu lights up */
@@ -521,6 +668,8 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         SEScreen_t** to = &made->screens[i];
         *to = r.screen();
         if (!strcmp(made->names[i], "op_options")) add_options(*to);
+        Places::edges(*to, made->names[i]);
+        if (!strcmp(made->names[i], "m_mode_select")) KontentList::without_trailer(*to);
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);

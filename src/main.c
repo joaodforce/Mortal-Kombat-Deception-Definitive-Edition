@@ -289,7 +289,7 @@ extern void computer_skill(int difficulty);
 static int menus;       /* the game's screens lead to each other; 0: the command line says who fights */
 static int moved_on(void) {
     if (!flow_changed()) return 0;
-    if (menus) renderer_narrow(!flow_is_wide());
+    if (menus) renderer_narrow(flow_shape());
     return 1;
 }
 

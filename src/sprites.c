@@ -5,6 +5,7 @@
 #include "platform/display_metrics.h"
 #include "platform/fast_rw.h"
 #include "rw/rwcore_types.h"
+#include "places.h"
 #include "scene.h"
 #include <math.h>
 #include <stdio.h>
@@ -44,6 +45,52 @@ extern int flow_is_puzzle(void);
 int puzzle_side(void) { return flow_is_puzzle() ? (screen_width - 640) / 2 : 0; }
 void native_menu_layer(int on) { menu_side = on ? (screen_width - 640) / 2 : puzzle_side(); }
 
+/* Menus of our own shape: their backgrounds reach the sides of a wider screen, and some of their parts stand at its edges.
+   screens.cpp says which when it reads them (pad04 of each part): */
+static int fill;            /* how far the screen goes on beyond the 640 on either side; 0: a 4:3 screen, or a menu over a fight */
+int native_place;
+void menus_fill(int on) { fill = on ? (screen_width - 640) / 2 : 0; }
+int native_aside(void) { return native_place & PLACE_LEFT ? -fill : native_place & PLACE_RIGHT ? fill : 0; }
+void native_widen(Pfx2dObj* o) {
+    Pfx2dVert* v = o->verts;
+    float start = -fill - 1 - native_aside(), end = 641 + fill - native_aside(), l = v[0].x, r = v[0].x, low = v[0].y, high = v[0].y, u[2] = {0, 0};
+    o->native_more = 0;
+    if (fill == 0) return;
+    static Pfx2dVert first;
+    if (native_place & PLACE_LEADS) first = v[0];
+    if (native_place & PLACE_FOLLOWS) for (int i = 0; i < 4; i++) { v[i].r = first.r; v[i].g = first.g; v[i].b = first.b; v[i].a = first.a; }
+    for (int i = 1; i < 4; i++) { l = fminf(l, v[i].x); r = fmaxf(r, v[i].x); low = fminf(low, v[i].y); high = fmaxf(high, v[i].y); }
+    for (int i = 0; i < 4; i++) u[v[i].x == r] = v[i].u;
+    for (int i = 0; i < 4; i++) if (v[i].x != l && v[i].x != r) {       /* turned: corners beyond a 4:3 screen keep as far from the edge */
+        int shade = native_place & PLACE_SHADE && r - l > 320;
+        for (int k = 0; k < 4; k++) v[k].x += shade && v[k].x < -20 ? -fill : shade && v[k].x > 640 ? fill : native_aside();
+        return;
+    }
+    if (l == r) return;
+    float to_l = l, to_r = r, each = 0;
+    if ((native_place & PLACE_STRIP && (!(native_place & PLACE_MIRROR) || r <= 20 || l >= 620)) || (native_place & PLACE_SHADE && r - l < 100 && (r <= 0 || l >= 640))) {        /* or parked there */
+        for (int i = 0; i < 4; i++) v[i].a = 0;
+        return;
+    }
+    if (native_place & PLACE_SHADE && o->tex_w <= 32) {     /* larger: a picture was put in its place */
+        if (l >= 640 && high - low > 470) { for (int i = 0; i < 4; i++) v[i].a = 0; return; }       /* it hid the end of the background */
+        if (l > start && l <= -20) to_l = start;
+        if (r < end && r >= 660) to_r = end;
+    }
+    if (native_place & PLACE_TILES) {
+        each = (u[1] - u[0]) / (r - l);
+        if (l <= 110) to_l = fminf(l, start);
+        if (r >= 590) to_r = fmaxf(r, end);
+    }
+    for (int i = 0; i < 4; i++) {
+        int right = v[i].x == r;
+        v[i].x = right ? to_r : to_l;
+        v[i].u += each * (right ? to_r - r : to_l - l);
+        v[i].x += native_aside();
+    }
+    if (native_place & PLACE_MIRROR) o->native_more = (l > start && l <= 45 && !(native_place & PLACE_NOT_LEFT)) | (r < end && r >= 600 && !(native_place & PLACE_NOT_RIGHT)) << 1;
+}
+
 static void on_screen(SpriteVertex* v, float x, float y) {
     v->pos[0] = (x + menu_side) / screen_width; v->pos[1] = y / screen_height; v->pos[2] = 0;
 }
@@ -78,7 +125,7 @@ void native2d_end_render(void) {}
 void native2d_set_renderstate(void) {}
 void native2d_reset_renderstate(void) {}
 void native2d_instance_geometry(Pfx2dObj* o) {}         /* native2d_draw works it out */
-void native2d_init_object(Pfx2dObj* o) { memset(o->gpu, 0, sizeof o->gpu); o->alpha_texture = 0; o->native_keep = 0; }
+void native2d_init_object(Pfx2dObj* o) { memset(o->gpu, 0, sizeof o->gpu); o->alpha_texture = 0; o->native_keep = o->native_more = 0; }
 
 void native2d_draw(Pfx2dObj* o) {
     const RwRaster* r = o->texture->raster;
@@ -94,13 +141,24 @@ void native2d_draw(Pfx2dObj* o) {
         float least = 1, most = 0;
         for (int i = 0; i < 4; i++) { least = fminf(least, v[i].pos[0]); most = fmaxf(most, v[i].pos[0]); }
         float side = (menu_side + 1.0f) / screen_width;
-        if (most <= side || least >= 1 - side) return;      /* parked out of sight on a 4:3 screen */
+        if (!fill && (most <= side || least >= 1 - side)) return;       /* parked out of sight on a 4:3 screen */
         if (least <= side && most >= 1 - side) for (int i = 0; i < 4; i++) v[i].pos[0] = v[i].pos[0] < 0.5f ? 0 : 1;
     }
     else {                  /* and so does a flash, which starts at the left edge */
         float least = 1, most = 0;
         for (int i = 0; i < 4; i++) { least = fminf(least, v[i].pos[0]); most = fmaxf(most, v[i].pos[0]); }
         if (least <= 0 && most < 1 && most * screen_width >= 640) for (int i = 0; i < 4; i++) v[i].pos[0] = v[i].pos[0] < 0.3f ? 0 : 1;
+    }
+    for (int side = 0; side < 2; side++) if (o->native_more & 1 << side) {      /* mirrored over and over up to the edge */
+        SpriteVertex a[4], b[4];
+        float l = fminf(fminf(v[0].pos[0], v[1].pos[0]), v[2].pos[0]), r = fmaxf(fmaxf(v[0].pos[0], v[1].pos[0]), v[2].pos[0]), at = side ? r : l;
+        memcpy(a, v, sizeof a);
+        for (int n = 0; n < 8 && (side ? at < 1 : at > 0); n++) {       /* each corner stays where the last picture ended, or goes to its other side */
+            memcpy(b, a, sizeof b);
+            for (int i = 0; i < 4; i++) b[i].pos[0] = 2 * at - a[i].pos[0];
+            sprite_add(layer, o->texture, blend_from, blend_to, b);
+            memcpy(a, b, sizeof a); at += side ? r - l : l - r;
+        }
     }
     float drawn = fabsf(v[2].pos[0] - v[1].pos[0]) * screen_width;
     if (o->native_keep && drawn > w) {        /* two parts: the kept columns, on the side where the picture begins, and the stretched rest */
