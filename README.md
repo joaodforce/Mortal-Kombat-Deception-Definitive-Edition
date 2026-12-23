@@ -6,9 +6,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 ## What works today
 
-This is an early version, not the whole game: one-on-one fights with all 26 fighters in all 22 arenas, against the computer or another person, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music. The original's character select, arena picker, pause menu and move list work.
+Arcade mode, from the main menu up the opponent tower to the ending and credits, plus versus and practice. All 26 fighters and all 22 arenas are open, with weapons, throws, blood, fatalities, hara-kiris, sound and music. Player profiles, options, the pause menu, move lists and the title videos work, and your progress is saved.
 
-There is no main menu, opponent tower or other game mode.
+Konquest, Chess Kombat, Puzzle Kombat, the Krypt and online play are in the menu but not ported yet.
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 
@@ -64,12 +64,14 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
 
 After updating with `git pull`, run steps 3 and 4 again.
 
-This opens the character select against the computer. A second player joins there by pressing Start.
+The game starts as the original does, with its logos and title. A second player joins on the character select screen by pressing Start.
 
 | Option | What it does |
 |---|---|
+| `--screen 1` | Straight to the main menu |
+| `--select` | Straight to character select against the computer |
 | `--versus` | Character select for two players |
-| `--skill 0` to `--skill 4` | How hard the computer fights; 2 is the original's default |
+| `--skill 0` to `--skill 4` | With `--fight`: how hard the computer fights, 2 being the original's default. In the menus, use Game Options |
 | `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data` |
 | `--deep-blacks` | Darker blacks than the PS2 version |
 

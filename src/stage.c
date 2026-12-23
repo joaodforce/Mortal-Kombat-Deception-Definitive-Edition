@@ -63,6 +63,7 @@ static RwFrame* find_skeleton(RwFrame* frame, void* found) {
 static void publish(void) {
     for (int k = 0; k < fighter_count; k++) {
         Fighter* f = &fighters[k];
+        if (f->object == 0) continue;
         for (int i = 0; i < f->model.bone_count; i++) {
             RwMatrix m;
             RwMatrixMultiply(&m, &f->skin->skinToBoneMatrices[i], &f->skeleton->pMatrixArray[i]);
@@ -180,7 +181,16 @@ int stage_adopt(int which, MkObj* object, AnimPdata* anim) {
     if (which >= fighter_count) fighter_count = which + 1;
     return 1;
 }
-void stage_publish(void) { publish(); }
+/* A fighter can be there alone, as on the ladder, and can be put in another's place. */
+static void adopt_new(void) {
+    for (int i = 0; i < 2; i++) {
+        PlyrInfo* p = &g_game_info.players[i];
+        MkObj* now = p->mirror_a && p->mirror_a->hdr.instance && p->pdata ? p->mirror_a : 0;
+        if (now == fighters[i].object) continue;
+        if (now && p->pdata->anim_proc) stage_adopt(i, now, (AnimPdata*)pdata_of_proc(p->pdata->anim_proc)); else fighters[i].object = 0;
+    }
+}
+void stage_publish(void) { adopt_new(); publish(); }
 
 /* Loads a fighter; the stance may be named, or the first one found is used. */
 int stage_start(const char* path, const char* stance_name, int palette) {
@@ -314,5 +324,5 @@ int stage_dump(int which, const char* path) {
     return 1;
 }
 
-SceneModel* stage_model(int which) { return which < fighter_count ? &fighters[which].model : 0; }
+SceneModel* stage_model(int which) { return which < fighter_count && fighters[which].object ? &fighters[which].model : 0; }
 SceneLights* stage_lights(void) { return &lights; }

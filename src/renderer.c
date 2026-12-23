@@ -11,6 +11,7 @@
 #include <string.h>
 #include "host_data.h"
 #include "scene.h"
+#include "movies.h"
 #include "shaders/built.h"
 #ifdef _WIN32
 #include "windows_host.h"
@@ -337,41 +338,50 @@ static SDL_GPUBuffer* make_buffer(SDL_GPUBufferUsageFlags usage, const void* dat
     return b;
 }
 
-static SDL_GPUTexture* make_texture(const unsigned char* pixels, int w, int h) {
-    static const unsigned char white[4] = {255, 255, 255, 255};
-    SDL_GPUTextureCreateInfo info = {0};
+static void fill_texture(SDL_GPUTexture* texture, const unsigned char* pixels, int w, int h, int again) {
     SDL_GPUTransferBuffer* own;
     SDL_GPUTextureTransferInfo from = {0};
     SDL_GPUTextureRegion to = {0};
+    SDL_GPUTransferBufferLocation at = stage(pixels, w * h * 4, &own);
+    from.transfer_buffer = at.transfer_buffer; from.offset = at.offset;
+    to.texture = texture; to.w = w; to.h = h; to.d = 1;
+    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(loading);
+    SDL_UploadToGPUTexture(pass, &from, &to, again);
+    SDL_EndGPUCopyPass(pass);
+    if (w > 1 || h > 1) SDL_GenerateMipmapsForGPUTexture(loading, texture);
+    if (own) SDL_ReleaseGPUTransferBuffer(gpu, own);
+}
+
+static SDL_GPUTexture* make_texture(const unsigned char* pixels, int w, int h) {
+    static const unsigned char white[4] = {255, 255, 255, 255};
+    SDL_GPUTextureCreateInfo info = {0};
     if (pixels == 0) { pixels = white; w = h = 1; }
     info.format = SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM;
     info.usage = SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
     info.width = w; info.height = h; info.layer_count_or_depth = 1;
     for (int m = w > h ? w : h; m; m >>= 1) info.num_levels++;
     SDL_GPUTexture* texture = SDL_CreateGPUTexture(gpu, &info);
-    SDL_GPUTransferBufferLocation at = stage(pixels, w * h * 4, &own);
-    from.transfer_buffer = at.transfer_buffer; from.offset = at.offset;
-    to.texture = texture; to.w = w; to.h = h; to.d = 1;
-    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(loading);
-    SDL_UploadToGPUTexture(pass, &from, &to, false);
-    SDL_EndGPUCopyPass(pass);
-    if (info.num_levels > 1) SDL_GenerateMipmapsForGPUTexture(loading, texture);
-    if (own) SDL_ReleaseGPUTransferBuffer(gpu, own);
+    fill_texture(texture, pixels, w, h, 0);
     return texture;
 }
 
-static struct { const unsigned char* pixels; SDL_GPUTexture* texture; } *known;
+static struct { const unsigned char* pixels; SDL_GPUTexture* texture; int changed; } *known;
 static int known_count;
 static ModelBuffers** sent;
 static int sent_count;
 
 /* Scenery parts share pictures, so each is sent once. */
 static SDL_GPUTexture* shared_texture(const unsigned char* pixels, int w, int h) {
-    for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) return known[i].texture;
+    for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) {
+        if (known[i].changed) { known[i].changed = 0; fill_texture(known[i].texture, pixels, w, h, 1); }
+        return known[i].texture;
+    }
     known = realloc(known, (known_count + 1) * sizeof *known);
-    known[known_count].pixels = pixels;
+    known[known_count].pixels = pixels; known[known_count].changed = 0;
     return known[known_count++].texture = make_texture(pixels, w, h);
 }
+
+void renderer_changed(const unsigned char* pixels) { for (int i = 0; i < known_count; i++) if (known[i].pixels == pixels) known[i].changed = 1; }
 
 /* A material can change its picture while the game runs, as flames do. */
 static void follow_pictures(SceneModel* model) {
@@ -848,6 +858,26 @@ static void finish(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFo
     SDL_EndGPURenderPass(pass);
 }
 
+/* A video fills the picture, as far as its own shape allows. */
+static int draw_film(SDL_GPUCommandBuffer* c) {
+    static SDL_GPUTexture* film;
+    static int film_w, film_h, shown;
+    int w, h, turn;
+    const unsigned char* pixels = film_picture(&w, &h, &turn);
+    if (pixels == 0) return 0;
+    if (film == 0 || w != film_w || h != film_h) { if (film) SDL_ReleaseGPUTexture(gpu, film); film = make_texture(pixels, film_w = w, film_h = h); }
+    else if (turn != shown) fill_texture(film, pixels, w, h, 1);
+    shown = turn;
+    send_loaded();
+    SDL_GPUBlitInfo b = {0};
+    float shape = film_shape(), across = SDL_min(width, height * shape), down = across / shape;
+    b.source.texture = film; b.source.w = w; b.source.h = h;
+    b.destination.texture = resolved; b.destination.x = (Uint32)((width - across) / 2); b.destination.y = (Uint32)((height - down) / 2); b.destination.w = (Uint32)across; b.destination.h = (Uint32)down;
+    b.load_op = SDL_GPU_LOADOP_CLEAR; b.clear_color.a = 1; b.filter = SDL_GPU_FILTER_LINEAR;
+    SDL_BlitGPUTexture(c, &b);
+    return 1;
+}
+
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {
     extern int display_off;
     SDL_GPUCommandBuffer* c = SDL_AcquireGPUCommandBuffer(gpu);
@@ -856,7 +886,7 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
         dark = *lights; memset(dark.back, 0, sizeof dark.back); lights = &dark;
         count = 0; sprites_clear(0); sprites_clear(1);
     }
-    draw_scene(c, models, count, lights, vp);
+    if (!draw_film(c)) draw_scene(c, models, count, lights, vp);
     if (window) {
         SDL_GPUTexture* screen; Uint32 w, h;
         if (SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen)

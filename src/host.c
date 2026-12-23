@@ -89,3 +89,4 @@ void set_background_color(int red, int green, int blue, int alpha) {
     background_color.red = red; background_color.green = green; background_color.blue = blue; background_color.alpha = 255;
 }
 int is_pal_mode(void) { return 0; }         /* both discs are the USA ones */
+unsigned int __cntlzw(unsigned int x) { return x ? __builtin_clz(x) : 32; }

@@ -184,15 +184,34 @@ The PS2 game draws every finished picture once more, health bars included, as `p
 
 In the Beetle Lair, the corridor behind the closed door runs behind the windows to its left. Up close, the PS2 shows it as a dark slab outside. We draw it only where it is seen through the doorway, so the windows show sky. This is the only place where we knowingly leave the original's scenery.
 
-## Menus and the computer opponent
+## Menus, arcade mode and profiles
 
-Both are the game's own code. The menu engine reads the disc's screen files, so layout, letters, pictures and sounds are the disc's. Character select is the exception: it has [the GameCube's layout](#goro-and-shao-kahn-beside-the-ps2s-fighters) with either disc.
+These are the game's own code. The menu engine reads the disc's screen files, so layout, letters, pictures and sounds are the disc's. Character select is the exception: it has [the GameCube's layout](#goro-and-shao-kahn-beside-the-ps2s-fighters) with either disc.
 
-- Menus were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Over a fight, the dimming covers the full width.
-- The PS2 shows its opponent tower between fights. Until that is ported, a win leads straight to the next opponent, in a random arena, and the computer gets harder as it would up the tower.
+- **From one screen to the next**, the console took down everything it had built and kept some of its variables. We put all of the game's memory back to how it was at the start and carry over what the console kept (`src/flow.c`, and `OUTLIVES` in the game's code). A screen therefore cannot be disturbed by the one before it. If something is forgotten between screens, look there first.
+- **Shape.** Menus, endings and credits were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Fights and the opponent tower fill it. Over a fight, the pause menu's dimming covers the full width.
+- **Arcade mode** is the original's from the tower to the ending and the credits, with its difficulty steps, continue screen, clock and koins.
 - We compared one fight with an idle player against the PS2 version at the default difficulty. The computer took health at about the same pace: a quarter to a half in 40 seconds.
 - All 26 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
 - Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
+- Entries for parts that are not ported yet are still in the menus. Choosing one leads back to the main menu. So does the PS2's Area 51 demo, which is a separate PS2 program.
+
+### Saving
+
+Profiles and options are saved when the original saves them: every five fights, when you quit to the menu, after an ending, and when you confirm options or a controller layout.
+
+- The game still thinks it writes to a memory card with room for eight profiles, as on the PS2. Behind it is one file of about 12 KB, `profiles.mkd`, in the folder the system gives programs for this: `~/Library/Application Support/Mortal Kombat Deception Definitive Edition` on a Mac, `%APPDATA%` on Windows. With either disc the file is the same.
+- Each save writes a new file first and keeps the one before as `profiles.mkd.old`. A damaged file is put aside and the older one is used.
+- An Apple TV gives apps no lasting files, so there the same data goes into the app's settings, which may hold 500 KB.
+- We skip the screen that lists what was found on the memory cards at the start, because there is only one place to look.
+
+### Videos
+
+The logos, the opening, the trailer and the small moving pictures in the menus are the disc's own files, played by our own decoder (`src/movie_file.c`): MPEG-1 and MPEG-2 pictures with ADX sound at 48 or 32 kHz. Decoding a picture takes about a millisecond on a Mac, so nothing is converted during setup.
+
+- From the PS2 disc we use the wide versions, whatever the window's shape. The GameCube disc has only 4:3 ones.
+- The pictures follow the sound when the two come apart.
+- The GameCube's full-screen videos are MPEG-1 with finer base colours than that format allows. A note inside each file says so. Decoders that do not know it show coarse, glaring blocks.
 
 ## Controls
 
@@ -201,8 +220,8 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` have not been run on Windows yet; the tested program was built on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Game:** the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
-- **Player profiles:** "main menu" in the pause menu goes back to character select for now.
+- **Game:** Konquest, Chess Kombat, Puzzle Kombat, the Krypt and what it unlocks under Kontent, and playing online.
+- **Options:** screen brightness can be changed but does nothing.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
 
 ## Working on it
@@ -217,6 +236,9 @@ Moves and their timing are the original's. A fatality has to be entered within 5
   ```
 
   `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
+- `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits.
+- Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
+- `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri.
 - `--draw-from N` draws every tick from N on, as in play. Use it for anything that changes over time: a test that draws only its last picture missed a fog colour that was never sent to the shader.
 - `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.

@@ -27,6 +27,7 @@ def same(bank, n):          # the end of fightfx1 is numbered 10 lower on the PS
     if bank == 'announcr' and n >= 103: return n - 2 if 105 <= n < 136 else None       # two more names, and what they win with
     return n
 to = [place.get((names[b], same(names[b], n)), -1) for b, n in ((int(g[0]), int(g[1])) for g in gc)]
+to[0x1C06] = place['permanent', 11]          # the tune of the credits: another file there, the same call in both programs
 # Goro and Shao Kahn are on the GameCube only: tools/bosses.py brings them over, with four banks of their own and one for what
 # the announcer calls them. Their sounds are numbered after the PS2's.
 def bring(numbers, name, active, own=False):

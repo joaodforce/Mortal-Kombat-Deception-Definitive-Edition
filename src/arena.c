@@ -270,26 +270,47 @@ static void forget_dead(void) {
 
 static MkObj* load_object(const char* name, int type) { return add_scene_object(load_model(name), type); }
 
-/* The one light for the arena's own boned models. */
-void obj_change_to_skinned_obj_light_list(MkObj* object, LightDef* def) {
-    const Light* l = (const Light*)def;
-    float x = l->angles[0], y = l->angles[1];
-    float d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
-    memcpy(skinned_lights.dir[0], d, sizeof d); memcpy(skinned_lights.color[0], l->color, 12);
-    memcpy(skinned_lights.shine_dir, d, sizeof d);
-    if (object) object->light_flags = 0x400;
+/* Lamps that turn with the camera, so that whoever it looks at is lit from the same side (p_track_cam_ang_y_light). */
+extern float p_track_cam_ang_y_light(void);
+extern MkObj* camera_obj;
+static struct { float *to, x, y; } turning[8];
+static void turn_with_camera(float* to, const float* angles) {
+    int room = -1;
+    for (int i = 0; i < 8; i++) { if (turning[i].to == to) turning[i].to = 0; if (turning[i].to == 0 && room < 0) room = i; }
+    if (angles && room >= 0) { turning[room].to = to; turning[room].x = angles[0]; turning[room].y = angles[1]; }
+}
+static int follows(const Light* l) { return l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light; }
+static void lamp_direction(float d[3], const float* angles) {
+    d[0] = sinf(angles[1]) * cosf(angles[0]); d[1] = -sinf(angles[0]); d[2] = cosf(angles[1]) * cosf(angles[0]);
 }
 
+/* The one light for the arena's own boned models. */
+static void body_lamp(MkObj* object, const float* color, const float* angles, int turns) {
+    lamp_direction(skinned_lights.dir[0], angles);
+    memcpy(skinned_lights.color[0], color, 12);
+    memcpy(skinned_lights.shine_dir, skinned_lights.dir[0], 12);
+    turn_with_camera(skinned_lights.dir[0], turns ? angles : 0);
+    if (object) object->light_flags = 0x400;
+}
 /* A second light for them: either one that reaches them from everywhere or another direction. */
-void obj_add_to_skinned_obj_light_list_with_ambient(MkObj* object, LightDef* def) {
-    const Light* l = (const Light*)def;
-    if (l->type == 1) memcpy(skinned_lights.ambient, l->color, 12);
+static void body_lamp_more(MkObj* object, int type, const float* color, const float* angles, int turns) {
+    if (type == 1) memcpy(skinned_lights.ambient, color, 12);
     else {
-        float x = l->angles[0], y = l->angles[1], d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
         int n = skinned_lights.color[0][0] + skinned_lights.color[0][1] + skinned_lights.color[0][2] > 0;
-        memcpy(skinned_lights.dir[n], d, sizeof d); memcpy(skinned_lights.color[n], l->color, 12);
+        lamp_direction(skinned_lights.dir[n], angles);
+        memcpy(skinned_lights.color[n], color, 12);
+        turn_with_camera(skinned_lights.dir[n], turns ? angles : 0);
     }
     if (object) object->light_flags = 0x400;
+}
+/* An arena's script has lamps as the disc does; the game's own code has addresses of twice the length in them. */
+void script_change_to_skinned_obj_light_list(MkObj* object, const Light* l) { body_lamp(object, l->color, l->angles, 0); }
+void script_add_to_skinned_obj_light_list(MkObj* object, const Light* l) { body_lamp_more(object, l->type, l->color, l->angles, 0); }
+void obj_change_to_skinned_obj_light_list(MkObj* object, LightDef* def) {
+    body_lamp(object, &def->color.red, &((struct LightDefDirectional*)def)->angles.x, def->procFn == p_track_cam_ang_y_light);
+}
+void obj_add_to_skinned_obj_light_list_with_ambient(MkObj* object, LightDef* def) {
+    body_lamp_more(object, def->type, &def->color.red, def->type == 1 ? 0 : &((struct LightDefDirectional*)def)->angles.x, def->procFn == p_track_cam_ang_y_light);
 }
 
 /* Models that the arena's script asks for by name. */
@@ -318,15 +339,6 @@ void* arena_block(const char* name, int* size) {
     return found;
 }
 
-/* Lamps that turn with the camera, so that whoever it looks at is lit from the same side (p_track_cam_ang_y_light). */
-extern float p_track_cam_ang_y_light(void);
-extern MkObj* camera_obj;
-static struct { float *to, x, y; } turning[8];
-static void turn_with_camera(float* to, const Light* l) {
-    int room = -1;
-    for (int i = 0; i < 8; i++) { if (turning[i].to == to) turning[i].to = 0; if (turning[i].to == 0 && room < 0) room = i; }
-    if (l && room >= 0 && l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light) { turning[room].to = to; turning[room].x = l->angles[0]; turning[room].y = l->angles[1]; }
-}
 static void turn_lamps(void) {
     if (camera_obj == 0) return;
     for (int i = 0; i < 8; i++) if (turning[i].to) {
@@ -348,7 +360,7 @@ static void read_lights(Ref refs, float ambient[4], float dir[2][4], float color
         else if (l->type == 3 && dir && n < 2) {
             float x = l->angles[0], y = l->angles[1];
             float d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
-            memcpy(dir[n], d, sizeof d); turn_with_camera(dir[n], l); memcpy(color[n++], l->color, 12);
+            memcpy(dir[n], d, sizeof d); turn_with_camera(dir[n], follows(l) ? l->angles : 0); memcpy(color[n++], l->color, 12);
         } else fprintf(stderr, "a light of type %d is not drawn\n", l->type);
     }
 }
@@ -524,13 +536,15 @@ void scripts_start(void) {
 }
 
 /* The arena's pictures and particle effects, for fights only; bgnd.c does the same. */
+static int arena_number;
+#define ART_SLOT (arena_number == 22 ? 0x18006D : 0x2001E)       /* the tower stays in memory next to an arena */
 static void load_arena_effects(MkObj* back) {
     LoadBgndCtx context = {0};
     CmdScript* before = active_cmdscript;
     const uint32_t* names = WIDE(table->effects);
     if (!objects_update_themselves) return;
-    load_art_section_by_name(0x2001E, WIDE(table->art_name));
-    context.art_id = 0x2001E; context.bgnd_obj = back;
+    load_art_section_by_name(ART_SLOT, WIDE(table->art_name));
+    context.art_id = ART_SLOT; context.bgnd_obj = back;
     active_cmdscript = alloc_cmdscript();
     active_cmdscript->mko = g_game_info.cmdscript;
     for (; names && *names; names++) {
@@ -609,7 +623,7 @@ int arena_load(const char* path, SceneLights* lights) {
     native_missing_ok = 1;
     initialize_bgnd_collisions(g_game_info.section);        /* the walls; the scripts add more */
     load_arena_effects(back);
-    if (g_game_info.section->anims) load_background_anims(g_game_info.section->anims, 0);      /* after the art, which empties their slot first */
+    if (g_game_info.section->anims) load_background_anims(g_game_info.section->anims, arena_number);      /* after the art, which empties their slot first */
     run_script(table->load_script);
     run_script(level->script);
     update_objects();   /* new objects settle on their first update */
@@ -618,6 +632,16 @@ int arena_load(const char* path, SceneLights* lights) {
     return 1;
 }
 
+
+/* The game's load_background: its own code asks for a place, by its number, from a screen's process. */
+int native_load_background(const char* file, int number) {
+    char path[128];
+    snprintf(path, sizeof path, "data/%s", file);
+    g_game_info.bgnd_id = arena_number = number;
+    if (!arena_load(path, stage_lights())) return 0;
+    g_game_info.field_74 = 0;       /* field_08 stays 0: the renderer sees to shadows and reflections, not a second model of each fighter */
+    return 1;
+}
 
 static void list_state(void);
 int objects_update_themselves;          /* the game's own process sees to those in its list */

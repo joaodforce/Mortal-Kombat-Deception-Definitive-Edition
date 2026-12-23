@@ -9,6 +9,7 @@
 #include "runtime/mk_mem.h"
 #include "runtime/wide.h"
 #include "assets.h"
+#include "files.h"
 #include "rw/rwstream.h"
 #include "rw/batextur.h"
 #include <stdio.h>
@@ -17,33 +18,14 @@
 
 /* ---- files ---- */
 
-typedef struct File { char name[64]; unsigned char* data; size_t size; } File;
-static File files[64];
+typedef const DiscFile File;
 static struct { MkHwFileRequest request; File* file; int at; } open_files[10];
 extern void* arena_block(const char* name, int* size);
-
-static File* get_file(const char* name) {
-    char path[128];
-    FILE* f;
-    int i = 0;
-    while (i < 64 && files[i].data && strcmp(files[i].name, name)) i++;
-    if (i == 64) { fprintf(stderr, "too many disc files\n"); return 0; }
-    if (files[i].data) return &files[i];
-    snprintf(path, sizeof path, "data/%s", name);
-    f = fopen(path, "rb");
-    if (f == 0) { fprintf(stderr, "missing disc file %s\n", path); return 0; }
-    fseek(f, 0, SEEK_END); files[i].size = ftell(f); rewind(f);
-    files[i].data = malloc(files[i].size);
-    if (fread(files[i].data, 1, files[i].size, f) != files[i].size) { free(files[i].data); files[i].data = 0; fclose(f); return 0; }
-    fclose(f);
-    snprintf(files[i].name, sizeof files[i].name, "%s", name);
-    return &files[i];
-}
 
 char* pathname_create(const char* name, int kind) { return (char*)name; }
 
 MkHwFileRequest* mk_hwfile_open(const char* name, const char* mode) {
-    File* f = get_file(name);
+    File* f = disc_file(name);
     for (int i = 0; f && i < 10; i++) if (open_files[i].file == 0) { open_files[i].file = f; open_files[i].at = 0; return &open_files[i].request; }
     return 0;
 }
@@ -115,7 +97,7 @@ static Section* add(int handle, MkFileInfo* info) {
     File* f;
     if (info == 0 || get_current_ssf_file() == 0) return 0;
     for (e = get_current_ssf_file() + 1; e->info && strcmp(e->info->name, info->name); e++) {}
-    f = e->info ? get_file(get_current_ssf_file()->info->name) : 0;
+    f = e->info ? disc_file(get_current_ssf_file()->info->name) : 0;
     if (f == 0) { fprintf(stderr, "section %s is not in %s\n", info->name, get_current_ssf_file()->info->name); return 0; }
     s = calloc(1, sizeof *s);
     s->info = info;

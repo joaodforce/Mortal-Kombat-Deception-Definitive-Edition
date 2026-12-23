@@ -1,5 +1,6 @@
 /* Two fighters run by the game's own code: its loader, control loop, moves and reactions (p_game_loop without the
    screens around it). */
+#include "game/mcardmsg.h"
 #include "assets.h"
 #include "runtime/mtRand2.h"
 #include "snapshot.h"
@@ -140,28 +141,34 @@ void fight_camera(float eye[4][4], float window[2]) {
     window[0] = Camera->viewWindow.x; window[1] = Camera->viewWindow.y;
 }
 
-extern void particles_tick(void), match_restart_if_asked(void);
+extern void particles_tick(void), flow_step(void);
 
 /* One tick, a 60th of a second, in the order of the game's main loop. */
 static void finish_for_tests(void);
-static void push_for_tests(void);
+static void push_for_tests(void), win_for_tests(void);
 int finishing_since;     /* the tick a finishing move began, for tests */
 
+void service_game_timers(void);
 void fight_step(void) {
-    match_restart_if_asked();
-    exec_tick_ctr++; game_tick_ctr++;
+    flow_step();
+    exec_tick_ctr++;
+    if (!g_game_info.flag_bits.controller_disable_guard) game_tick_ctr++;       /* not while paused */
     if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */
     for (int i = 0; i < 2; i++) {
         GcPadSlot* pad = &g_game_info.pads[i];
         pad->prev_buttons = pad->buttons;
         pad->buttons = held[i];
         pad->edge = pad->buttons & ~pad->prev_buttons;
+        if (pad->edge && pad->player == 0) assign_player(i);        /* whoever presses something first is player one, or two */
     }
     particles_tick();
     if (getenv("MKD_FINISH")) finish_for_tests();
+    if (getenv("MKD_WIN")) win_for_tests();
     if (getenv("MKD_PUSH")) push_for_tests();
     tell_scripts();
-    unstack_switches();
+    service_game_timers();
+    if (ck_mcard_msg()) mcard_msg_handler();     /* a question that stops everything else */
+    if (!g_game_info.flag_bits.controller_disable_guard) unstack_switches();
     mkproc_dispatch();
     _rwFrameSyncDirty();
     stage_publish();
@@ -191,6 +198,14 @@ static void finish_for_tests(void) {
     xfer_proc(p[by]->idle_proc, kind == 1 ? start_fatality : kind == 2 ? start_2nd_fatality : start_suicide);
 }
 
+/* For tests: MKD_WIN=who wins every round, a second into it. */
+static void win_for_tests(void) {
+    static int fighting;
+    PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    fighting = g_game_info.flag_bits.controllers_disabled || !g_game_info.flag_bits.lens_flare_enabled || p[0]->mirror_a == 0 || p[1]->mirror_a == 0 ? 0 : fighting + 1;
+    if (fighting == 60) p[!atoi(getenv("MKD_WIN"))]->life = 0;
+}
+
 /* For tests: MKD_PUSH=degrees moves the second fighter that way until the arena's walls stop them. */
 static void push_for_tests(void) {
     static float x, z; static int ready;
@@ -203,6 +218,7 @@ static void push_for_tests(void) {
 /* One line on each fighter, for tests. */
 void fight_report(int tick) {
     PlyrInfo* players[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    if (players[0]->mirror_a == 0 || players[1]->mirror_a == 0 || players[0]->pdata == 0 || players[1]->pdata == 0) return;
     printf("%5d", tick);
     for (int i = 0; i < 2; i++) {
         PlyrInfo* p = players[i];

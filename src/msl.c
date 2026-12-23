@@ -188,6 +188,17 @@ static void run_commands(Playing* p) {
     }
 }
 
+enum { FILM = SOUND_RATE };
+static struct { short ring[FILM * 2]; int in, out; float volume; } film;
+void sound_film_start(float volume) { enter(); film.in = film.out = 0; film.volume = volume; leave(); }
+void sound_film(const short* pairs, int count) {
+    enter();
+    for (int i = 0; i < count && film.in - film.out < FILM; i++, film.in++) { film.ring[film.in % FILM * 2] = pairs[2 * i]; film.ring[film.in % FILM * 2 + 1] = pairs[2 * i + 1]; }
+    leave();
+}
+int sound_film_waiting(void) { enter(); int n = film.in - film.out; leave(); return n; }
+int sound_film_heard(void) { enter(); int n = film.out; leave(); return n; }
+
 void sound_mix(float* out, int frames) {
     memset(out, 0, 2 * frames * sizeof *out);
     enter();
@@ -206,6 +217,7 @@ void sound_mix(float* out, int frames) {
             for (int i = 0; i < p->count; i++) if (p->voice[i].on) { slide(&p->voice[i].slide, &p->voice[i].level); mix_voice(p, &p->voice[i], out, n, p->dying); }
             if (p->dying) p->handle = 0;
         }
+        for (int i = 0; i < n && film.out < film.in; i++, film.out++) for (int c = 0; c < 2; c++) out[2 * i + c] += film.ring[(film.out % FILM) * 2 + c] / 32768.0f * film.volume;
         for (int i = 0; i < 2 * n; i++) {           /* rather than cut off what is too loud, bend it */
             float a = fabsf(out[i]);
             if (a > 0.8f) out[i] = copysignf(1 - 0.2f * expf((0.8f - a) / 0.2f), out[i]);
@@ -221,7 +233,7 @@ int sound_playing(void) { int n = 0; enter(); for (int i = 0; i < SOUNDS; i++) n
 void sound_forget(void) {
     enter();
     for (int i = 0; i < SOUNDS; i++) playing[i].dying = 1, playing[i].paused = 0;
-    duck = (Levels){1, 0, 1}; slide_duck.on = slide_everything.on = 0;
+    everything = duck = (Levels){1, 0, 1}; slide_duck.on = slide_everything.on = 0;
     leave();
 }
 

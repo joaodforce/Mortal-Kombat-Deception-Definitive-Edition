@@ -1,0 +1,7 @@
+#ifndef MKD_SAVEFILE_H
+#define MKD_SAVEFILE_H
+#include <stddef.h>
+void save_open(int for_real);       /* once, at the start; otherwise nothing is written, unless MKD_SAVES names a folder */
+int save_read(size_t from, void* to, size_t size);      /* 0: nothing was saved there yet */
+int save_write(size_t at, const void* what, size_t size);
+#endif

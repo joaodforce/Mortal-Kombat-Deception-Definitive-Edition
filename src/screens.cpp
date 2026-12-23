@@ -240,3 +240,5 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
     set->DoneLoadingScreens();
     return 1;
 }
+
+void setMovieHeap(struct _mwMemHeap* heap) {}

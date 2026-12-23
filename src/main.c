@@ -17,8 +17,8 @@ enum { ON_TV = 0 };
 #endif
 #include "host_data.h"
 #include "msl.h"
+#include "savefile.h"
 #include "scene.h"
-#include "snapshot.h"
 
 static float eye_matrix[4][4];
 static int in_arena;
@@ -285,37 +285,11 @@ static void game_view(float vp[4][4], SceneLights* lights, float shape) {
     look_through(eye, window, vp, lights);
 }
 
-extern int get_ladder_position(void);
-/* From the select screen into a fight and back. The game's memory goes back to how it was before either. */
-static float window_shape;
-static int hard = 2;     /* the computer, 0 to 4 */
-static void menu_shape(int menu) { renderer_narrow(menu); screen_shape(menu ? 4 / 3.0f : window_shape); }
-
-static int menus;       /* 1 against the computer, 2 two people; 0: the command line says who fights */
-static int moved_on(SceneLights* lights) {
-    static MenuChoice playing;
-    MenuChoice c;
-    int next = 0, chosen = 0, step = 0, wants;
-    if (!menus) return 0;
-    if (!menu_running()) chosen = menu_choice(&c);
-    wants = chosen ? 0 : fight_wants_menu();
-    if (chosen == 1) next = 1;
-    if (wants == 2 && get_ladder_position() < 7) {      /* a win: the next opponent, a step harder */
-        c = playing;
-        menu_next_opponent(&c); step = get_ladder_position() + 1; next = 1;
-    }
-    if (!next && !wants && !chosen) return 0;
-    game_back_to_clean();
-    menu_shape(!next);
-    fight_leaves_for_menu(1);
-    if (next) {
-        computer_skill(hard, step);
-        if (!arena_load(c.arena, lights) || !fight_start(fighter_name(c.fighter[0]), fighter_name(c.fighter[1]), c.look[0], c.look[1], 0, c.computer[0] | c.computer[1] << 1)) exit(1);
-        c.ready = 0; playing = c;
-    } else {
-        menu_start(menus == 1);
-        arena_none(lights, 0.6f);
-    }
+extern void computer_skill(int difficulty);
+static int menus;       /* the game's screens lead to each other; 0: the command line says who fights */
+static int moved_on(void) {
+    if (!flow_changed()) return 0;
+    if (menus) renderer_narrow(!flow_in_3d());
     return 1;
 }
 
@@ -337,7 +311,7 @@ int main(int argc, char** argv) {
     int window_test = 0;
     const char *file = 0, *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
     const char *one = 0, *two = 0, *input[2] = {0, 0};
-    int looks[2] = {0, 0}, report = 0, practice = 0, computer = 0, select = 0;
+    int looks[2] = {0, 0}, hard = 2, report = 0, practice = 0, computer = 0, select = 0, begin = 1;
     int dump_which = 0, palette = 0, second_palette = 0;
     float second_frame = -1;
     int w = 1920, h = 1080, bench = 0, before = 0, draw_from = 0;
@@ -346,15 +320,16 @@ int main(int argc, char** argv) {
     setvbuf(stdout, 0, _IOLBF, 0);
         const char* v = i + 1 < argc ? argv[i + 1] : "0";
         if (!strcmp(argv[i], "--fight") && i + 2 < argc) { one = argv[++i]; two = argv[++i]; continue; }
-        else if (!strcmp(argv[i], "--select")) { select = 1; continue; }        /* against the computer */
-        else if (!strcmp(argv[i], "--versus")) { select = 2; continue; }        /* two people */
+        else if (!strcmp(argv[i], "--select")) { select = 1; begin = 2; continue; }        /* against the computer */
+        else if (!strcmp(argv[i], "--versus")) { select = 1; begin = 3; continue; }        /* two people */
+        else if (!strcmp(argv[i], "--screen")) { select = 1; begin = atoi(v); }
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(); continue; }
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;
         else if (!strcmp(argv[i], "--input2")) input[1] = v;
         else if (!strcmp(argv[i], "--cpu")) computer = atoi(v);
-        else if (!strcmp(argv[i], "--skill")) { int step = 3; sscanf(v, "%d,%d", &hard, &step); computer_skill(hard, step); }
+        else if (!strcmp(argv[i], "--skill")) hard = atoi(v);
         else if (!strcmp(argv[i], "--report")) report = atoi(v);
         else if (!strcmp(argv[i], "--shot")) shot = v;
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);
@@ -394,16 +369,17 @@ int main(int argc, char** argv) {
     if (!shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
         fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
     }
-    if (one == 0 && !file && !second && !select) select = 1;      /* just the game */
+    if (one == 0 && !file && !second && !select) { select = 1; begin = 0; }      /* just the game */
     if (!file) file = "data/scorpion.ssf";
     fighting = one != 0 || select;
-    if (fighting) { if (!engine_start()) return 1; screen_shape(window_shape = (float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
+    if (fighting) { if (!engine_start()) return 1; screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
     if (!fighting && !stage_start(file, stance, palette)) return 1;
     if (!fighting && second && !stage_start(second, second_stance, second_palette)) return 1;
     SceneLights* lights = stage_lights();
-    if (select) { snapshot_take(SNAPSHOT_CLEAN); menus = select; menu_shape(1); menu_start(menus == 1); arena_none(lights, 0.6f); fight_leaves_for_menu(1); arena = 0; }
+    if (select) { menus = 1; save_open(!shot && !bench && !window_test); flow_start(begin); moved_on(); arena = 0; }
     if (arena && !arena_load(arena, lights)) return 1;
     in_arena = arena != 0 || select;
+    if (fighting && !select) computer_skill(hard);
     if (fighting && !select && !fight_start(one, two, looks[0], looks[1], practice, computer)) return 1;
     if (view && !load_view(view, vp, lights)) { fprintf(stderr, "cannot read %s\n", view); return 1; }
     int model_count;
@@ -411,9 +387,9 @@ int main(int argc, char** argv) {
     if (draw_from && !renderer_start(w, h, 0)) return 1;
     for (int i = 0; fighting && i < before; i++) {
         fight_buttons(0, scripted(input[0], i)); fight_buttons(1, scripted(input[1], i));
-        fight_step(); if ((moved_on(lights) || fight_restarted()) && draw_from) renderer_forget(); sound_tick(0);
+        fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (in_arena) arena_update(eye_matrix);
-        if (report && !menu_running() && i % report == 0) fight_report(i);
+        if (report && i % report == 0) fight_report(i);
         if (draw_from && i >= draw_from && i + 1 < before) {       /* as in play: a picture for every tick */
             game_view(vp, lights, renderer_shape());
             if (in_arena) arena_camera(eye_matrix);
@@ -443,6 +419,7 @@ int main(int argc, char** argv) {
     if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
     if (in_arena) arena_camera(eye_matrix);
     if (frame >= 0) stage_play(2, frame, second_frame);
+    if (fighting) sprites_gather();     /* models on the flat screens show from the second picture on */
     if (in_arena) arena_update(eye_matrix);
     for (int i = 0; i < before; i++) { stage_step(1); if (in_arena) arena_update(eye_matrix); }
     if (fighting) sprites_gather();
@@ -487,9 +464,9 @@ int main(int argc, char** argv) {
                     for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i) | (i == 0 ? remote_buttons() : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
-                    if (moved_on(lights) || fight_restarted()) renderer_forget();
+                    if (moved_on()) renderer_forget();
                     ticks++;
-                    if (report && !menu_running() && ticks % report == 0) fight_report(ticks);
+                    if (report && ticks % report == 0) fight_report(ticks);
                 }
             } else if (step > 0) stage_step(step);
             if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);

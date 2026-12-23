@@ -21,14 +21,15 @@ SOURCES = [   # folder, address, version
     ('game/extern/sdk', 'https://github.com/PrimeDecomp/sdk.git', '47b4f664402c8fce520bacbc60d49ce682317307')]
 GC_DOL = 'ef001212c6cd4da3194c041d24956a61bc5e9fcd'
 PS2_ELF = '7657eff03bbfd816c541693812ab6bea076f0cf9'
-PS2_FILES = '''ashrah ashrah_alt baraka baraka_alt beetlelair boraicho boraicho_alt cassius cassius_alt courtyard dairou
-    dairou_alt darkprison deadpool dka dragonking dragonmountain ermac ermac_alt fallingcliff fatalityanims
-    fortress freak gameart hellsfoundry hotaru hotaru_alt jade jade_alt kabal kabal_alt kangtomb katakombs kenshi
-    kenshi_alt kira kira_alt kobra kobra_alt kuatanpalace ladder limei limei_alt liukang liukang_alt livingforest
-    lostwarriors lower_mines mileena mileena_alt misc_anims_list netherbelly nexus_arena nightwolf nightwolf_alt
-    noob noob_alt noobsmoke noobsmoke_alt permanent_strings pfx_debug portal pselect raiden raiden_alt reddragon
-    scorpion scorpion_alt screen_engine shujinko shujinko_alt sindel sindel_alt skab skab_alt skytemple
-    slaughterhouse smoke smoke_alt subzero subzero_alt tanya tanya_alt thepit yinyang'''.split()
+PS2_FILES = '''ashrah ashrah_alt attract baraka baraka_alt beetlelair bio_text bios boraicho boraicho_alt cassius
+    cassius_alt courtyard dairou dairou_alt darkprison deadpool dka dragonking dragonmountain endings ermac
+    ermac_alt fallingcliff fatalityanims fortress freak gameart hellsfoundry hotaru hotaru_alt jade
+    jade_alt kabal kabal_alt kangtomb katakombs kenshi kenshi_alt kira kira_alt kobra kobra_alt kuatanpalace ladder
+    limei limei_alt liukang liukang_alt livingforest loading_images lostwarriors lower_mines mileena mileena_alt
+    misc_anims_list msel_art netherbelly nexus_arena nightwolf nightwolf_alt noob noob_alt noobsmoke
+    noobsmoke_alt permanent_strings pfx_debug portal pselect raiden raiden_alt reddragon scorpion scorpion_alt
+    screen_engine shujinko shujinko_alt sindel sindel_alt skab skab_alt skytemple slaughterhouse smoke smoke_alt
+    subzero subzero_alt tanya tanya_alt thepit yinyang'''.split()
 PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_prison_vo bg_dking_temple bg_dragon_mountain
     bg_hell_foundry bg_kollapsing_kliffs bg_kuatan_palace bg_liukang_tomb bg_lost_warriors bg_lower_mines
     bg_nether_belly bg_nexus bg_qc_fortress bg_red_dragon bg_sky_temple bg_slaughterhouse bg_yinyang c_ashrah
@@ -51,6 +52,9 @@ PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_pr
     pf_fat_stomper pf_fat_weight pf_fightfx1 pf_jax pf_scorpion pf_super_arrange pf_super_breaker_buster
     pf_super_doublebomb pf_super_drill pf_super_edger pf_super_freeze pf_super_inviso pf_super_jumble
     pf_super_kollapse pf_super_levitate pf_super_stack pf_super_storm puzzle shell shell_jukebox'''.split()
+
+MOVIES = 'ARCADE CHESS KONQUEST PUZZLE LOGOW TITLEW QUADW OPENINGW'.split()      # those of the menus, and the wide ones of the title loop
+GAMECUBE_MOVIES = 'ARCADE.SFD CHESS.SFD KONQUEST.SFD PUZZLE.SFD LOGON.sfd titlen.sfd quadn.sfd openingn.sfd'.split()        # only narrow ones there
 
 GAMECUBE_FILES = [f for f in PS2_FILES if f != 'permanent_strings'] + ['goro', 'goro_alt', 'shaokahn', 'shaokahn_alt']
 GAMECUBE_SOUNDS = [f for f in PS2_SOUNDS if not re.fullmatch(r'music_tune_.*|music_boss_fight|konq_..\d_mission|announcr_names|fighter_(hotaru|jade|raiden)', f)] + [
@@ -126,10 +130,10 @@ def program_from_gamecube(image):
 
 def empty_data():
     """Takes away what an earlier setup read, which may have been from the other disc."""
-    for folder in ('data', 'data/sound'):
+    for folder in ('data', 'data/sound', 'data/movies'):
         os.makedirs(path(folder), exist_ok=True)
         for f in os.listdir(path(folder)):
-            if f.endswith(('.ssf', '.bank')) or f == 'gamecube': os.remove(path(folder, f))
+            if f.endswith(('.ssf', '.bank', '.SFD')) or f == 'gamecube': os.remove(path(folder, f))
 
 def convert_from_gamecube(image, folder, files, sounds, to):
     dtk = path('game/build/tools/dtk' + EXE); converter = os.path.join(folder, 'converter' + EXE); art = os.path.join(folder, 'art'); banks = os.path.join(folder, 'banks')
@@ -143,6 +147,8 @@ def convert_from_gamecube(image, folder, files, sounds, to):
 def files_from_gamecube(image, folder):
     say('reading models, textures, scripts, sounds and music from the GameCube disc')
     empty_data(); convert_from_gamecube(image, folder, GAMECUBE_FILES, GAMECUBE_SOUNDS, path('data'))
+    say('reading videos from the GameCube disc')
+    for f in GAMECUBE_MOVIES: run(path('game/build/tools/dtk' + EXE), 'vfs', 'cp', '-q', f'{image}:files/moviegc/{f}', path('data/movies', f.upper()))
     os.makedirs(path('geninclude/src/runtime'), exist_ok=True)      # the source has the disc's list of files; the port wants to go through it
     s = open(path('game/src/runtime/mk_fileinfo_data.inc')).read()
     tables = re.findall(r'^const MkFileEntry (\w+_file_table)\[', s, re.M)
@@ -177,6 +183,10 @@ class Iso:
             if at is None: stop(f'{name} is not on the PS2 disc')
         return at[0] * 2048, at[1]
     def read(self, start, size): self.f.seek(start); return self.f.read(size)
+    def copy(self, name, to):
+        start, left = self.find(name); self.f.seek(start)
+        with open(to, 'wb') as out:
+            while left: block = self.f.read(min(left, 1 << 24)); out.write(block); left -= len(block)
 
 def from_ps2(image, folder, bosses):
     iso = Iso(image); elf = iso.read(*iso.find('SLUS_208.81'))
@@ -190,12 +200,12 @@ def from_ps2(image, folder, bosses):
         names[index[n:index.index(b'\0', n)].decode().split('\\')[-1].lower()] = pak + start, size
     empty_data()
     for name in PS2_FILES: open(path('data', name + '.ssf'), 'wb').write(iso.read(*names[name + '.ssf']))
+    say('reading videos from the PS2 disc')
+    for name in MOVIES: iso.copy(f'MOVIEPS2/{name}.SFD', path('data/movies', name + '.SFD'))
     say('reading sounds and music from the PS2 disc')
     parts = []
     for name in ('SLUS_208.81', 'SNDSPS2/MSLASSET.MS2', 'SNDSPS2/MSLASSET.MS4'):
-        start, left = iso.find(name); parts.append(os.path.join(folder, os.path.basename(name))); iso.f.seek(start)
-        with open(parts[-1], 'wb') as out:
-            while left: block = iso.f.read(min(left, 1 << 24)); out.write(block); left -= len(block)
+        parts.append(os.path.join(folder, os.path.basename(name))); iso.copy(name, parts[-1])
     os.makedirs(path('geninclude/src/runtime'), exist_ok=True)
     run(sys.executable, 'tools/file_tables.py', parts[0], 'game/include/runtime/mk_fileinfo.h',
         'geninclude/src/runtime/mk_fileinfo_data.inc', stdout=subprocess.DEVNULL)

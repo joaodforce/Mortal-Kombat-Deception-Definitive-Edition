@@ -90,28 +90,23 @@ enum { PAD_ITEM = 1, PAD_BLOCK = 2, PAD_STYLE = 4, PAD_THROW = 8, PAD_2 = 0x10, 
        PAD_START = 0x800, PAD_UP = 0x1000, PAD_RIGHT = 0x2000, PAD_DOWN = 0x4000, PAD_LEFT = 0x8000 };
 void fight_prepare(unsigned int seed);           /* before the arena */
 void fight_walls(void);
-void computer_skill(int difficulty, int step);      /* 0 to 4, as in the game's settings, and 0 to 7 up the ladder */
 int fight_start(const char* first, const char* second, int first_look, int second_look, int practice, int computer);   /* computer: 1 for the first fighter, 2 for the second, 3 for both */
 void fight_buttons(int pad, unsigned int buttons);
 void fight_step(void);              /* a 60th of a second */
-int fight_restarted(void);          /* true once after a rematch began */
 void fight_report(int tick);
 void fight_middle(float at[3], float* apart);
 void fight_camera(float eye[4][4], float window[2]);
 
-/* menus.c: the select screen; the arena's file, and for each side the fighter's number in the game's list, costume and colours, and whether the computer plays it */
-typedef struct MenuChoice { int ready, fighter[2], look[2], computer[2]; const char* arena; } MenuChoice;
-void menu_start(int against_computer);
-int menu_running(void);
-void menu_done(int chosen);             /* 0: the player went back */
-int menu_choice(MenuChoice* to);        /* 1 once everything is chosen, 2 to show the screen anew */
-void menu_next_opponent(MenuChoice* now);
 const char* fighter_name(int number);
-void fight_leaves_for_menu(int yes);    /* after a match, back to the select screen instead of a rematch */
-void game_back_to_clean(void);          /* before any menu or arena */
-int fight_paused(void);                 /* the pause menu is open */
-int fight_person(void);                 /* the first side that a person plays, or -1 */
-int fight_wants_menu(void);             /* 1 once when it is time for that, 2 when a win against the computer leads to the next fight */
+
+/* flow.c: the game's screens */
+void flow_start(int with);          /* 0 from the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits */
+int flow_in_3d(void);               /* the screen fills a wide picture; the menus are drawn for 4:3 */
+int flow_changed(void);             /* true once after a new screen, or a rematch, began */
+int match_again(void);
+int menu_running(void);             /* one of the game's flat screens and not a fight or the tower */
+int fight_paused(void);             /* the pause menu is open */
+int fight_person(void);             /* the first side that a person plays, or -1 */
 
 /* arena.c */
 int arena_load(const char* file, SceneLights* lights);
@@ -126,6 +121,7 @@ int renderer_start(int width, int height, int show_window);
 /* a list of models: fighters and scenery */
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 void renderer_forget(void);          /* every picture and model is sent again when it is next drawn */
+void renderer_changed(const unsigned char* pixels);     /* a picture that was drawn before is not as it was */
 int renderer_save(const char* path);
 void renderer_deep_blacks(void);       /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);

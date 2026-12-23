@@ -1,0 +1,155 @@
+/* From one screen of the game to the next. The game does this in gamelogic_jump (platform/main.c): it takes everything
+   down, and starts the next screen's process. Here the whole game goes back to a clean state it was once put in, which
+   leaves nothing behind; what the console remembered across screens is copied over (Kept) or kept elsewhere (OUTLIVES). */
+#include "runtime/outlive.h"
+#include "game/attract.h"
+#include "game/controller.h"
+#include "game/game.h"
+#include "game/game_info.h"
+#include "game/ladder.h"
+#include "game/menu.h"
+#include "game/plyrprofile.h"
+#include "game/pselect.h"
+#include "game/settings.h"
+#include "platform/gcmcard.h"
+#include "platform/io.h"
+#include "platform/main_jump.h"
+#include "runtime/mk_pdata.h"
+#include "runtime/mk_proc.h"
+#include "runtime/mtRand2.h"
+#include "scene.h"
+#include "snapshot.h"
+#include "msl.h"
+#include "movies.h"
+#include <stdio.h>
+#include <string.h>
+
+extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick_ctr;
+extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void), scripts_start(void), native_fill_move_tables(void),
+    init_screen_engine(void), init_sounds(void), init_switch_log(void), init_port_info_struct(void), init_bet_info_struct(void),
+    init_player_switch_maps(void), reset_game_state(void), push_game_state(int state), open_everything(void), name_voices(void);
+extern float p_credits_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_bg_pselect(void), p_pz_pselect(void);
+extern int init_memcard(void);
+
+typedef struct Kept {
+    struct { int pad, number, state, look, f40, wins, f48, fighter; float life, most; } player[2];
+    GcPadSlot pads[4];
+    GameInfoPselectTail bets;
+    int assigned, f1FC, f200, f210, arena, arena_turn, seconds, all_seconds, mode, target, ticks, game_ticks;
+    unsigned int features, seed;
+} Kept;
+
+static void keep(Kept* k) {
+    GameInfo* g = &g_game_info;
+    for (int i = 0; i < 2; i++) {
+        PlyrInfo* p = &g->players[i];
+        k->player[i].pad = p->pad_index; k->player[i].number = p->plyr_num; k->player[i].state = p->player_state; k->player[i].look = p->field_14;
+        k->player[i].f40 = p->field_40; k->player[i].wins = p->field_44; k->player[i].f48 = p->field_48; k->player[i].fighter = p->player_index;
+        k->player[i].life = p->life; k->player[i].most = p->max_life;
+    }
+    memcpy(k->pads, g->pads, sizeof k->pads); k->bets = g->pselect;
+    k->assigned = g->assigned_player_count; k->f1FC = g->field_1FC; k->f200 = g->field_200; k->f210 = g->field_210; k->arena = g->bgnd_id;
+    k->arena_turn = g->bgnd_cycle_index; k->seconds = g->elapsed_seconds; k->all_seconds = g->play_seconds; k->features = g->feature_flags_word;
+    k->mode = mode_of_play; k->target = target_game_mode; k->ticks = exec_tick_ctr; k->game_ticks = game_tick_ctr; k->seed = genlrand();
+}
+static void give_back(const Kept* k) {
+    GameInfo* g = &g_game_info;
+    for (int i = 0; i < 2; i++) {
+        PlyrInfo* p = &g->players[i];
+        p->pad_index = k->player[i].pad; p->plyr_num = k->player[i].number; p->player_state = k->player[i].state; p->field_14 = k->player[i].look;
+        p->field_40 = k->player[i].f40; p->field_44 = k->player[i].wins; p->field_48 = k->player[i].f48; p->player_index = k->player[i].fighter;
+        p->life = k->player[i].life; p->max_life = k->player[i].most;
+    }
+    memcpy(g->pads, k->pads, sizeof k->pads); g->pselect = k->bets;
+    g->assigned_player_count = k->assigned; g->field_1FC = k->f1FC; g->field_200 = k->f200; g->field_210 = k->f210; g->bgnd_id = k->arena;
+    g->bgnd_cycle_index = k->arena_turn; g->elapsed_seconds = k->seconds; g->play_seconds = k->all_seconds; g->feature_flags_word = k->features;
+    mode_of_play = k->mode; target_game_mode = k->target; exec_tick_ctr = k->ticks; game_tick_ctr = k->game_ticks;
+    sgenrand(k->seed); reload_rnd_tbl();
+}
+
+static MainProcEntryFn next;
+static int in_3d, changed, rematch, only_fights = 1;
+extern int screen_width, screen_height;
+static OUTLIVES float wide;     /* the window's shape */
+
+int flow_in_3d(void) { return in_3d; }
+int menu_running(void) { return !only_fights && !in_3d; }
+int flow_changed(void) { int c = changed; changed = 0; return c; }
+
+static float p_wait(void) { return 1000.0f; }
+void gamelogic_jump(int mode, MainProcEntryFn entry) {
+    if (only_fights) rematch = 1; else next = entry;
+    aproc->vtbl->jump_sleep(p_wait, 1000.0f);
+}
+
+/* The parts the port does not have yet lead back to the main menu. */
+static MainProcEntryFn there_is(MainProcEntryFn entry) {
+    static const struct { MainProcEntryFn entry; const char* name; } missing[] = {
+        {p_konquest_mode, "Konquest"}, {p_krypt_mode, "the Krypt"}, {p_kontent, "what the Krypt unlocks"}, {p_puzzle_fighter, "Puzzle Kombat"}, {p_pz_pselect, "Puzzle Kombat"}, {p_mk_chess, "Chess Kombat"}, {p_bg_pselect, "Chess Kombat"}};
+    for (size_t i = 0; i < sizeof missing / sizeof *missing; i++) if (missing[i].entry == entry) {
+        printf("not ported yet: %s\n", missing[i].name);
+        return g_game_info.feature_flags.powerbars_locked ? p_atm_loop : p_main_menu;       /* that flag: the game is showing itself off */
+    }
+    return entry;
+}
+
+static void begin(MainProcEntryFn entry) {
+    in_3d = entry == p_gamelogic || entry == p_ladder_select;
+    screen_shape(in_3d ? wide : 4 / 3.0f);      /* before anything is placed on it */
+    init_screen_engine();
+    init_sounds();
+    reset_game_state(); push_game_state(1);
+    if (!in_3d) arena_none(stage_lights(), 0.6f);
+    display_off = 1; changed = 1;
+    set_process_as_scriptable(_create_mkproc_generic_bigstack(0x2001, 0x1F, (MkProcEntryFn)entry, 0, 0));
+    turn_controllers_on();
+}
+
+/* Between ticks, when no process is running. */
+void flow_step(void) {
+    Kept k;
+    if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
+    if (next == 0) return;
+    MainProcEntryFn entry = there_is(next);
+    keep(&k);
+    if (!snapshot_restore(SNAPSHOT_CLEAN)) return;
+    give_back(&k);
+    only_fights = 0;
+    sound_forget(); films_stop();
+    begin(entry);
+}
+
+/* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits. */
+void flow_start(int with) {
+    native_fill_move_tables();
+    number_functions_as_ps2();
+    scripts_start();
+    init_switch_log();
+    init_port_info_struct();
+    reset_game_state();
+    open_everything();
+    name_voices();
+    init_memcard();
+    init_player_profiles();
+    init_gsettings();
+    init_player_switch_maps();
+    init_bet_info_struct();
+    for (int i = 0; i < 2; i++) {
+        PlyrInfo* p = &g_game_info.players[i];
+        p->plyr_num = i; p->pad_index = -1; p->max_life = p->life = 1.0f; p->player_index = 0x2C;
+        g_game_info.pads[i].flag_bits.connected = 1;
+    }
+    mode_of_play = 0xD;
+    only_fights = 0;
+    wide = (float)screen_width / screen_height;
+    snapshot_take(SNAPSHOT_CLEAN);
+    update_storage_status(0);
+    load_game_settings();
+    summarize_unlocked_items();
+    if (with == 2 || with == 3) {
+        mode_of_play = with - 2;
+        for (int i = 0; i < with - 1; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
+        one_player_ladder_init();
+    }
+    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : p_pselect);
+}
