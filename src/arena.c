@@ -591,6 +591,7 @@ int arena_load(const char* path, SceneLights* lights) {
     back = load_object("BACKGROUND", 0x1004);
     if (back == 0) { fprintf(stderr, "%s: the background did not load\n", path); asset_file = keep; return 0; }
     g_game_info.bgnd_obj = back;
+    back->light_flags = level->lights_bgnd ? 0x1009 : 0x1000;      /* as load_bgnd does: without them no lamp and no fog reaches the arena */
     if (table->sky_name && *(char*)WIDE(table->sky_name)) g_game_info.sky = load_object(WIDE(table->sky_name), 0x201F);
 
     scene_lights = lights;
@@ -703,7 +704,7 @@ void arena_update(const float eye[4][4]) {
         RpAtomic* atomic = atomics[i];
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
-        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D;     /* that one only carries the moving camera */
+        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
         m->sky = owners[i] == g_game_info.sky;
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
         m->copy_count = 0;
@@ -712,12 +713,13 @@ void arena_update(const float eye[4][4]) {
             if (p == 0 || p->pebbles == 0 || p->count == 0) m->hidden = 1;
             else if (!m->hidden) {
                 m->copies = realloc(m->copies, p->capacity * sizeof *m->copies);
-                m->copy_count = p->count;
                 for (int k = 0; k < p->count; k++) {
                     RwMatrix at;
+                    if (s->flags.bit09_3 && !p->flags[k].bits.visible) continue;        /* the game has put this one away; without that bit it only notes there which are in view */
                     RwMatrixMultiply(&at, RwFrameGetLTM(atomic->object.parent), &p->pebbles[k].matrix);
-                    to_columns(m->copies[k], &at);
+                    to_columns(m->copies[m->copy_count++], &at);
                 }
+                if (m->copy_count == 0) m->hidden = 1;
             }
         }
         if (eye && doorway(atomic)) {
@@ -742,11 +744,18 @@ void arena_update(const float eye[4][4]) {
                 to_columns(m->bones[b], &bone);
             }
         }
-        if (!m->scenery || owners[i]->light_flags & 0x800) m->lights = own_lights(owners[i], m->usual_lights);
+        if (m->scenery && (owners[i]->light_flags & 5) == 4) {      /* the fighters' lamps and not the arena's: the arena's weapon, things that are thrown */
+            m->scenery = 0; m->bone_count = 1; m->bones = calloc(1, sizeof *m->bones);
+            for (int k = 0; k < 4; k++) m->bones[0][k][k] = 1;
+        }
+        if (!m->scenery || owners[i]->light_flags & 0x800) m->lights = own_lights(owners[i], (owners[i]->light_flags & 5) == 4 ? 0 : m->usual_lights);
         m->glowed_on = (owners[i]->light_flags & 0x1000) != 0;
         if (owners[i]->light_flags == 0 && atomic->geometry->flags & 8 && !RpSkinGeometryGetSkin(atomic->geometry)) {
             static SceneLights none;        /* no lamp reaches it: only the colours painted on it, such as the ice ball's */
-            m->scenery = 1; m->lights = &none;
+            static SceneLights hazy;        /* the arena's own parts still fade into its fog */
+            int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F;
+            memcpy(hazy.fog, scene_lights->fog, sizeof hazy.fog); hazy.fog_from = scene_lights->fog_from; hazy.fog_to = scene_lights->fog_to;
+            m->scenery = 1; m->lights = part ? &hazy : &none;
         }
         for (int k = 0; k < m->material_count; k++) {
             RpMaterial* material = atomic->geometry->matList.materials[k];

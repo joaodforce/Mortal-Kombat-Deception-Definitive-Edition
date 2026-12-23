@@ -176,6 +176,10 @@ There are at most two at a time, as in the original; a third puts out the oldest
 
 When an arena goes dark for a finishing move, only the first few brightness steps of an 8-bit picture are left. Red, green and blue round to whole steps at different places, so a brown wall broke up into red, green and purple patches. The picture is now drawn with 10 bits per colour, and the last step to 8 bits varies the rounding from dot to dot. No dot moves by more than a few steps out of 255.
 
+The darkness itself is the original's: it pulls black fog in to 10 units around the camera. `finishers_go_dark` in `src/main.c` turns it off.
+
+Which lamps and fog reach an object follows its `light_flags`, as in the original. An arena without its flags gets neither, which is how finishing moves once stayed lit in matches started from the menus.
+
 ## The PS2's lighter picture
 
 The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Start the game with `--deep-blacks` to leave it out.
@@ -222,6 +226,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **Windows:** `setup.py` and `build.sh` have not been run on Windows yet; the tested program was built on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
 - **Game:** Konquest, Chess Kombat, Puzzle Kombat, the Krypt and what it unlocks under Kontent, and playing online.
 - **Options:** screen brightness can be changed but does nothing.
+- **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
 
 ## Working on it
@@ -240,5 +245,6 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri.
+- `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
 - `--draw-from N` draws every tick from N on, as in play. Use it for anything that changes over time: a test that draws only its last picture missed a fog colour that was never sent to the shader.
 - `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.

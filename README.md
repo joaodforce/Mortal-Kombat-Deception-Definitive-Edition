@@ -74,6 +74,7 @@ The game starts as the original does, with its logos and title. A second player 
 | `--skill 0` to `--skill 4` | With `--fight`: how hard the computer fights, 2 being the original's default. In the menus, use Game Options |
 | `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data` |
 | `--deep-blacks` | Darker blacks than the PS2 version |
+| `--lit-finishers` | The arena stays lit during finishing moves |
 
 ## Apple TV
 

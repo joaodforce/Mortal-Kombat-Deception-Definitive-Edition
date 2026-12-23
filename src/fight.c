@@ -10,6 +10,7 @@
 #include "game/controller.h"
 #include "game/plyr.h"
 #include "game/moves.h"
+#include "game/bgnd_item.h"
 #include "platform/io.h"
 #include "platform/main.h"
 #include "runtime/anim_pdata.h"
@@ -145,7 +146,7 @@ extern void particles_tick(void), flow_step(void);
 
 /* One tick, a 60th of a second, in the order of the game's main loop. */
 static void finish_for_tests(void);
-static void push_for_tests(void), win_for_tests(void);
+static void push_for_tests(void), pick_for_tests(void), win_for_tests(void);
 int finishing_since;     /* the tick a finishing move began, for tests */
 
 void service_game_timers(void);
@@ -165,6 +166,7 @@ void fight_step(void) {
     if (getenv("MKD_FINISH")) finish_for_tests();
     if (getenv("MKD_WIN")) win_for_tests();
     if (getenv("MKD_PUSH")) push_for_tests();
+    if (getenv("MKD_PICK")) pick_for_tests();
     tell_scripts();
     service_game_timers();
     if (ck_mcard_msg()) mcard_msg_handler();     /* a question that stops everything else */
@@ -186,6 +188,10 @@ static void finish_for_tests(void) {
     if (who < 0) return;
     if (p[!who]->life > 0.03f) p[!who]->life = 0.03f;
     if (p[who]->life < 0.5f) p[who]->life = 0.5f;
+    if (getenv("MKD_CLOSE") && p[0]->mirror_a && p[1]->mirror_a && p[0]->pdata && p[1]->pdata && !f_fatality_available && !g_game_info.flag_bits.controllers_disabled && sqrtf(xz_distance_between_players()) > 1.3f) {     /* the loser never gets away */
+        RwV3d *a = &p[who]->mirror_a->pos.value, *b = &p[!who]->mirror_a->pos.value;
+        b->x += (a->x - b->x) * 0.1f; b->z += (a->z - b->z) * 0.1f;
+    }
     if (f_fatality_was_done || !f_fatality_available) return;
     if (kind == 0) { static int told; if (told++) return; for (int i = 0; i < 2; i++) { struct FatalityDefinition* d = p[i]->pdata->runtime_data->fatality_definition; printf("distances %d: first %.2f to %.2f, second %.2f to %.2f\n", i, d->primary_min, d->primary_max, d->secondary_min, d->secondary_max); }
         printf("finish now: tick %d, %.2f apart\n", exec_tick_ctr, sqrtf(xz_distance_between_players())); return; }
@@ -213,6 +219,19 @@ static void push_for_tests(void) {
     PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
     if (g_game_info.flag_bits.controllers_disabled) return;
     for (int i = 0; i < 2; i++) { if (p[i]->life < 0.5f && getenv("MKD_LONG")) p[i]->life = 0.5f; if (i) p[i]->mirror_a->pos.value.x += x, p[i]->mirror_a->pos.value.z += z; }
+}
+
+/* For tests: MKD_PICK keeps the first fighter beside the arena's weapon until it is picked up. */
+static void pick_for_tests(void) {
+    static int had;
+    MkPtr* at = g_game_info.pickup_items;
+    MkObj* me = g_game_info.plyr0.mirror_a;
+    BgndDisplayedItem* item;
+    if (g_game_info.flag_bits.controllers_disabled || me == 0) return;
+    if (at == 0) { if (had == 1) had = 2, finishing_since = exec_tick_ctr, printf("picked up at tick %d\n", exec_tick_ctr); return; }
+    if (had == 2) return;
+    had = 1; item = (BgndDisplayedItem*)at->hdr;
+    me->pos.value.x = item->position.x + 0.9f; me->pos.value.y = item->position.y; me->pos.value.z = item->position.z;
 }
 
 /* One line on each fighter, for tests. */

@@ -1217,7 +1217,7 @@ index 89a1a42..574d02b 100644
  static void fade_ending_screen_images(int image, int ticks);
  static float p_early_out_monitor(void);
 diff --git a/src/game/fatality.c b/src/game/fatality.c
-index 2526bd8..833b675 100644
+index 2526bd8..394a031 100644
 --- a/src/game/fatality.c
 +++ b/src/game/fatality.c
 @@ -22,6 +22,9 @@
@@ -1314,7 +1314,25 @@ index 2526bd8..833b675 100644
      cmdscript_setup_execution(plyr_pdata->cmo, main_script);
      cmdscript_execute(plyr_pdata->cmo);
  }
-@@ -925,6 +944,9 @@ void clone_weapon_to_secondary(
+@@ -762,6 +781,17 @@ void fade_fatality_screen(void) {
+     float far_clip;
+     float step;
+ 
++#ifdef MKD_NATIVE
++    extern int finishers_go_dark;
++    if (!finishers_go_dark) {       /* the player likes the arena lit; the move still takes its time */
++        int tick;
++        for (tick = 0; tick < 30; tick++) {
++            FATALITY_SLEEP(1.0f);
++        }
++        return;
++    }
++#endif
++
+     g_game_info.sky = 0;
+     background_color.red = 0;
+     background_color.alpha = 0;
+@@ -925,6 +955,9 @@ void clone_weapon_to_secondary(
      GlobalMoveset* style;
  
      style = source->pdata->weapon_styles[2];
@@ -1324,7 +1342,7 @@ index 2526bd8..833b675 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          style->mirror_slots.weapon[1].primary.obj = weapon;
-@@ -945,6 +967,9 @@ MkObj* clone_my_weapon(
+@@ -945,6 +978,9 @@ MkObj* clone_my_weapon(
      WeaponDefinition* definition, PlyrInfo* source) {
      MkObj* weapon;
  
@@ -1334,7 +1352,7 @@ index 2526bd8..833b675 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          obj_create_sobjs(weapon);
-@@ -2047,7 +2072,7 @@ static float call_fatality_script_function(void) {
+@@ -2047,7 +2083,7 @@ static float call_fatality_script_function(void) {
  }
  
  FatalityState* get_fatality_state_ptr(void) {
@@ -1343,7 +1361,7 @@ index 2526bd8..833b675 100644
  }
  
  MkObj* fatality_ashrah_get_doll(
-@@ -2072,6 +2097,7 @@ MkObj* fatality_ashrah_get_doll(
+@@ -2072,6 +2108,7 @@ MkObj* fatality_ashrah_get_doll(
              doll, fatality_state.attacker_object, destination_bone,
              angles, scale, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -1351,7 +1369,7 @@ index 2526bd8..833b675 100644
      }
      return doll;
  }
-@@ -2081,7 +2107,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2081,7 +2118,7 @@ MkObj* fatality_boraicho_get_torch(
      MkObj* torch = load_named_model_for_player(
          "TORCH", fatality_state.player->plyr_num,
          fatality_state.player->plyr_num, 0);
@@ -1360,7 +1378,7 @@ index 2526bd8..833b675 100644
      RpMaterial* material;
      FatalityFakeBoneMatcher* matcher;
      int destination_bone;
-@@ -2100,6 +2126,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2100,6 +2137,7 @@ MkObj* fatality_boraicho_get_torch(
              torch, fatality_state.attacker_object, destination_bone,
              angles, 0, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -1368,7 +1386,7 @@ index 2526bd8..833b675 100644
          if (fatality_state.context->flags_14_bits.alternate_costume) {
              obj_create_sobjs(torch);
              material = obj_find_material_by_id(torch, 1);
-@@ -2134,8 +2161,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
+@@ -2134,8 +2172,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
  }
  
  MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
@@ -1379,7 +1397,7 @@ index 2526bd8..833b675 100644
      const int* bone_tags;
      MkObj* jug;
      RpMaterial* material;
-@@ -2208,6 +2235,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+@@ -2208,6 +2246,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
              0,
              0.0f);
          fatality_state.range34.fields34.bone_matcher = matcher;
