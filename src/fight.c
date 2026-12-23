@@ -145,6 +145,14 @@ void fight_camera(float eye[4][4], float window[2]) {
 
 extern void particles_tick(void), flow_step(void);
 
+/* The game's lists keep an entry for a thing that is gone until somebody walks along them. Its main loop did that for the list
+   of everything, and its drawing for the particles. There are 16384 entries, and a long arcade run used them all up. */
+static void drop_gone_entries(void) {
+    extern MkPtr* pfx_render_list;
+    purge_master_clean_up_list();
+    for (MkPtr* p = first_mkptr(&pfx_render_list); p; p = next_mkptr(p)) {}
+}
+
 /* One tick, a 60th of a second, in the order of the game's main loop. */
 static void finish_for_tests(void);
 static void push_for_tests(void), pick_for_tests(void), hold_for_tests(void), win_for_tests(void);
@@ -177,6 +185,7 @@ void fight_step(void) {
     if (camera_mat && Camera) RwFrameUpdateObjects(Camera->object.object.parent);       /* moves with a camera of their own write its place straight in; particles look it up to face it */
     _rwFrameSyncDirty();
     stage_publish();
+    drop_gone_entries();
 }
 
 /* For tests: presses what the moves list says for a finishing move, from the middle of the distance it gives. */

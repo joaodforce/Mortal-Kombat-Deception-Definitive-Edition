@@ -1285,7 +1285,7 @@ index 89a1a42..574d02b 100644
  static void fade_ending_screen_images(int image, int ticks);
  static float p_early_out_monitor(void);
 diff --git a/src/game/fatality.c b/src/game/fatality.c
-index 2526bd8..7f76859 100644
+index 2526bd8..ed16cfc 100644
 --- a/src/game/fatality.c
 +++ b/src/game/fatality.c
 @@ -1,5 +1,6 @@
@@ -1314,12 +1314,34 @@ index 2526bd8..7f76859 100644
  int _veil_flipped_bones[9] = {6, 7, 8, 3, 4, 5, 0, 1, 2};
  MkFlippedBoneMap veil_flipped_bones = {
      9, _veil_flipped_bones
-@@ -318,6 +322,21 @@ MkFlippedBoneMap veil_flipped_bones = {
+@@ -318,6 +322,44 @@ MkFlippedBoneMap veil_flipped_bones = {
  
  static FatalityState fatality_state;
  
++#include "runtime/wide.h"
 +/* Scripts read the state by its 32-bit layout and keep things of their own in its later words. */
 +static unsigned int script_state[0xD4 / 4];
++static unsigned int state_told[13];
++
++/* Bo' Rai Cho's victory fills some of it in himself, with no finishing move before it. */
++void hear_fatality_state(void) {
++    void** const all[] = {0, (void**)&fatality_state.attacker_object, (void**)&fatality_state.process, (void**)&fatality_state.animation_process,
++        (void**)&fatality_state.animation_pdata, (void**)&fatality_state.player, 0, (void**)&fatality_state.victim_object, (void**)&fatality_state.victim_proc,
++        (void**)&fatality_state.victim_anim_proc, (void**)&fatality_state.victim_anim_pdata, (void**)&fatality_state.opponent};
++    extern unsigned int player_as_told(const PlyrInfo* p);
++    int i, k;
++    if (memcmp(script_state, state_told, sizeof state_told) == 0) return;
++    for (i = 0; i < 12; i++) {
++        if (script_state[i] == state_told[i]) continue;
++        if (all[i]) *all[i] = WIDE(script_state[i]);
++        else for (k = 0; k < 2; k++) {
++            PlyrInfo* p = k ? &g_game_info.plyr1 : &g_game_info.plyr0;
++            if (script_state[i] == player_as_told(p)) *(i ? &fatality_state.player_info : &fatality_state.context) = p;
++        }
++    }
++    fatality_state.mirror_camera = script_state[12];
++    memcpy(state_told, script_state, sizeof state_told);
++}
 +static void* state_for_scripts(void) {
 +    extern unsigned int player_as_told(const PlyrInfo* p);
 +    void* const all[] = {0, fatality_state.attacker_object, fatality_state.process, fatality_state.animation_process,
@@ -1330,13 +1352,14 @@ index 2526bd8..7f76859 100644
 +    script_state[0] = player_as_told(fatality_state.context);
 +    script_state[6] = player_as_told(fatality_state.player_info);
 +    script_state[12] = fatality_state.mirror_camera;
++    memcpy(state_told, script_state, sizeof state_told);
 +    return script_state;
 +}
 +
  static float p_3d_distance_handler(void);
  
  static void start_3d_projectile_iceball(MkProcEntryFn entry);
-@@ -542,7 +561,7 @@ float start_suicide(void) {
+@@ -542,7 +584,7 @@ float start_suicide(void) {
              if (section_script != 0 && section_script->fatality_script != 0 &&
                  g_game_info.misc->fatality_script != 0) {
                  cmdscript_set_parameters(
@@ -1345,7 +1368,7 @@ index 2526bd8..7f76859 100644
                  cmdscript_setup_execution(
                      g_game_info.cmdscript, g_game_info.misc->fatality_script);
                  cmdscript_execute(g_game_info.cmdscript);
-@@ -582,7 +601,7 @@ float start_suicide(void) {
+@@ -582,7 +624,7 @@ float start_suicide(void) {
              FATALITY_SLEEP(1.0f);
              fatality_state.player_info = fatality_state.context;
              cmdscript_set_parameters(
@@ -1354,15 +1377,16 @@ index 2526bd8..7f76859 100644
              if (plyr_pdata->character_id == 0x1B) {
                  if (plyr_pdata->sidekick_active == 0) {
                      cmdscript_setup_execution(
-@@ -649,6 +668,7 @@ static int init_fatality_world(void) {
+@@ -649,6 +691,8 @@ static int init_fatality_world(void) {
      memset(fatality_state.range34.reset34, 0, sizeof(fatality_state.range34.reset34));
      memset(fatality_state.reset84, 0, sizeof(fatality_state.reset84));
      memset(fatality_state.resetAC, 0, sizeof(fatality_state.resetAC));
 +    memset(script_state, 0, sizeof script_state);
++    memset(state_told, 0, sizeof state_told);
  
      if (fatality_state.victim_proc != 0 &&
          fatality_state.victim_anim_proc != 0 &&
-@@ -701,7 +721,7 @@ static void run_fatality_sequence(
+@@ -701,7 +745,7 @@ static void run_fatality_sequence(
      section_script = g_game_info.section->misc;
      if (section_script != 0 && section_script->fatality_script != 0 &&
          g_game_info.misc->fatality_script != 0) {
@@ -1371,7 +1395,7 @@ index 2526bd8..7f76859 100644
          cmdscript_setup_execution(
              g_game_info.cmdscript,
              g_game_info.misc->fatality_script);
-@@ -743,7 +763,7 @@ static void run_fatality_sequence(
+@@ -743,7 +787,7 @@ static void run_fatality_sequence(
  
      if (victim_script != 0) {
          victim_cmdscript = get_cmdscript_for_proc(fatality_state.victim_proc);
@@ -1380,7 +1404,7 @@ index 2526bd8..7f76859 100644
          victim_cmdscript->unk28 = victim_script;
          xfer_player_proc(
              fatality_state.victim_proc,
-@@ -753,7 +773,7 @@ static void run_fatality_sequence(
+@@ -753,7 +797,7 @@ static void run_fatality_sequence(
          }
      }
  
@@ -1389,7 +1413,7 @@ index 2526bd8..7f76859 100644
      cmdscript_setup_execution(plyr_pdata->cmo, main_script);
      cmdscript_execute(plyr_pdata->cmo);
  }
-@@ -762,6 +782,17 @@ void fade_fatality_screen(void) {
+@@ -762,6 +806,17 @@ void fade_fatality_screen(void) {
      float far_clip;
      float step;
  
@@ -1407,7 +1431,7 @@ index 2526bd8..7f76859 100644
      g_game_info.sky = 0;
      background_color.red = 0;
      background_color.alpha = 0;
-@@ -925,6 +956,9 @@ void clone_weapon_to_secondary(
+@@ -925,6 +980,9 @@ void clone_weapon_to_secondary(
      GlobalMoveset* style;
  
      style = source->pdata->weapon_styles[2];
@@ -1417,7 +1441,7 @@ index 2526bd8..7f76859 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          style->mirror_slots.weapon[1].primary.obj = weapon;
-@@ -945,6 +979,9 @@ MkObj* clone_my_weapon(
+@@ -945,6 +1003,9 @@ MkObj* clone_my_weapon(
      WeaponDefinition* definition, PlyrInfo* source) {
      MkObj* weapon;
  
@@ -1427,7 +1451,7 @@ index 2526bd8..7f76859 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          obj_create_sobjs(weapon);
-@@ -2047,7 +2084,7 @@ static float call_fatality_script_function(void) {
+@@ -2047,7 +2108,7 @@ static float call_fatality_script_function(void) {
  }
  
  FatalityState* get_fatality_state_ptr(void) {
@@ -1436,7 +1460,7 @@ index 2526bd8..7f76859 100644
  }
  
  MkObj* fatality_ashrah_get_doll(
-@@ -2072,6 +2109,7 @@ MkObj* fatality_ashrah_get_doll(
+@@ -2072,6 +2133,7 @@ MkObj* fatality_ashrah_get_doll(
              doll, fatality_state.attacker_object, destination_bone,
              angles, scale, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -1444,7 +1468,7 @@ index 2526bd8..7f76859 100644
      }
      return doll;
  }
-@@ -2081,7 +2119,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2081,7 +2143,7 @@ MkObj* fatality_boraicho_get_torch(
      MkObj* torch = load_named_model_for_player(
          "TORCH", fatality_state.player->plyr_num,
          fatality_state.player->plyr_num, 0);
@@ -1453,7 +1477,7 @@ index 2526bd8..7f76859 100644
      RpMaterial* material;
      FatalityFakeBoneMatcher* matcher;
      int destination_bone;
-@@ -2100,6 +2138,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2100,6 +2162,7 @@ MkObj* fatality_boraicho_get_torch(
              torch, fatality_state.attacker_object, destination_bone,
              angles, 0, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -1461,7 +1485,7 @@ index 2526bd8..7f76859 100644
          if (fatality_state.context->flags_14_bits.alternate_costume) {
              obj_create_sobjs(torch);
              material = obj_find_material_by_id(torch, 1);
-@@ -2134,8 +2173,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
+@@ -2134,8 +2197,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
  }
  
  MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
@@ -1472,7 +1496,7 @@ index 2526bd8..7f76859 100644
      const int* bone_tags;
      MkObj* jug;
      RpMaterial* material;
-@@ -2208,6 +2247,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+@@ -2208,6 +2271,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
              0,
              0.0f);
          fatality_state.range34.fields34.bone_matcher = matcher;

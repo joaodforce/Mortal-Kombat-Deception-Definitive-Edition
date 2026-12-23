@@ -153,6 +153,8 @@ void tell_scripts(void) {
 
 /* What a script wrote since it was last told. */
 void hear_scripts(void) {
+    extern void hear_fatality_state(void);
+    hear_fatality_state();
     if (table == 0) return;
     for (int i = 0; i < SHARED; i++) {
         uint32_t now = shadow_info[shared[i].at];
