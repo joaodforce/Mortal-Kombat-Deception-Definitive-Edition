@@ -121,6 +121,8 @@ void screen_shape(float wide_over_high) {
 int native_style_y;
 void screen_touch(int on) { native_style_y = on ? 352 : 0; }
 
+float screen_laid_for(void) { return (float)screen_width / screen_height; }
+
 /* ---- render states: only the blending matters to flat pictures ---- */
 
 static int blend_from = 5, blend_to = 6;

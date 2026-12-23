@@ -669,7 +669,9 @@ static void load_arena_effects(MkObj* back) {
 }
 
 /* No place at all, for menus that show a model of their own, evenly lit. */
+static float sight;     /* how far an arena is drawn */
 void arena_none(SceneLights* lights, float light) {
+    sight = 0;
     scene_lights = lights;
     lights->near_clip = 0.25f; lights->far_clip = 125;     /* as init_camera sets them */
     memset(lights->scenery_shine_color, 0, 16);
@@ -705,6 +707,7 @@ static void light_place(SceneLights* lights) {
     if (Camera) Camera->farPlane = table->far_clip;
     if (getenv("MKD_LIGHTS")) printf("fog table: %g %g %g on %d from %g; camera sees %g to %g, sky %g\n", table->fog[0], table->fog[1], table->fog[2], table->fog_on, table->fog_distance, table->near_clip, table->far_clip, table->far_clip2);
     lights->near_clip = table->near_clip; lights->far_clip = table->far_clip2 > table->far_clip ? table->far_clip2 : table->far_clip;    /* the sky is further */
+    sight = lights->far_clip;
 }
 
 int arena_load(const char* path, SceneLights* lights) {
@@ -836,6 +839,7 @@ void arena_update(const float eye[4][4]) {
     /* full fog at the end of the camera's view, which fatalities pull in to 10 units */
     for (int c = 0; c < 3; c++) scene_lights->fog[c] = fog_color_real[c];
     scene_lights->fog[3] = fog_on != 0 && Camera != 0; scene_lights->fog_from = fog_distance; if (Camera) scene_lights->fog_to = Camera->farPlane;
+    if (Camera && sight) scene_lights->far_clip = fmaxf(sight, Camera->farPlane);     /* the Sky Temple's script looks further, up from the ground */
     turn_lamps();
     if (in_konquest) konquest_lights(); else memcpy(scene_lights->shine_dir, scene_lights->dir[0], sizeof scene_lights->shine_dir);
     for (int i = 0; i < count; i++) {

@@ -209,9 +209,25 @@ static unsigned int controller(int player) {
 
 /* The Apple TV's own remote counts as a very small controller. It must not take a player's place, so it only helps player 1.
    In the menus a finger moving on it moves the choice (remote_step); elsewhere its place on the ring is the direction. A press
-   on the ring's sides is a direction, a click is the lower button, Back goes back in a menu and pauses a fight, Play/Pause is Start. */
+   on the ring's sides is a direction, a click is the lower button, Back goes back in a menu and pauses a fight, Play/Pause is Start.
+   While a round of Puzzle Kombat is played the finger does not count, and Back is the super move. The first remotes have no ring to
+   press, so there the finger still steers. */
 static SDL_Gamepad* remote;
 static int is_remote(SDL_Gamepad* g) { return !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_START); }
+static unsigned int remote_pads(Remote r, bool has_ring) {
+    static int menu_was, held;
+    int menu = pointer_wanted(), puzzle = flow_is_puzzle() && flow_place() == PLACE_FIGHT, down = r.click | r.back << 1 | r.start << 2;
+    if (menu != menu_was) held = down;      /* one press does one thing: the Back that closes the pause menu is not a super move as well */
+    menu_was = menu; held &= down;
+    if (held & 1) r.click = 0; if (held & 2) r.back = 0; if (held & 4) r.start = 0;
+    unsigned int b = remote_step(&r);
+    if (menu) return b;
+    b = r.ring | (r.click ? PAD_3 : 0) | (r.start ? PAD_START : 0) | (r.back ? puzzle ? PAD_1 : PAD_START : 0);
+    if (puzzle && has_ring) return b;
+    if (fabsf(r.x) > 0.61f && fabsf(r.x) > fabsf(r.y)) b |= r.x > 0 ? PAD_RIGHT : PAD_LEFT;
+    if (fabsf(r.y) > 0.61f && fabsf(r.y) >= fabsf(r.x)) b |= r.y > 0 ? PAD_DOWN : PAD_UP;
+    return b;
+}
 static unsigned int remote_buttons(void) {
     static const struct { SDL_GamepadButton button; unsigned int bit; } ring[] = {{SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP},
         {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT}};
@@ -220,11 +236,7 @@ static unsigned int remote_buttons(void) {
     Remote r = {x / 32767.0f, y / 32767.0f, SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_SOUTH), SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_EAST),
         SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_WEST)};
     for (size_t i = 0; i < SDL_arraysize(ring); i++) if (SDL_GetGamepadButton(remote, ring[i].button)) r.ring |= ring[i].bit;
-    if (pointer_wanted()) return remote_step(&r);
-    unsigned int b = r.ring | (r.click ? PAD_3 : 0) | (r.back || r.start ? PAD_START : 0);
-    if (abs(x) > 20000 && abs(x) > abs(y)) b |= x > 0 ? PAD_RIGHT : PAD_LEFT;
-    if (abs(y) > 20000 && abs(y) >= abs(x)) b |= y > 0 ? PAD_DOWN : PAD_UP;
-    return b;
+    return remote_pads(r, SDL_GamepadHasButton(remote, SDL_GAMEPAD_BUTTON_DPAD_UP));
 }
 /* Fights, Chess and Konquest need more buttons than the Apple TV's remote has, so the main menu asks. Elsewhere there is a keyboard.
    For tests, MKD_GAMEPAD_AT=tick is a television where a gamepad is connected at that tick. */
@@ -255,19 +267,20 @@ static void load_pointer(void) {
     snapshot_restore(SNAPSHOT_CLEAN);
 }
 /* For tests: tick:x:y or tick:x:y:what with the finger's place in hundredths, moving evenly from one to the next; 0:0 is lifted;
-   what: c a click, b Back, s Play/Pause, for four ticks. */
+   what: c a click, b Back, s Play/Pause, u d l r a side of the ring, for four ticks. MKD_NO_RING=1 is a remote without a ring. */
 static unsigned int scripted_remote(const char* list, int tick) {
     Remote r = {0};
     int at = 0, x = 0, y = 0, any = list != 0;
     while (list && *list) {
         int then, tx, ty; char what = 0;
         if (sscanf(list, "%d:%d:%d:%c", &then, &tx, &ty, &what) < 3) break;
-        if (tick >= then) { r.x = tx / 100.0f; r.y = ty / 100.0f; if (tick < then + 4) { r.click = what == 'c'; r.back = what == 'b'; r.start = what == 's'; } }
+        if (tick >= then) { r.x = tx / 100.0f; r.y = ty / 100.0f; if (tick < then + 4) { r.click = what == 'c'; r.back = what == 'b'; r.start = what == 's';
+                r.ring = what == 'u' ? PAD_UP : what == 'd' ? PAD_DOWN : what == 'l' ? PAD_LEFT : what == 'r' ? PAD_RIGHT : 0; } }
         else { if ((tx || ty) && tick >= at) { float f = (float)(tick - at) / (then - at); r.x = (x + (tx - x) * f) / 100; r.y = (y + (ty - y) * f) / 100; } break; }
         at = then; x = tx; y = ty;
         list = strchr(list, ','); if (list) list++;
     }
-    return any && pointer_wanted() ? remote_step(&r) : 0;
+    return any ? remote_pads(r, getenv("MKD_NO_RING") == 0) : 0;
 }
 
 /* The mouse, for the menus (pointer.cpp). It hides when it has been still for a while, and in a fight. */
@@ -448,7 +461,7 @@ void native_quit(void) { quitting = 1; }       /* the main menu's QUIT GAME; the
 
 static int moved_on(void) {
     if (!flow_changed()) return 0;
-    if (menus) renderer_narrow(flow_shape(), flow_together());
+    if (menus) renderer_narrow(flow_shape(), flow_shape() != 0);
     return 1;
 }
 
@@ -659,6 +672,7 @@ int main(int argc, char** argv) {
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
         if (turn_every && draw_from && i > draw_from && i % turn_every == 0) filter_turn();
+        if (draw_from && getenv("MKD_RESIZE")) { int at = 0; float shape = 0; sscanf(getenv("MKD_RESIZE"), "%d,%f", &at, &shape); if (i == at) renderer_resize(shape); }      /* for tests: as if the window changed */
         if (draw_from && i >= draw_from && i + 1 < before && (!every || i % every == 0)) {       /* as in play: a picture for every tick */
             game_view(vp, lights, renderer_shape());
             if (in_arena) arena_camera(eye_matrix);
@@ -760,6 +774,7 @@ int main(int argc, char** argv) {
             if (quitting) break;
             if (fighting) show_mouse();
             stepped = SDL_GetTicksNS(); moved = ticks - moved;
+            if (!ON_TV) renderer_follow_window();
             if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
             if (in_arena) arena_camera(eye_matrix);
             if (in_arena) arena_update(eye_matrix);
