@@ -284,6 +284,27 @@ class ExtraOption {
             if (e && e->id == event && e->actionCount && e->actions[0].attrs && e->actions[0].attrs->count) e->actions[0].attrs->attributes[0]->value = (size_t)to;
         }
     }
+    /* Where the screen has a line show its value again, as after RESET, the added one does too. Actions point at others by number. */
+    static void show_again(SEObject_t* whole, SEObject_t* like, SEObject_t* added) {
+        for (int i = 0; whole->events && i < whole->events->count; i++) for (unsigned int k = 0; ; k++) {
+            SEEvent_t* old = (SEEvent_t*)whole->events->events[i];
+            if (old == 0 || k >= old->actionCount) break;
+            SEAttributes_t* a = old->actions[k].attrs;
+            if (old->actions[k].actionType != 0x7DB || a == 0 || a->count == 0 || a->attributes[0]->value != (size_t)like) continue;
+            SEEvent_t* e = (SEEvent_t*)game_alloc(sizeof *e + (old->actionCount + 1) * sizeof(SEAction_t));
+            memcpy(e, old, sizeof *old); memcpy(e->actions, old->actions, (k + 1) * sizeof(SEAction_t));
+            memcpy(e->actions + k + 1, old->actions + k, (old->actionCount - k) * sizeof(SEAction_t));
+            e->actionCount++; if (k < e->numActions) e->numActions++;
+            for (unsigned int n = 0; n < e->actionCount; n++) {
+                SEAction_t* t = &e->actions[n];
+                if (t->startOfSubAction > k) t->startOfSubAction++;
+                else if (t->startOfSubAction + t->numOfSubActions > k) t->numOfSubActions++;
+            }
+            a = again(a, sizeof *a + a->count * sizeof(void*)); a->attributes[0] = again(a->attributes[0], sizeof(SEBaseAttribute_T));
+            a->attributes[0]->value = (size_t)added; e->actions[k + 1].attrs = a;
+            whole->events->events[i] = (ScreenEvent*)e; k++;
+        }
+    }
     void join(SEObject_t* like, SEObject_t* added) {     /* the movements that take in every line */
         for (int i = 0; i < first_scene; i++) {
             ScreenAnimScene* s = &screen->animScenes->scenes[i];
@@ -316,7 +337,7 @@ public:
             added[i]->transform->translation.y = last[i]->transform->translation.y + (i ? -APART - 1 : APART);
         } else added[i] = 0;
         for (int i = 0; i < count; i++) if (holds((SEObject_t*)copies[i].to)) events((SEObject_t*)copies[i].to);
-        for (int i = 0; i < 2; i++) if (added[i]) { parents[i]->children = with(parents[i]->children, (SEBaseElement_t*)added[i]); join(like[i], added[i]); }
+        for (int i = 0; i < 2; i++) if (added[i]) { parents[i]->children = with(parents[i]->children, (SEBaseElement_t*)added[i]); join(like[i], added[i]); show_again(s->objects, like[i], added[i]); }
         lead(added[0], UP, last[0]); lead(added[0], DOWN, top); lead(last[0], DOWN, added[0]); lead(top, UP, added[0]);
         SEAnimBlock_t* all = (SEAnimBlock_t*)game_alloc(sizeof *all + (first_scene + scenes) * sizeof(ScreenAnimScene));
         memcpy((void*)all, (void*)s->animScenes, sizeof *all + (first_scene - 1) * sizeof(ScreenAnimScene));
