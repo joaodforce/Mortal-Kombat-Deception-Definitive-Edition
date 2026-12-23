@@ -44,3 +44,8 @@ $=CC $=SAN $OBJ/*.o -o ${OUT:-scorpion} $=LIBS || exit 1
 if [[ $TARGET = windows ]]; then       # what the program needs besides Windows goes next to it, so that it also starts with a double click
   if [[ -n ${WINSDL:-} ]]; then cp $WINSDL/bin/SDL3.dll ${OUT:h}/; else ldd $OUT | grep -i " $MINGW_PREFIX/" | while read -r name arrow file rest; do cp -u $file ${OUT:h}/; done; fi
 fi
+# Tailscale for playing over the internet is a program of its own, in Go. Without Go the game works, but has no line for it.
+net=mkdnet; [[ $TARGET != windows ]] || net=mkdnet.exe
+if [[ ! -e $net || -n $(find tailnet -name '*.go' -newer $net) ]]; then
+  if ! command -v go > /dev/null; then echo "without Go there is no built-in Tailscale"; else echo "building the built-in Tailscale"; ./tailnet/build.sh ${${TARGET:#windows}:+mac}${(M)TARGET:#windows} || echo "no built-in Tailscale this time"; fi
+fi

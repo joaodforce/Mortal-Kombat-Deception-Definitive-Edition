@@ -37,13 +37,27 @@ func relay(t *testing.T) *tailcfg.DERPMap {
 		DERPPort: h.Listener.Addr().(*net.TCPAddr).Port, InsecureForTests: true, STUNTestIP: "127.0.0.1"}}}}}
 }
 
-func network(t *testing.T) string {
+func network(t *testing.T) string { return control(t, false).HTTPTestServer.URL }
+func control(t *testing.T, ask bool) *testcontrol.Server {
 	netns.SetEnabled(false)
-	c := &testcontrol.Server{DERPMap: relay(t), Logf: logger.Discard}
+	c := &testcontrol.Server{DERPMap: relay(t), Logf: logger.Discard, RequireAuth: ask}
 	c.HTTPTestServer = httptest.NewUnstartedServer(c)
 	c.HTTPTestServer.Start()
 	t.Cleanup(c.HTTPTestServer.Close)
-	return c.HTTPTestServer.URL
+	return c
+}
+
+// A network that wants the player to sign in on a page: we are told the page, and are on once that is done.
+func TestSignIn(t *testing.T) {
+	c := control(t, true)
+	p := start(t, t.TempDir(), c.HTTPTestServer.URL, true)
+	page := p.wait(t, "url ")
+	if !c.CompleteAuth(page) {
+		t.Fatalf("not a page to sign in at: %s", page)
+	}
+	p.wait(t, "ip ")
+	p.in.Close()
+	<-p.done
 }
 
 // MKDNET_SERVE=file: keeps such a network up for whole games to play over, until the file is gone. Its address is written there.
