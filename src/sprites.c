@@ -117,6 +117,8 @@ void screen_shape(float wide_over_high) {
     FSTYLE_RGHT_START_X = screen_width; FSTYLE_RGHT_END_X = screen_width - 0xF;
 }
 
+float screen_laid_for(void) { return (float)screen_width / screen_height; }
+
 /* ---- render states: only the blending matters to flat pictures ---- */
 
 static int blend_from = 5, blend_to = 6;

@@ -42,7 +42,7 @@ static SDL_GPUGraphicsPipeline* glow_pipelines[2];
 static SDL_GPUGraphicsPipeline* clear_pipelines[2][2][2];     /* see-through models lit like fighters: added or mixed, hiding what is behind or not */
 static SDL_GPUShader *scenery_vertex, *scenery_fragments[2], *solid_fragments[2];
 static float baked = 1;      /* for tests: how much of the painted light to keep */
-static int width, height;
+static int width, height, asked_w, asked_h;      /* the picture's size, and the one it was asked for at 16:9 */
 
 #ifdef _WIN32
 #define SHADERS (SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXBC)
@@ -215,7 +215,8 @@ static SDL_GPUVertexAttribute fighter_attributes[6];
 static int start_marks(void) {
     SDL_GPUGraphicsPipelineCreateInfo p = like_fighter;
     SDL_GPUColorTargetDescription color = {SDL_GPU_TEXTUREFORMAT_R8_UNORM};
-    if (marks_pipeline) return marks != 0;
+    if (marks_pipeline && marks) return 1;
+    if (marks_pipeline) goto surfaces;
     p.vertex_input_state.vertex_buffer_descriptions = &fighter_buffer; p.vertex_input_state.vertex_attributes = fighter_attributes;
     p.vertex_shader = shader("outline_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 4, 0);
     p.fragment_shader = shader("outline_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
@@ -228,6 +229,7 @@ static int start_marks(void) {
     p.target_info.color_target_descriptions = &color; p.target_info.has_depth_stencil_target = false;
     marks_pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &p);
 
+surfaces:
     marks_target = surface(SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, 4);
     marks = surface(SDL_GPU_TEXTUREFORMAT_R8_UNORM, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, 1);
     return marks_pipeline && marks_target && marks;
@@ -304,7 +306,7 @@ int renderer_start(int w, int h, int show_window) {
     };
     SDL_GPUSamplerCreateInfo s = {0};
 
-    width = w; height = h;
+    width = asked_w = w; height = asked_h = h;
     if (getenv("MKD_BAKED")) baked = atof(getenv("MKD_BAKED"));
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return fail("video");
     gpu = SDL_CreateGPUDevice(SHADERS, getenv("MKD_GPU_DEBUG") != 0, 0);
@@ -960,6 +962,8 @@ static SDL_GPUGraphicsPipeline* sprite_pipeline(int which, int from, int to) {
     return made[count++].pipeline;
 }
 
+static void inset(float at[2], float by[2]);
+
 /* Before any drawing: this frame's corners, and pictures not seen before. */
 static void send_sprites(SDL_GPUCommandBuffer* c, int which) {
     SpriteList* l = sprites(which);
@@ -986,7 +990,29 @@ static void send_sprites(SDL_GPUCommandBuffer* c, int which) {
         if (sprite_vertices[which]) { SDL_ReleaseGPUBuffer(gpu, sprite_vertices[which]); SDL_ReleaseGPUTransferBuffer(gpu, sprite_upload[which]); }
         sprite_vertices[which] = SDL_CreateGPUBuffer(gpu, &b); sprite_upload[which] = SDL_CreateGPUTransferBuffer(gpu, &t);
     }
-    memcpy(SDL_MapGPUTransferBuffer(gpu, sprite_upload[which], true), l->corners, size);
+    SpriteVertex* to_card = SDL_MapGPUTransferBuffer(gpu, sprite_upload[which], true);
+    float at[2], by[2];
+    memcpy(to_card, l->corners, size);
+    inset(at, by);
+    if (which && (by[0] < 1 || by[1] < 1)) for (int i = 0; i < l->quad_count * 4; i += 4) for (int k = 0; k < 2; k++) {
+        const SpriteVertex* v = &l->corners[i];
+        float least = fminf(fminf(v[0].pos[k], v[1].pos[k]), v[2].pos[k]), most = fmaxf(fmaxf(v[0].pos[k], v[1].pos[k]), v[2].pos[k]);
+        int large = most - least > 0.3f;         /* part of a background: that still goes to the edge */
+        if (most <= 0 || least >= 1) continue;    /* parked out of sight, and stays there */
+        for (int j = 0; j < 4; j++) {
+            float p = v[j].pos[k];
+            if (!large) {       /* what would hang over the old edge stays cut off there */
+                float edge = p < 0 ? 0 : p > 1 ? 1 : p;
+                for (int o = 0; o < 4 && edge != p; o++) if (fabsf(v[o].pos[1 - k] - v[j].pos[1 - k]) < 0.0005f && v[o].pos[k] != p) {
+                    float part = (edge - p) / (v[o].pos[k] - p);
+                    for (int t = 0; t < 2; t++) to_card[i + j].uv[t] += (v[o].uv[t] - v[j].uv[t]) * part;
+                    p = edge;
+                }
+            }
+            if (!large || (p > 0.02f && p < 0.98f)) to_card[i + j].pos[k] = at[k] + p * by[k];
+            else if (large) to_card[i + j].pos[k] = p < 0.5f ? fminf(p, 0) : fmaxf(p, 1);
+        }
+    }
     SDL_UnmapGPUTransferBuffer(gpu, sprite_upload[which]);
     SDL_GPUTransferBufferLocation from = {sprite_upload[which], 0};
     SDL_GPUBufferRegion to = {sprite_vertices[which], 0, size};
@@ -1026,7 +1052,7 @@ static int by_order(const void* a, const void* b) {
 static float narrow; static int narrow_exact;
 void renderer_narrow(float widest, int exact) { narrow = widest; narrow_exact = exact; }
 static float shape_width(void) { return narrow && width > height * narrow ? height * narrow : width; }
-static float shape_height(void) { return narrow && narrow_exact && height > width / narrow ? width / narrow : height; }
+static float shape_height(void) { return narrow && narrow_exact && height > width / narrow * 1.005f ? width / narrow : height; }
 static void middle(SDL_GPURenderPass* pass) {
     float wide = shape_width(), high = shape_height();
     int side = (int)((width - wide) / 2), above = (int)((height - high) / 2);
@@ -1034,12 +1060,47 @@ static void middle(SDL_GPURenderPass* pass) {
     SDL_SetGPUScissor(pass, &(SDL_Rect){side, above, (int)wide, (int)high});
 }
 float renderer_shape(void) { return shape_width() / shape_height(); }
+/* Bars, words and menus are placed once, when their screen begins. If the window gets another shape later, the scene fills it at once, and
+   what lies flat on it goes a little smaller into the middle until the next screen, except for what reaches an edge. */
+static void inset(float at[2], float by[2]) {
+    float now = renderer_shape(), then = screen_laid_for();
+    by[0] = now > then * 1.005f ? then / now : 1; by[1] = now < then / 1.005f ? now / then : 1;
+    at[0] = (1 - by[0]) / 2; at[1] = (1 - by[1]) / 2;
+}
+
+/* The picture takes the window's shape, from 4:3 on: as fine as it was asked to be, and more of it at the sides or in height. */
+void renderer_resize(float shape) {
+    int w = asked_w, h = asked_h;
+    shape = SDL_max(shape, 4 / 3.0f);
+    if (shape * h > w * 1.002f) w = (int)(shape * h / 2 + 0.5f) * 2; else if (shape * h < w * 0.998f) h = (int)(w / shape / 2 + 0.5f) * 2;
+    if (w == width && h == height) return;
+    SDL_WaitForGPUIdle(gpu);
+    width = w; height = h;
+    SDL_ReleaseGPUTexture(gpu, depth);
+    if (marks_target) SDL_ReleaseGPUTexture(gpu, marks_target);
+    if (marks) SDL_ReleaseGPUTexture(gpu, marks);
+    marks_target = marks = 0;
+    depth = surface(SDL_GPU_TEXTUREFORMAT_D32_FLOAT, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, 4);
+    if (!depth || !start_picture()) { fail("render surfaces"); exit(1); }
+}
+/* Before each picture. While somebody drags the window's edge, the old picture is shown in it, as large as fits. */
+void renderer_follow_window(void) {
+    static int last_w, last_h, still = 6;       /* the first time at once */
+    int w, h;
+    if (!window || !SDL_GetWindowSizeInPixels(window, &w, &h) || w <= 0 || h <= 0) return;
+    if (w != last_w || h != last_h) { if (last_w) still = 0; last_w = w; last_h = h; }
+    if (still <= 6 && still++ == 6) renderer_resize((float)w / h);
+}
 void renderer_point(float* x, float* y) {
     int w = width, h = height;
     if (window) SDL_GetWindowSizeInPixels(window, &w, &h);
     float k = SDL_min((float)w / width, (float)h / height);
     *x = ((*x * w - w / 2.0f) / k) / shape_width() + 0.5f;
     *y = ((*y * h - h / 2.0f) / k) / shape_height() + 0.5f;
+    float at[2], by[2];
+    inset(at, by);
+    if (*x > 0 && *x < 1) *x = (*x - at[0]) / by[0];
+    if (*y > 0 && *y < 1) *y = (*y - at[1]) / by[1];
 }
 
 /* The game's order: by priority, and see-through parts from far to near. */
@@ -1223,6 +1284,7 @@ static void finish(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFo
     SDL_GPUColorTargetInfo target_info = {0};
     float k = SDL_min((float)w / width, (float)h / height);
     SDL_GPUViewport view = {(w - width * k) / 2, (h - height * k) / 2, width * k, height * k, 0, 1};
+    if (view.w > w * 0.995f && view.h > h * 0.995f) { view.x = view.y = 0; view.w = w; view.h = h; }      /* no line at an edge from rounding */
     float how[16] = {level[0], level[1], level[2], level[3], film_on || !bright ? 0 : hdr_strength, screen_room, window ? SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1) : 1, bright && format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
         view.x + view.w * 0.5f, view.y + view.h * 0.48f, view.h * 0.15f, square, tube[0], tube[1], bright ? 0 : SCREEN_POWER, tube[3]};
     SDL_GPUTexture* glow = tube[3] > 0 ? tube_glow(c, edge, how) : 0;
