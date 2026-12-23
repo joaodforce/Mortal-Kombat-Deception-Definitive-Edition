@@ -132,6 +132,8 @@ static void seal(void) {
     memcpy(all + 8, told, 8);
 }
 
+unsigned int save_new_number(void) { Uint64 n = ((Uint64)SDL_rand_bits() << 32 ^ SDL_rand_bits() ^ SDL_GetPerformanceCounter()) * 0x9E3779B97F4A7C15ull; return (unsigned int)(n >> 32); }
+
 /* Sharing with other devices */
 static Sync* shared;
 static void* passed_on;         /* what the others were last given */
