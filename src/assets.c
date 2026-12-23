@@ -253,13 +253,13 @@ void refresh_material(SceneMaterial* s, RpMaterial* m) {
 /* What shines with HDR on, by the names of its pictures. */
 static float glare_of(const char* name) {
     static const struct { const char* name; float much; } some[] = {
-        {"katana_trail", 12},        /* Scorpion's, made of flames */
+        {"katana_trail", 6},        /* Scorpion's, made of flames */
         {"st_bolt", 2}, {"st_lightning01", 2}, {"pt_bolt", 2}, {"qfc_webbeam", 1}, {"qfc_weblaser", 1}, {"tv_sun", 1}, {"lw_glow", 1},
         {"hf_liquidmetl", 0.7f}, {"hf_liquidpour", 1}, {"hf_farslab", 0.7f}, {"bl_coals", 0.7f}, {"kt_bowlember", 0.7f}, {"rd_ember", 0.7f}, {"rd_ember_lod", 0.7f},
         {"cy_potember", 0.7f}, {"lw_lavam", 0.5f}, {"kp_lava", 0.5f}, {"kp_lavatop", 0.5f}, {"lm_lava", 0.5f}};
     size_t n = strlen(name);
     for (size_t i = 0; i < sizeof some / sizeof *some; i++) if (!strcasecmp(name, some[i].name)) return some[i].much;
-    if (n > 6 && !strcasecmp(name + n - 6, "_trail")) return 3;
+    if (n > 6 && !strcasecmp(name + n - 6, "_trail")) return 1.5f;
     if ((n > 4 && !strcasecmp(name + n - 4, "fire")) || (n > 5 && !strcasecmp(name + n - 5, "firea"))) return 2;
     return 0;
 }

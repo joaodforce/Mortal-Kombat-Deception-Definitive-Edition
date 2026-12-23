@@ -113,9 +113,10 @@ void main() {
     vec4 t = texture(base, uv);
     vec3 bright = highlight(spot);
     if (s.mirrors.y > 0) result = vec4(mix(t.rgb * lighting, bright, s.shine.x), 1);
+    else if (s.glare.y > 0) result = vec4(min(t.rgb * lighting, vec3(1)) * t.a, 1);      // weapon trails: added by as much as the picture's alpha says
     else result = vec4(t.rgb * lighting + min(s.shine.rgb * bright, vec3(1)) * t.a, 1);
 #ifdef skin_glow_fragment
-    result = light_added(vec4(result.rgb * s.glare.y, 1), 1.0, s.glare.x);
+    result = light_added(vec4(result.rgb, 1), 1.0, s.glare.x);
 #elif defined(skin_over_fragment)
     result = light_over(result, 0.0);
     vec2 at = fract(uv);
