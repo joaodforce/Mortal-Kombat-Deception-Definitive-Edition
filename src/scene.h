@@ -126,6 +126,7 @@ void flow_start(int with);          /* 0 from the game's own beginning, 1 the ma
 int flow_together(void); float flow_shape(void);         /* a menu's width for its height; 0: it fills the window */
 enum { PLACE_MENU, PLACE_TITLE, PLACE_KRYPT, PLACE_CHESS, PLACE_KONQUEST, PLACE_FIGHT };
 int flow_place(void);
+int flow_is_puzzle(void);           /* Puzzle Kombat is running */
 int flow_changed(void);             /* true once after a new screen, or a rematch, began */
 int match_again(void);
 /* shortcut.c: straight to one part of the game */
