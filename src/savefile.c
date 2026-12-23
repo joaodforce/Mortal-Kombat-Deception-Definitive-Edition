@@ -29,7 +29,10 @@ enum { LARGE = 32 << 10, MOST = 32 << 20 };
 static const char packed_mark[8] = "MKDPACK";
 static CFStringRef key(const char* file) {
     const char* end = SDL_strrchr(file, '.');
-    return !SDL_strcmp(end, ".old") ? CFSTR("profiles before") : !SDL_strcmp(end, ".alone") ? CFSTR("profiles alone") : !SDL_strcmp(end, ".sync") ? CFSTR("sync") : CFSTR("profiles");
+    static const char* const names[][3] = {{".old", "profiles before", "test profiles before"}, {".alone", "profiles alone", "test profiles alone"}, {".sync", "sync", "test sync"}, {".mkd", "profiles", "test profiles"}};
+    int test = SDL_getenv("MKD_SAVES") != 0, i = 0;       /* there are no folders here, so a test has names of its own */
+    while (i < 3 && SDL_strcmp(end, names[i][0])) i++;
+    return CFStringCreateWithCStringNoCopy(0, names[i][1 + test], kCFStringEncodingASCII, kCFAllocatorNull);
 }
 static void* load(const char* file, size_t* n) {
     CFDataRef d = CFPreferencesCopyAppValue(key(file), kCFPreferencesCurrentApplication);
@@ -60,7 +63,7 @@ static int keep(const char* file, const void* what, size_t n) {
 }
 static int store(const char* file) {
     CFPropertyListRef last = CFPreferencesCopyAppValue(key(file), kCFPreferencesCurrentApplication);
-    if (last && !broken) CFPreferencesSetAppValue(CFSTR("profiles before"), last, kCFPreferencesCurrentApplication);
+    if (last && !broken) CFPreferencesSetAppValue(key(".old"), last, kCFPreferencesCurrentApplication);
     if (last) CFRelease(last);
     broken = 0;
     return keep(file, all, size);
