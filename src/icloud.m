@@ -9,6 +9,8 @@
 
 static SDL_AtomicInt news;
 static void* watching;
+/* MKD_ICLOUD_TEST=1: names of their own, so that a test and the player's profiles never meet */
+static NSString* named(const char* name) { return [(SDL_getenv("MKD_ICLOUD_TEST") ? @"test." : @"") stringByAppendingString:@(name)]; }
 
 int icloud_start(void) {
     @autoreleasepool {
@@ -39,7 +41,7 @@ void icloud_put(const char* name, const void* data, size_t size) {
     @autoreleasepool {
         NSData* packed = [[NSData dataWithBytes:data length:size] compressedDataUsingAlgorithm:NSDataCompressionAlgorithmZlib error:nil];
         if (packed == nil) return;
-        [NSUbiquitousKeyValueStore.defaultStore setData:packed forKey:@(name)];
+        [NSUbiquitousKeyValueStore.defaultStore setData:packed forKey:named(name)];
         [NSUbiquitousKeyValueStore.defaultStore synchronize];
     }
 }
@@ -49,7 +51,7 @@ void icloud_each(void (*with)(const void* data, size_t size)) {
         NSDictionary* all = NSUbiquitousKeyValueStore.defaultStore.dictionaryRepresentation;
         for (NSString* name in all) {
             NSData* packed = all[name];
-            if (![name hasPrefix:@"saves."] || ![packed isKindOfClass:NSData.class]) continue;
+            if (![name hasPrefix:named("saves.")] || ![packed isKindOfClass:NSData.class]) continue;
             NSData* data = [packed decompressedDataUsingAlgorithm:NSDataCompressionAlgorithmZlib error:nil];
             if (data) with(data.bytes, data.length);
         }

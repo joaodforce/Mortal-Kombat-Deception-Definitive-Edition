@@ -368,7 +368,7 @@ A build made with `MKD_ICLOUD=1` shares profiles between a Mac and an Apple TV. 
 - **Deleting** a profile deletes it on the other devices too, unless one of them has played with it in the meantime. Only deleting in the game counts: a lost or damaged file brings the profiles back from the others.
 - **When.** Other devices' changes come in at the start, in the main menu, and on the profile screens while nobody uses a profile. To the game it looks as if a memory card was put in again. Changes made here go out with every save.
 - **Options** stay on each device, because a television and a computer need different ones.
-- **Tested** with `tools/savesync_test.c`, which plays random games on up to four made-up devices, and with the whole game on several made-up devices: `MKD_SYNC=folder` uses a folder in place of iCloud, together with `MKD_SAVES`.
+- **Tested** with `tools/savesync_test.c`, which plays random games on up to four made-up devices, and with the whole game on several made-up devices: `MKD_SYNC=folder` uses a folder in place of iCloud, together with `MKD_SAVES`. `MKD_ICLOUD_TEST=1` with `MKD_SAVES` uses the real iCloud under other names, apart from the player's profiles.
 
 ### Videos
 

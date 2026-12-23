@@ -11,7 +11,7 @@ int cloud_start(void) {
     folder = SDL_getenv("MKD_SYNC");
     if (folder) return on = 1;
 #ifdef MKD_ICLOUD
-    if (SDL_getenv("MKD_SAVES") == 0) return on = icloud_start();       /* saves in a folder of their own are a test's */
+    if (SDL_getenv("MKD_SAVES") == 0 || SDL_getenv("MKD_ICLOUD_TEST")) return on = icloud_start();       /* saves in a folder of their own are a test's */
 #endif
     return 0;
 }
