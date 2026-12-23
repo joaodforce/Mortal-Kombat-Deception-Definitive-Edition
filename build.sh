@@ -8,7 +8,7 @@ if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsew
   OBJ+=-windows; OUT=${OUT:-scorpion.exe}; OBJDUMP=${OBJDUMP:-llvm-objdump}; WINFLAGS=(-mno-ms-bitfields -mno-stack-arg-probe -D__USE_MINGW_ANSI_STDIO=1)
   if [[ -n ${WINSDL:-} ]]; then SDLFLAGS=-I$WINSDL/include; LIBS="-L$WINSDL/lib -lSDL3"; else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS=$(pkg-config --libs sdl3); fi
   if (( $+commands[windres] )); then WINDRES=${WINDRES:-windres}; else WINDRES=${WINDRES:-x86_64-w64-mingw32-windres}; fi
-  LIBS+=" -Wl,--image-base=0x400000,--disable-dynamicbase,--disable-high-entropy-va -Xlinker --stack=8388608,8388608 -mwindows"       # every address in 32 bits, see compat/runtime/wide.h; the whole stack is there from the start, because without probes a function with much on it steps over the page that makes it grow
+  LIBS+=" -Wl,--image-base=0x400000,--dynamicbase,--disable-high-entropy-va -Xlinker --stack=8388608,8388608 -mwindows -lws2_32 -liphlpapi -ladvapi32"       # every address in 32 bits, see compat/runtime/wide.h; the whole stack is there from the start, because without probes a function with much on it steps over the page that makes it grow
 elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, because it also signs the app
   if [[ -n ${MKD_SIMULATOR:-} ]]; then CC="xcrun -sdk appletvsimulator clang -target arm64-apple-tvos17.0-simulator"; OBJ+=-appletv-simulator
   else CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; OBJ+=-appletv; fi; WINFLAGS=()
