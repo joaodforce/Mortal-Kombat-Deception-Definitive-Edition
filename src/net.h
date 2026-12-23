@@ -22,5 +22,6 @@ extern void online_answered(const uint8_t answer[NET_HELLO]);                   
 int net_receive(uint8_t plain[NET_PLAIN]);          /* once per picture until it says 0; also does what the line needs */
 void net_send(const uint8_t plain[NET_PLAIN]);
 uint64_t net_heard(void);                           /* ms since the other was last heard */
+uint64_t net_ns(void), net_ms(void);                /* the time, for everything about the line */
 int net_own_address(char out[16]);                  /* on the local network */
 #endif

@@ -9,6 +9,13 @@ int online_on(void);            /* 1 while the two play; then every tick is made
 int online_busy(void);          /* also while one waits for the other */
 void online_wait(void);         /* once per picture while online_busy and not online_on */
 int online_step(unsigned int buttons);      /* with what the player here holds; 0: no tick now, the other one is behind */
+void online_look(void);         /* once per tick while a list of who hosts on the local network is shown */
+int online_found(int i, char name[16]);     /* 0: no more */
+int online_join_found(int i, const char* name);
+int online_join_copied(const char* name);   /* with the invite that was copied last, in any program */
+int online_copy_invite(void);   /* for the other to be sent; 0: not possible here */
+int online_waits_for_answer(void);  /* joining, not hosting */
+void online_quiet(void);        /* forget why the last match ended */
 const char* online_said(void);  /* why the last match ended or did not begin; 0: nothing to say */
 void online_report(void);
 
@@ -24,5 +31,8 @@ void flow_online_over(void);
 int flow_online_left(void);     /* a player chose to leave for the main menu, or the like */
 int flow_moving(void);          /* the next tick begins with another screen */
 int flow_can_guess(void);       /* going back is cheap here and changes nothing outside the game: a fight, not a menu */
+/* lobby.c: the page behind MK ONLINE */
+void lobby_step(void);          /* between ticks while the page is shown */
+int lobby_left(void);
 void save_shut(int on);         /* savefile.c: nothing is read or written meanwhile */
 #endif

@@ -1,6 +1,7 @@
 #!/bin/zsh
 # Two copies of the game on this computer play each other online, muted and without a window:
 #   tools/pair.sh [ticks] [mode] [line]      mode: 0 versus, 1 Puzzle, 2 Chess; line: ms one way, ms of jitter, percent lost, as 40,10,2
+# MKD_FAST=4 makes it four times as fast.
 # IN1 and IN2 are the two players' buttons, as for --input, or made up by buttons.py. The pictures of the end are in tmp/pair1.png and tmp/pair2.png.
 cd ${0:A:h}/..; mkdir -p tmp
 : ${IN1:=$(python3 tools/buttons.py 1 9000)} ${IN2:=$(python3 tools/buttons.py 2 9000)}

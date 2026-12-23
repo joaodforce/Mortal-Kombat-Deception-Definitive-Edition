@@ -49,6 +49,10 @@ static struct sockaddr_in peer;
 static char own_name[NET_NAME];
 static struct { struct sockaddr_in at; uint8_t key[KEY]; char name[NET_NAME]; uint64_t when; } found[NET_FOUND];
 
+/* MKD_FAST=4: four times as fast, for tests */
+uint64_t net_ns(void) { static int fast; if (fast == 0) fast = getenv("MKD_FAST") ? SDL_clamp(atoi(getenv("MKD_FAST")), 1, 20) : 1; return SDL_GetTicksNS() * fast; }
+uint64_t net_ms(void) { return net_ns() / 1000000; }
+
 static void dice(void* to, size_t n) {
 #ifdef _WIN32
     int ok = SystemFunction036(to, (ULONG)n);
@@ -73,13 +77,13 @@ static Late late[256];
 static int late_count, line[3], line_read;
 static void really(const struct sockaddr_in* to, const uint8_t* p, int n) { sendto(out, (const char*)p, n, 0, (const struct sockaddr*)to, sizeof *to); }
 static void late_ones(void) {
-    uint64_t now = SDL_GetTicksNS();
+    uint64_t now = net_ns();
     for (int i = 0; i < late_count;) if (late[i].due <= now) { really(&late[i].to, late[i].what, late[i].size); late[i] = late[--late_count]; } else i++;
 }
 static void put(const struct sockaddr_in* to, const uint8_t* p, int n) {
     if (!line_read++ && getenv("MKD_LINE")) sscanf(getenv("MKD_LINE"), "%d,%d,%d", &line[0], &line[1], &line[2]);
     if (line[2] && SDL_rand(100) < line[2]) return;
-    if ((line[0] || line[1]) && late_count < 256) { Late* l = &late[late_count++]; l->due = SDL_GetTicksNS() + (uint64_t)(line[0] * 1000 + (line[1] ? SDL_rand(line[1] * 1000) : 0)) * 1000; l->to = *to; l->size = n; memcpy(l->what, p, n); return; }
+    if ((line[0] || line[1]) && late_count < 256) { Late* l = &late[late_count++]; l->due = net_ns() + (uint64_t)(line[0] * 1000 + (line[1] ? SDL_rand(line[1] * 1000) : 0)) * 1000; l->to = *to; l->size = n; memcpy(l->what, p, n); return; }
     really(to, p, n);
 }
 
@@ -109,7 +113,7 @@ void net_close(void) {
     crypto_wipe(secret, KEY); crypto_wipe(&sending, KEY); crypto_wipe(&receiving, KEY);
 }
 int net_state(void) { return state; }
-uint64_t net_heard(void) { return SDL_GetTicks() - heard; }
+uint64_t net_heard(void) { return net_ms() - heard; }
 int net_own_address(char to[16]) {
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(53)}; socklen_t n = sizeof a;
     inet_pton(AF_INET, "192.0.2.1", &a.sin_addr);       /* nothing is sent: this only asks which way out would be taken */
@@ -166,7 +170,7 @@ static void seal(uint8_t* p, int kind, const uint8_t open[KEY], const uint8_t wi
 static int unseal(const uint8_t* p, const uint8_t with[KEY], uint8_t what[NET_HELLO]) {
     return crypto_aead_unlock(what, p + HEAD + KEY + NONCE, with, p + HEAD + KEY, p, HEAD + KEY, p + HEAD + KEY + NONCE + MAC, NET_HELLO) == 0;
 }
-static void begin_match(void) { sent = newest = seen = 0; heard = SDL_GetTicks(); }
+static void begin_match(void) { sent = newest = seen = 0; heard = net_ms(); }
 
 int net_host(const char* name) {
     if (!open_socket(NET_PORT)) return 0;
@@ -178,13 +182,13 @@ static void say_hello(void) {
     uint8_t p[HELLO_SIZE], shared[KEY], k[KEY];
     if (!common(shared, their_key)) return;
     mix_keys(k, "mkd hello 1", shared, 0, their_key, key, 0);
-    seal(p, HELLO, key, k, greeting); put(&peer, p, sizeof p); hello_at = SDL_GetTicks();
+    seal(p, HELLO, key, k, greeting); put(&peer, p, sizeof p); hello_at = net_ms();
 }
 static int join(uint32_t ip, uint16_t port, const uint8_t host[KEY]) {
     if (!open_socket(0)) return 0;
     peer = (struct sockaddr_in){.sin_family = AF_INET, .sin_port = port, .sin_addr.s_addr = ip};
     memcpy(their_key, host, KEY); dice(secret, KEY); crypto_x25519_public_key(key, secret);
-    state = NET_JOINING; heard = SDL_GetTicks();
+    state = NET_JOINING; heard = net_ms();
     say_hello();
     return 1;
 }
@@ -201,7 +205,7 @@ static void got_hello(const uint8_t* p, const struct sockaddr_in* from) {
     uint8_t es[KEY], ee[KEY], k[KEY], once[KEY], fresh[KEY], theirs[NET_HELLO], answer[NET_HELLO] = {0};
     if (answered && memcmp(p + HEAD, their_key, KEY) == 0) { if (state == NET_HOSTING) peer = *from; put(from, welcome, sizeof welcome); return; }     /* the answer got lost */
     if (state != NET_HOSTING) return;
-    if (SDL_GetTicks() / 1000 != second) second = SDL_GetTicks() / 1000, count = 0;
+    if (net_ms() / 1000 != second) second = net_ms() / 1000, count = 0;
     if (++count > 20) return;               /* opening one takes a moment, and strangers may send any number */
     if (!common(es, p + HEAD)) return;
     mix_keys(k, "mkd hello 1", es, 0, key, p + HEAD, 0);
@@ -252,7 +256,7 @@ static void got_ask(const struct sockaddr_in* from) {
     static uint64_t second; static int count;
     uint8_t p[ASK_SIZE] = {0};
     if (state != NET_HOSTING || !near_us(from->sin_addr.s_addr)) return;
-    if (SDL_GetTicks() / 1000 != second) second = SDL_GetTicks() / 1000, count = 0;
+    if (net_ms() / 1000 != second) second = net_ms() / 1000, count = 0;
     if (++count > 50) return;
     head(p, HERE); memcpy(p + HEAD, key, KEY); memcpy(p + HEAD + KEY, own_name, NET_NAME);
     put(from, p, sizeof p);
@@ -262,12 +266,12 @@ static void got_here(const uint8_t* p, const struct sockaddr_in* from) {
     char name[NET_NAME + 1] = {0};
     if (state != NET_OFF || !near_us(from->sin_addr.s_addr)) return;
     for (int i = 0; i < NET_FOUND && at < 0; i++) if (found[i].when && memcmp(found[i].key, p + HEAD, KEY) == 0) at = i;       /* the same one by another way */
-    for (int i = 0; i < NET_FOUND && at < 0; i++) if (found[i].when == 0 || SDL_GetTicks() - found[i].when > 4000) at = i, found[i].when = 0;
+    for (int i = 0; i < NET_FOUND && at < 0; i++) if (found[i].when == 0 || net_ms() - found[i].when > 4000) at = i, found[i].when = 0;
     if (at < 0) return;
     if (found[at].when == 0) found[at].at = *from;
-    memcpy(found[at].key, p + HEAD, KEY); memcpy(name, p + HEAD + KEY, NET_NAME); plain_name(found[at].name, name); found[at].when = SDL_GetTicks() + 1;
+    memcpy(found[at].key, p + HEAD, KEY); memcpy(name, p + HEAD + KEY, NET_NAME); plain_name(found[at].name, name); found[at].when = net_ms() + 1;
 }
-static int nth(int i) { for (int k = 0; k < NET_FOUND; k++) if (found[k].when && SDL_GetTicks() - found[k].when <= 4000 && i-- == 0) return k; return -1; }
+static int nth(int i) { for (int k = 0; k < NET_FOUND; k++) if (found[k].when && net_ms() - found[k].when <= 4000 && i-- == 0) return k; return -1; }
 int net_found(int i, char name[NET_NAME]) { int k = nth(i); if (k >= 0) memcpy(name, found[k].name, NET_NAME); return k >= 0; }
 int net_join_found(int i) { int k = nth(i); return k >= 0 && join(found[k].at.sin_addr.s_addr, found[k].at.sin_port, found[k].key); }
 
@@ -287,7 +291,7 @@ static int got_data(const uint8_t* p, const struct sockaddr_in* from, uint8_t pl
     put64(nonce, n);
     if (crypto_aead_unlock(plain, p + HEAD + 8, receiving.key, nonce, p, HEAD + 8, p + HEAD + 8 + MAC, NET_PLAIN)) return 0;
     if (n > newest) { seen = n - newest >= 64 ? 1 : seen << (n - newest) | 1; newest = n; peer = *from; } else seen |= 1ull << (newest - n);
-    state = NET_TOGETHER; heard = SDL_GetTicks();
+    state = NET_TOGETHER; heard = net_ms();
     return 1;
 }
 int net_receive(uint8_t plain[NET_PLAIN]) {
@@ -295,7 +299,7 @@ int net_receive(uint8_t plain[NET_PLAIN]) {
     struct sockaddr_in from;
     if (out == NO_SOCKET) return 0;
     late_ones();
-    if (state == NET_JOINING && SDL_GetTicks() - hello_at > 250) say_hello();
+    if (state == NET_JOINING && net_ms() - hello_at > 250) say_hello();
     for (int guard = 0; guard < 500; guard++) {
         socklen_t n = sizeof from;
         int size = (int)recvfrom(out, (char*)p, sizeof p, 0, (struct sockaddr*)&from, &n);

@@ -105,6 +105,35 @@ int online_join(const char* invite, const char* n) {
     said = "That is not an invite, or part of it is missing";
     return 0;
 }
+void online_look(void) {
+    static uint64_t asked; uint8_t packet[NET_PLAIN];
+    if (online_busy()) return;
+    if (net_ms() - asked > 500) { asked = net_ms(); net_look(); }
+    while (net_receive(packet)) {}
+}
+int online_found(int i, char who[16]) { return net_found(i, who); }
+int online_join_found(int i, const char* n) {
+    said = 0; take_name(n); hosting = 0; put_greeting();
+    if (net_join_found(i)) return 1;
+    said = "That player is no longer there";
+    return 0;
+}
+/* For tests, MKD_CLIPBOARD=file stands for the clipboard, so that the player's own is left alone. */
+static char* copied_text(void) { const char* f = getenv("MKD_CLIPBOARD"); return f ? (char*)SDL_LoadFile(f, 0) : SDL_GetClipboardText(); }
+static int copy_text(const char* t) { const char* f = getenv("MKD_CLIPBOARD"); return f ? SDL_SaveFile(f, t, SDL_strlen(t)) : SDL_SetClipboardText(t); }
+int online_join_copied(const char* n) {
+    char* text = copied_text();
+    int ok = online_join(text ? text : "", n);
+    SDL_free(text);
+    if (!ok) said = "Copy the invite you were sent first, then choose this line";
+    return ok;
+}
+int online_copy_invite(void) {
+    char address[16], code[NET_CODE];
+    return net_own_address(address) && net_invite(address, code) && copy_text(code);
+}
+int online_waits_for_answer(void) { return !hosting; }
+void online_quiet(void) { said = 0; }
 int online_on(void) { return on; }
 int online_busy(void) { return on || searching || net_state() != NET_OFF; }
 const char* online_said(void) { return said; }
@@ -117,9 +146,9 @@ static void tell(int what) {
     if (now - c >= RING / 2 || known_to() < 0 || wrong >= 0) c = -1;
     *p++ = (uint8_t)what; *p++ = (uint8_t)n;
     put32(&p, now); put32(&p, last); put32(&p, from); put32(&p, c); put32(&p, c >= 0 ? sums[c % RING] : 0);
-    put32(&p, (uint32_t)SDL_GetTicks()); put32(&p, their_clock_at ? (uint32_t)(their_clock + (SDL_GetTicks() - their_clock_at)) : 0);
+    put32(&p, (uint32_t)net_ms()); put32(&p, their_clock_at ? (uint32_t)(their_clock + (net_ms() - their_clock_at)) : 0);
     for (int i = 0; i < n; i++) { unsigned short b = mine[(from + i) % RING]; *p++ = (uint8_t)b; *p++ = (uint8_t)(b >> 8); }
-    net_send(packet); sent_at = SDL_GetTicks();
+    net_send(packet); sent_at = net_ms();
 }
 /* Whatever the other program sends, this can only come to other buttons, a wait, or the end of the match. */
 static void hear(const uint8_t packet[NET_PLAIN]) {
@@ -130,9 +159,9 @@ static void hear(const uint8_t packet[NET_PLAIN]) {
     if (what == DRIFTED) { over("The two games no longer matched"); return; }
     if (what != PLAY || n > SENT_MOST || at < 0 || at > now + RING / 4 || from < 0 || from > last + 1 || has < has_mine || has >= planned) return;
     has_mine = has;
-    their_clock = clock; their_clock_at = SDL_GetTicks();
-    if (echo) { float t = (float)(int32_t)((uint32_t)SDL_GetTicks() - echo); if (t >= 0 && t < 5000) trip = trip ? trip * 0.95f + t * 0.05f : t; }
-    if (at >= their_now) { their_now = at; now_at = SDL_GetTicks(); }
+    their_clock = clock; their_clock_at = net_ms();
+    if (echo) { float t = (float)(int32_t)((uint32_t)net_ms() - echo); if (t >= 0 && t < 5000) trip = trip ? trip * 0.95f + t * 0.05f : t; }
+    if (at >= their_now) { their_now = at; now_at = net_ms(); }
     for (int i = 0; i < n; i++, p += 2) {
         int t = from + i;
         if (t != last + 1 || t >= now + RING / 2) continue;
@@ -172,7 +201,7 @@ void online_wait(void) {
     uint8_t packet[NET_PLAIN];
     static uint64_t asked;
     if (searching && net_state() == NET_OFF) {
-        if (SDL_GetTicks() - asked > 500) { asked = SDL_GetTicks(); net_look(); }
+        if (net_ms() - asked > 500) { asked = net_ms(); net_look(); }
         while (net_receive(packet)) {}
         if (net_join_found(0)) searching = 0;
         return;
@@ -197,14 +226,14 @@ int online_step(unsigned int buttons) {
 
     int guess = flow_can_guess() && !flow_moving(), line = (int)SDL_ceilf(trip / 2 / (1000 / 60.0f)), delay = guess ? DELAY : SDL_clamp(line + 1, DELAY, 14);
     /* the one who is ahead has to guess more: let the other catch up, a tick now and then */
-    float ahead = now - (their_now + (SDL_GetTicks() - now_at + trip / 2) * 0.06f);
+    float ahead = now - (their_now + (net_ms() - now_at + trip / 2) * 0.06f);
     lead = lead * 0.95f + SDL_clamp(ahead, -20, 20) * 0.05f;
     int wait = guess ? now - last > FURTHEST : now > last;
     if (!wait && guess && lead > 0.75f && ++eased > 12) { eased = 0; count.eased++; lead -= 0.5f; wait = 1; }
     if (planned <= now) delay = SDL_max(delay, 0);
     while (planned <= now + delay && planned - has_mine < RING / 2) { mine[planned++ % RING] = (unsigned short)waiting_buttons; held_back = 1; }
     if (held_back) waiting_buttons = held_back = 0;
-    if (!wait || SDL_GetTicks() - sent_at > 15) tell(PLAY);
+    if (!wait || net_ms() - sent_at > 15) tell(PLAY);
     if (wait) { count.waits++; return 0; }
     if (guess && !marking) { rewind_start(); marking = 1; }
     if (!guess) marking = 0;

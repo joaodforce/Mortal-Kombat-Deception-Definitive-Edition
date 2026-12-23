@@ -475,11 +475,13 @@ void online_tick(const unsigned int buttons[2]) {
 }
 /* MKD_HOST=0, 1 or 2 waits for another player as soon as the main menu is there, for versus, Puzzle or Chess, and prints an invite;
    MKD_JOIN=invite, or MKD_JOIN=lan for the first one on the local network. MKD_LINE makes the line between them worse (net.c). */
+static int asked_at_start;
 static void online_begin(void) {
     static int begun;
     const char *host = getenv("MKD_HOST"), *to = getenv("MKD_JOIN"), *name = getenv("MKD_NAME");
     char address[16], code[NET_CODE];
     if (begun++ || (host == 0 && to == 0)) return;
+    asked_at_start = 1;
     if (host ? !online_host(SDL_clamp(atoi(host), 0, ONLINE_MODES - 1), name) : !online_join(strcmp(to, "lan") ? to : 0, name)) { fprintf(stderr, "%s\n", online_said()); return; }
     if (host && (getenv("MKD_AT_ADDRESS") ? SDL_strlcpy(address, getenv("MKD_AT_ADDRESS"), sizeof address) > 0 : net_own_address(address)) && net_invite(address, code)) printf("invite: %s\n", code), fflush(stdout);
 }
@@ -587,14 +589,15 @@ int main(int argc, char** argv) {
     if (back || agreeing) sound_by_ticks(1);
     if (fighting) online_begin();
     for (int i = 0; fighting && i < before; i++) {
-        if (online_busy()) {        /* at the real speed, as there is another computer */
-            static Uint64 due; if (due == 0) due = SDL_GetTicksNS();
-            due += 16666667; if (due > SDL_GetTicksNS()) SDL_DelayPrecise(due - SDL_GetTicksNS()); else due = SDL_GetTicksNS();
-            if (!online_on()) { online_wait(); i--; continue; }
+        if (online_busy() || getenv("MKD_PACED")) {        /* at the real speed, as there is another computer */
+            static Uint64 due; if (due == 0) due = net_ns();
+            due += 16666667; while (due > net_ns() + 200000) SDL_DelayNS(100000); if (due + 100000000 < net_ns()) due = net_ns();
+            if (!online_on()) { online_wait(); if (asked_at_start) { i--; continue; } if (online_on()) { i--; continue; } goto alone; }
             if (!online_step(scripted(input[0], i))) { i--; if (!online_on()) { printf("%s\n", online_said()); break; } continue; }
             if (i % 600 == 599) online_report();
             goto stepped;
         }
+    alone:
         if (back) { test_back(i, back); static Uint64 t; t -= SDL_GetTicksNS(); rewind_mark(); t += SDL_GetTicksNS(); if (i % 600 == 599) printf("noting a tick takes %.2f ms\n", t / 1e6 / (i + 1)); }
         unsigned int clicks = scripted_mouse(made_mouse, i) | scripted_remote(made_remote, i);
         for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
