@@ -180,6 +180,14 @@ The darkness itself is the original's: it pulls black fog in to 10 units around 
 
 Which lamps and fog reach an object follows its `light_flags`, as in the original. An arena without its flags gets neither, which is how finishing moves once stayed lit in matches started from the menus.
 
+## Moving scenery, blood and flat effects
+
+The GameCube program starts several small services once, between its menus and a fight. The port starts fights its own way, so each has to be started by hand: pictures that scroll across scenery, such as clouds, water and flames, blood that stays on the floor, and the zones that set off a death trap. `prepare_arena_effects` and `start_uv_scroll_proc` do this.
+
+Flat effects such as sparks turn to face the camera. They look up where it is in RenderWare's frame, which has to be marked as changed whenever a finishing move places the camera directly.
+
+A script can hide a fighter, as when the statue in Golden Desert lands on them. `src/stage.c` passes that on to the renderer.
+
 ## The PS2's lighter picture
 
 The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Start the game with `--deep-blacks` to leave it out.
@@ -262,5 +270,6 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
+- `MKD_AT=x,z` keeps the second fighter at that place with the first beside them, until the arena takes over; `x,z,a,b` puts the first on the side a,b. After a space, a second place is for a lower level. `MKD_TRAP=n,obstacle` then sets off function n of the arena's script as if they had touched that obstacle. The statue in Golden Desert is `MKD_AT="20.3,23 26,-4.5,0,1" MKD_TRAP=231,76`.
 - `--draw-from N` draws every tick from N on, as in play. Use it for anything that changes over time: a test that draws only its last picture missed a fog colour that was never sent to the shader.
 - `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.

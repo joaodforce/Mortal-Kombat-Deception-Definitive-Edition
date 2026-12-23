@@ -66,6 +66,7 @@ uint32_t shadow_info[135];       /* g_game_info as the scripts see it */
 extern ScriptSlot* native_load_script(int slot_index, const void* data, unsigned int size);
 extern RwMatrix camera_facing_matrix_ay;
 extern void start_uv_scroll_proc(void);
+extern struct UvScrollControl* material_start_uv_scroll(MkObj* owner, RpMaterial* material, float u1, float v1, float u2, float v2);
 extern void initialize_bgnd_collisions(BgndDataTable* background);
 extern int native_missing_ok;
 

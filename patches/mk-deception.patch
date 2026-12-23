@@ -3898,7 +3898,7 @@ index f4c1588..397ff07 100644
  
  static void _yinyang_stop_lensflare(void) {
 diff --git a/src/runtime/utils.c b/src/runtime/utils.c
-index 0990f54..4c83c70 100644
+index 0990f54..ecdf07b 100644
 --- a/src/runtime/utils.c
 +++ b/src/runtime/utils.c
 @@ -343,7 +343,11 @@ void get_clean_system(void) {
@@ -3913,7 +3913,22 @@ index 0990f54..4c83c70 100644
      script_system_reset();
      terminate_bgnd_collisions();
      small_ground_fx = 0;
-@@ -993,7 +997,7 @@ void set_string_obj_alpha(StringObj* obj, float alpha) {
+@@ -396,6 +400,14 @@ void get_clean_system(void) {
+     pfxscript_initialize();
+ }
+ 
++#ifdef MKD_NATIVE
++/* What get_clean_system does between fights and the port, which goes back to an earlier state of the memory instead, needs once. */
++void prepare_arena_effects(void) {
++    bleed_init();
++    initialize_background_danger_zones();
++}
++#endif
++
+ void start_usec_timer(int id) {
+     usec_timer_data[id].start = debug_get_usec_timer();
+     usec_timer_data[id].elapsed = 0;
+@@ -993,7 +1005,7 @@ void set_string_obj_alpha(StringObj* obj, float alpha) {
          if (scaled_alpha > 255.0f) {
              scaled_alpha = 255.0f;
          }
@@ -3922,7 +3937,7 @@ index 0990f54..4c83c70 100644
      }
  }
  
-@@ -1064,7 +1068,11 @@ static void fade_screen(int frames, int color, int flag, int to_fade) {
+@@ -1064,7 +1076,11 @@ static void fade_screen(int frames, int color, int flag, int to_fade) {
                  obj->x = -0x32;
                  obj->y = -0x32;
                  obj->flag_bits.scaled = 1;
@@ -3934,7 +3949,7 @@ index 0990f54..4c83c70 100644
                  obj->scale_y = 40.0f;
                  obj->priority = 0x13;
  
-@@ -1712,7 +1720,7 @@ void blink_cursor(ScreenObj* obj, int proc_id, int on_ticks, int off_ticks) {
+@@ -1712,7 +1728,7 @@ void blink_cursor(ScreenObj* obj, int proc_id, int on_ticks, int off_ticks) {
      struct BlinkCursorPdata* pdata;
  
      proc = _create_mkproc_generic_bigstack(
@@ -3943,7 +3958,7 @@ index 0990f54..4c83c70 100644
      if (proc != 0) {
          pdata = mab_generic_pdata;
          pdata->obj = obj;
-@@ -1793,7 +1801,7 @@ int get_language(void) {
+@@ -1793,7 +1809,7 @@ int get_language(void) {
  
  MkProc* proc_create(MkProcEntryFn proc_fn, int proc_id) {
      return _create_mkproc_generic_bigstack(
@@ -3952,7 +3967,7 @@ index 0990f54..4c83c70 100644
  }
  
  MkObj* find_obj_by_id(int id) {
-@@ -1973,6 +1981,9 @@ void setup_fixed_block_heaps(void) {
+@@ -1973,6 +1989,9 @@ void setup_fixed_block_heaps(void) {
  }
  
  int get_mkptr_count(void) {
@@ -3962,7 +3977,7 @@ index 0990f54..4c83c70 100644
      return current_heap_block_counts.mkptrCount;
  }
  
-@@ -2081,6 +2092,9 @@ void screen_engine_play_movie(int movie) {
+@@ -2081,6 +2100,9 @@ void screen_engine_play_movie(int movie) {
      play_movie(movie, 0);
  }
  
@@ -3972,7 +3987,7 @@ index 0990f54..4c83c70 100644
  int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
      int height;
      int width;
-@@ -2118,6 +2132,9 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
+@@ -2118,6 +2140,9 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
              open_path = pathname_create(buf, 0);
          }
  
@@ -3982,7 +3997,7 @@ index 0990f54..4c83c70 100644
          file = mwFileOpen(open_path, 0x21);
          if (file != 0) {
              mwFileClose(file);
-@@ -2125,6 +2142,7 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
+@@ -2125,6 +2150,7 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
              return 1;
          }
          return 0;
@@ -3990,7 +4005,7 @@ index 0990f54..4c83c70 100644
      }
      return 0;
  }
-@@ -2136,7 +2154,13 @@ const char* get_movie_name(int movie_id)
+@@ -2136,7 +2162,13 @@ const char* get_movie_name(int movie_id)
      if (movie_id >= 0x2D || movie_id < 0) {
          movie_id = 0;
      }
@@ -4004,7 +4019,7 @@ index 0990f54..4c83c70 100644
          path = movie_info[movie_id].ws_path;
          if (path != 0) {
              return path;
-@@ -2164,6 +2188,9 @@ void display_debug_damage(PlyrInfo* player, float damage) {
+@@ -2164,6 +2196,9 @@ void display_debug_damage(PlyrInfo* player, float damage) {
      object = string_center_xy(
          0x209B, 0, text, screen_position.x,
          screen_position.y, 0x1D);
@@ -4014,7 +4029,7 @@ index 0990f54..4c83c70 100644
      if (_create_mkproc_generic_nostack(
              0x209D, 0x1F, p_debug_damage_txt,
              sizeof(struct DebugDamagePdata), &pdata) != 0) {
-@@ -2224,3 +2251,11 @@ static float p_debug_damage_txt(void) {
+@@ -2224,3 +2259,11 @@ static float p_debug_damage_txt(void) {
      }
      return -1.0f;
  }

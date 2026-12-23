@@ -76,6 +76,7 @@ static void publish(void) {
             f->model.materials[i].hidden = mk_get_specular_material_plugin(shape->matList.materials[i])->flags.bits.hidden != 0;
             refresh_material(&f->model.materials[i], shape->matList.materials[i]);
         }
+        f->model.hidden = f->object->flags.hidden;      /* crushed by a statue, or gone for a moment in a teleport */
         f->model.lights = own_lights(f->object, 0);
         f->model.glowed_on = (f->object->light_flags & 0x1000) != 0;
         LimbSet* limbs = body ? (LimbSet*)body->matrices : 0;

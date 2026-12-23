@@ -66,7 +66,7 @@ static int character(const char* name) {
 /* A real game gets a different number every time; tests keep the same one. */
 void fight_prepare(unsigned int seed) {
     sgenrand(seed); reload_rnd_tbl();
-    extern void init_global_vars(void), init_mkproc(void), init_weapon_trails(void), start_ani_texture_control(void), start_obj_proc(void), start_cloth_proc(void), start_morph_proc(void);
+    extern void init_global_vars(void), prepare_arena_effects(void), init_mkproc(void), init_weapon_trails(void), start_ani_texture_control(void), start_obj_proc(void), start_cloth_proc(void), start_morph_proc(void);
     extern void pfxsystem_init(void), init_mk_render(void), pfxscript_initialize(void);
     extern int mkpfx_init(void);
     extern int objects_update_themselves;
@@ -79,6 +79,7 @@ void fight_prepare(unsigned int seed) {
     start_obj_proc();
     start_bone_hierarchy_proc();
     start_ani_texture_control();
+    prepare_arena_effects();
     start_cloth_proc();
     start_morph_proc();
     objects_update_themselves = 1;
@@ -146,7 +147,7 @@ extern void particles_tick(void), flow_step(void);
 
 /* One tick, a 60th of a second, in the order of the game's main loop. */
 static void finish_for_tests(void);
-static void push_for_tests(void), pick_for_tests(void), win_for_tests(void);
+static void push_for_tests(void), pick_for_tests(void), hold_for_tests(void), win_for_tests(void);
 int finishing_since;     /* the tick a finishing move began, for tests */
 
 void service_game_timers(void);
@@ -167,11 +168,13 @@ void fight_step(void) {
     if (getenv("MKD_WIN")) win_for_tests();
     if (getenv("MKD_PUSH")) push_for_tests();
     if (getenv("MKD_PICK")) pick_for_tests();
+    if (getenv("MKD_AT")) hold_for_tests();
     tell_scripts();
     service_game_timers();
     if (ck_mcard_msg()) mcard_msg_handler();     /* a question that stops everything else */
     if (!g_game_info.flag_bits.controller_disable_guard) unstack_switches();
     mkproc_dispatch();
+    if (camera_mat && Camera) RwFrameUpdateObjects(Camera->object.object.parent);       /* moves with a camera of their own write its place straight in; particles look it up to face it */
     _rwFrameSyncDirty();
     stage_publish();
 }
@@ -256,6 +259,29 @@ static void push_for_tests(void) {
     PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
     if (g_game_info.flag_bits.controllers_disabled) return;
     for (int i = 0; i < 2; i++) { if (p[i]->life < 0.5f && getenv("MKD_LONG")) p[i]->life = 0.5f; if (i) p[i]->mirror_a->pos.value.x += x, p[i]->mirror_a->pos.value.z += z; }
+}
+
+/* For tests: MKD_AT=x,z keeps the second fighter there, and the first in front of them, until the arena takes over. MKD_AT="x,z x,z": then there, for a lower level.
+   x,z,a,b: the first stands on the side a,b of them. MKD_TRAP=n[,obstacle] sets off function n of the arena's script at the last place, whatever the blow, as if they had touched that obstacle. */
+static void hold_for_tests(void) {
+    static float x, z, fx, fz; static int state, there; static const char* next;
+    PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    int n;
+    if (state == 0) next = getenv("MKD_AT"), state = 2;
+    if (state == 2 && next && !g_game_info.flag_bits.controllers_disabled && (n = sscanf(next, "%f,%f,%f,%f", &x, &z, &fx, &fz)) >= 2) { state = 1; if (n < 4) fx = -x, fz = -z; next = strchr(next, ' '); if (next) next++; }
+    if (state == 2 || p[1]->mirror_a == 0 || p[1]->pdata == 0) return;
+    if (g_game_info.flag_bits.controllers_disabled) {
+        if (state == 3) state = 2, finishing_since = exec_tick_ctr, printf("trapped at tick %d\n", exec_tick_ctr);
+        return;
+    }
+    state = 3;
+    float l = sqrtf(fx * fx + fz * fz);
+    if (p[1]->life < 0.5f) p[1]->life = 0.5f;
+    if (getenv("MKD_TRAP") && next == 0 && fabsf(p[1]->mirror_a->pos.value.x - x) + fabsf(p[1]->mirror_a->pos.value.z - z) < 0.5f && ++there > 60) { int id = 0; extern void misc_data_set_col_obj_id(int); sscanf(getenv("MKD_TRAP"), "%d,%d", &p[1]->pdata->danger_zone_callback, &id); if (id) misc_data_set_col_obj_id(id); }     /* what the arena would do to them, whatever the blow */
+    RwV3d* at = &p[1]->mirror_a->pos.value;
+    float dx = x - at->x, dz = z - at->z, d = sqrtf(dx * dx + dz * dz), step = d > 0.3f ? 0.3f / d : 1;      /* the game takes back a jump across the room */
+    at->x += dx * step; at->z += dz * step;
+    p[0]->mirror_a->pos.value.x = at->x + fx / l * 1.1f; p[0]->mirror_a->pos.value.z = at->z + fz / l * 1.1f;
 }
 
 /* For tests: MKD_PICK keeps the first fighter beside the arena's weapon until it is picked up. */
