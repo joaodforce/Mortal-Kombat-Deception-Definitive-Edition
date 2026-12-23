@@ -48,6 +48,8 @@ extern GlobalPlayerEntry global_player_data[];
 static unsigned int held[2];        /* what each pad holds now, in the game's own button bits */
 
 void fight_buttons(int pad, unsigned int buttons) { held[pad] = buttons; }
+int fight_paused(void) { return find_mkproc_pid(0x208B) != 0; }
+int fight_person(void) { return g_game_info.plyr0.player_state == 2 ? 0 : g_game_info.plyr1.player_state == 2 ? 1 : -1; }
 
 const char* fighter_name(int number) { return global_player_data[number].name; }
 

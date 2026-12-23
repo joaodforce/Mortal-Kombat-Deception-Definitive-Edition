@@ -123,6 +123,16 @@ On Windows, SDL picks Direct3D 12 first and Vulkan where that is missing. `SDL_G
 
 We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, and compared the pictures: every arena, every fighter's finishing moves, character select, rematches, practice and the computer opponent. With Direct3D 12 they match, except for single dots on edges and in fine patterns such as lattices, where graphics cards round differently. On that PC, drawing a 1080p frame with 4x edge smoothing takes about 3 milliseconds.
 
+## Apple TV
+
+`apple-tv/build.sh` turns the same source into a tvOS app. Xcode only links, signs and packs it; the game is compiled by the ordinary `build.sh`. What differs is small:
+
+- **Game files.** An Apple TV app cannot keep files of its own for good, and there is no way for a player to copy some onto it. So `data/` goes inside the app. That makes it an app for your own Apple TV only: never pass it on.
+- **Addresses.** The system moves the program to a different place each time, but it stays in the same 4 GB region as on a Mac, and the game's memory fits there too.
+- **`new` and `delete`.** The game's C++ code brings its own. Seen from outside the program, they replaced the system's as well, and Apple's shader compiler crashed on the game's memory. Now only `main` can be seen from outside, on the Mac too.
+- **Leaving.** The home screen can take over at any time. The game then stops drawing, and a fight is paused when you come back.
+- **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place.
+
 ## Matching the original picture
 
 - Scenery colours are baked into the models, with 128 as full strength. The arena's all-round light is added to them, and the sum stops at 128.
@@ -197,6 +207,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
 ## Working on it
 
+- On an Apple TV, `xcrun devicectl device process launch --console` starts the app with the same options. Pictures from `--shot` go to the app's `tmp` folder. `--window-test` opens a real window there and says how many pictures came late.
 - After changing a file in `game/`, run `tools/save_patches.sh` to write the change back to `patches/`. New files belong in `src/`.
 - `./check.sh` builds and runs a version with memory checks.
 - Tests can run without a window or sound:

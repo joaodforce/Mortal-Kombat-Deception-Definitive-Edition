@@ -109,6 +109,8 @@ void menu_next_opponent(MenuChoice* now);
 const char* fighter_name(int number);
 void fight_leaves_for_menu(int yes);    /* after a match, back to the select screen instead of a rematch */
 void game_back_to_clean(void);          /* before any menu or arena */
+int fight_paused(void);                 /* the pause menu is open */
+int fight_person(void);                 /* the first side that a person plays, or -1 */
 int fight_wants_menu(void);             /* 1 once when it is time for that, 2 when a win against the computer leads to the next fight */
 
 /* arena.c */

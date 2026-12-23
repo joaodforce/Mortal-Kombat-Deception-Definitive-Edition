@@ -8,6 +8,13 @@
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
+#ifdef SDL_PLATFORM_TVOS
+#include <os/proc.h>
+#include <unistd.h>
+enum { ON_TV = 1 };
+#else
+enum { ON_TV = 0 };
+#endif
 #include "host_data.h"
 #include "msl.h"
 #include "scene.h"
@@ -172,6 +179,22 @@ static unsigned int controller(int player) {
     return b;
 }
 
+/* The Apple TV's own remote counts as a very small controller. It must not take a player's place, so it only helps player 1:
+   the ring moves, a click is the lower button, Back goes back in a menu and pauses a fight, Play/Pause is Start. */
+static SDL_Gamepad* remote;
+static int is_remote(SDL_Gamepad* g) { return !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_START); }
+static unsigned int remote_buttons(void) {
+    unsigned int b = 0;
+    if (remote == 0) return 0;
+    int x = SDL_GetGamepadAxis(remote, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(remote, SDL_GAMEPAD_AXIS_LEFTY);
+    if (abs(x) > 20000 && abs(x) > abs(y)) b |= x > 0 ? PAD_RIGHT : PAD_LEFT;
+    if (abs(y) > 20000 && abs(y) >= abs(x)) b |= y > 0 ? PAD_DOWN : PAD_UP;
+    if (SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_SOUTH)) b |= PAD_3;
+    if (SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_EAST)) b |= menu_running() || fight_paused() ? PAD_2 : PAD_START;
+    if (SDL_GetJoystickButton(SDL_GetGamepadJoystick(remote), 1)) b |= PAD_START;
+    return b;
+}
+
 static void press(const SDL_Event* e) {
     if (e->type != SDL_EVENT_KEY_DOWN && e->type != SDL_EVENT_KEY_UP) return;
     key_down[e->key.scancode] = e->type == SDL_EVENT_KEY_DOWN;
@@ -213,6 +236,12 @@ static void pretend(const char* pad, const char* keys, int tick) {
 }
 
 static void plug(const SDL_Event* e) {
+    if (ON_TV && e->type == SDL_EVENT_GAMEPAD_ADDED && remote == 0) {
+        SDL_Gamepad* g = SDL_OpenGamepad(e->gdevice.which);
+        if (g && is_remote(g)) { remote = g; return; }
+        SDL_CloseGamepad(g);
+    }
+    if (e->type == SDL_EVENT_GAMEPAD_REMOVED && remote && SDL_GetGamepadID(remote) == e->gdevice.which) { SDL_CloseGamepad(remote); remote = 0; }
     if (e->type == SDL_EVENT_GAMEPAD_ADDED) for (int i = 0; i < 2; i++) if (gamepads[i] == 0) { gamepads[i] = SDL_OpenGamepad(e->gdevice.which); break; }
     if (e->type == SDL_EVENT_GAMEPAD_REMOVED) for (int i = 0; i < 2; i++) if (gamepads[i] && SDL_GetGamepadID(gamepads[i]) == e->gdevice.which) { SDL_CloseGamepad(gamepads[i]); gamepads[i] = 0; }
 }
@@ -290,7 +319,19 @@ static int moved_on(SceneLights* lights) {
     return 1;
 }
 
+/* On an Apple TV the home screen can take over at any time, and drawing behind it is forbidden. */
+static SDL_AtomicInt away, was_away;
+static bool SDLCALL leaving(void* user, SDL_Event* e) {
+    if (e->type == SDL_EVENT_WILL_ENTER_BACKGROUND) { SDL_SetAtomicInt(&away, 1); SDL_SetAtomicInt(&was_away, 1); }
+    if (e->type == SDL_EVENT_DID_ENTER_FOREGROUND) SDL_SetAtomicInt(&away, 0);
+    return true;
+}
+
 int main(int argc, char** argv) {
+#ifdef SDL_PLATFORM_TVOS
+    if (chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the app's files\n");
+#endif
+    int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);
     const char *made_pad = 0, *made_keys = 0;
     int window_test = 0;
@@ -320,7 +361,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--made-pad")) made_pad = v;
         else if (!strcmp(argv[i], "--made-keys")) made_keys = v;
         else if (!strcmp(argv[i], "--frame")) frame = atof(v);
-        else if (!strcmp(argv[i], "--size")) sscanf(v, "%dx%d", &w, &h);
+        else if (!strcmp(argv[i], "--size")) sized = sscanf(v, "%dx%d", &w, &h);
         else if (!strcmp(argv[i], "--turn")) turn = atof(v);
         else if (!strcmp(argv[i], "--pitch")) pitch = atof(v);
         else if (!strcmp(argv[i], "--distance")) distance = atof(v);
@@ -341,6 +382,14 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--bench")) bench = atoi(v);
         else { file = argv[i]; continue; }
         i++;
+    }
+    if (ON_TV && !sized && SDL_Init(SDL_INIT_VIDEO)) {       /* as fine as the television: 4K or 1080p */
+        const SDL_DisplayMode* m = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+        if (m && m->w * m->pixel_density > 1920) w = 3840, h = 2160;
+    }
+    if (ON_TV && shot && *shot != '/') {        /* an app cannot write next to itself there */
+        static char inside[1024];
+        snprintf(inside, sizeof inside, "%s/%s", getenv("TMPDIR"), shot); shot = inside;
     }
     if (!shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
         fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
@@ -390,7 +439,7 @@ int main(int argc, char** argv) {
     if (getenv("MKD_LIGHTS")) for (int i = 0; i < 2; i++) printf("light %g %g %g from %g %g %g, all round %g %g %g\n", lights->color[i][0], lights->color[i][1], lights->color[i][2], lights->dir[i][0], lights->dir[i][1], lights->dir[i][2], lights->ambient[0], lights->ambient[1], lights->ambient[2]);
     if (dump) return !stage_dump(dump_which, dump);
     if (window_test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a hidden window never has the focus */
-    if (!draw_from && !renderer_start(w, h, window_test ? 2 : !shot && !bench)) return 1;
+    if (!draw_from && !renderer_start(w, h, window_test && !ON_TV ? 2 : !shot && !bench)) return 1;
     if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
     if (in_arena) arena_camera(eye_matrix);
     if (frame >= 0) stage_play(2, frame, second_frame);
@@ -408,9 +457,11 @@ int main(int argc, char** argv) {
         printf("drawing %dx%d, 4x edge smoothing: %.3f ms a frame\n", w, h, renderer_gpu_ms(bench, models, model_count, lights, vp));
     }
     if (!shot && !bench) {
+        SDL_AddEventWatch(leaving, 0);
         if (fighting) sound_start();
         Uint64 last = SDL_GetTicksNS();
-        int ticks = 0;
+        int ticks = 0, pictures = 0, late = 0;
+        float longest = 0;
         for (int run = 1; run;) {
             SDL_Event e;
             if (window_test) { pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
@@ -423,14 +474,19 @@ int main(int argc, char** argv) {
                 }
                 if (e.type == SDL_EVENT_MOUSE_WHEEL) distance = SDL_clamp(distance * (1 - e.wheel.y * 0.05f), 0.8f, 12);
             }
+            if (SDL_GetAtomicInt(&away)) { SDL_WaitEventTimeout(0, 100); last = SDL_GetTicksNS(); continue; }
+            static int back;
+            if (SDL_SetAtomicInt(&was_away, 0) && fighting && !menu_running() && !fight_paused()) back = 300;      /* come back to a paused fight; the game only pauses once the fighters stand ready */
             Uint64 now = SDL_GetTicksNS();
             float step = SDL_min((now - last) / 1e9f * 60, 4);
+            if (window_test && ticks > 60) { float ms = (now - last) / 1e6f; pictures++; late += ms > 25; longest = SDL_max(longest, ms); }
             last = now;
             if (fighting) {
                 static float owed;
                 for (owed += step; owed >= 1; owed -= 1) {
-                    for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i));
+                    for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i) | (i == 0 ? remote_buttons() : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();
+                    if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
                     if (moved_on(lights) || fight_restarted()) renderer_forget();
                     ticks++;
                     if (report && !menu_running() && ticks % report == 0) fight_report(ticks);
@@ -443,8 +499,13 @@ int main(int argc, char** argv) {
             if (fighting) sprites_gather();
             renderer_draw(models, model_count, lights, vp);
         }
+        if (window_test) printf("%d pictures in %d ticks, %d late, the longest took %.1f ms\n", pictures, ticks - 60, late, longest);
+#ifdef SDL_PLATFORM_TVOS
+        if (window_test) printf("%dx%d, %zu MB left\n", renderer_width(), renderer_height(), os_proc_available_memory() >> 20);
+#endif
     }
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     renderer_stop();
+    if (ON_TV) exit(0);      /* SDL would leave an empty app running there */
     return 0;
 }

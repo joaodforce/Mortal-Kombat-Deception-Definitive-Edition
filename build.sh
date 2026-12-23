@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Compile the game and RenderWare sources, for a Mac or for Windows.
+# Compile the game and RenderWare sources, for a Mac or for Windows. For an Apple TV, apple-tv/build.sh calls this.
 cd ${0:A:h}; DATA=${DATA:-data}; INC=(${=INC:-})
 if [[ -e $DATA/gamecube ]]; then export DISC=MKD_GAMECUBE OBJ=${OBJ:-obj}-gamecube; else export DISC=MKD_PS2 OBJ=${OBJ:-obj}; fi     # whose files setup.py found
 [[ $OSTYPE = (msys|cygwin)* ]] && TARGET=${TARGET:-windows}
@@ -8,7 +8,10 @@ if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsew
   OBJ+=-windows; OUT=${OUT:-scorpion.exe}; OBJDUMP=${OBJDUMP:-llvm-objdump}; WINFLAGS=(-mno-ms-bitfields -mno-stack-arg-probe -D__USE_MINGW_ANSI_STDIO=1)
   if [[ -n ${WINSDL:-} ]]; then SDLFLAGS=-I$WINSDL/include; LIBS="-L$WINSDL/lib -lSDL3"; else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS=$(pkg-config --libs sdl3); fi
   LIBS+=" -Wl,--image-base=0x400000,--disable-dynamicbase,--disable-high-entropy-va,--stack=8388608 -mwindows"       # every address in 32 bits, see compat/runtime/wide.h
-else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS=$(pkg-config --libs sdl3); WINFLAGS=(); fi
+elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, because it also signs the app
+  OBJ+=-appletv; CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; WINFLAGS=()
+  SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3"
+else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main"; WINFLAGS=(); fi       # the game's own C++ new and delete must stay its own: seen from outside, they would replace the system's
 mkdir -p $OBJ; SAN=${SAN:-}; SDL=$SDLFLAGS
 failed=$OBJ/failed; : > $failed   # a file that fails must not be linked from its old object
 F=(-c -g -O1 $=SAN -fcommon $WINFLAGS -std=gnu99 -fno-strict-aliasing -fms-extensions -fwrapv -Wno-everything -Wpointer-to-int-cast -Wvoid-pointer-to-int-cast -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wint-conversion -Wincompatible-pointer-types -Wimplicit-function-declaration -Wshorten-64-to-32 -Wno-error -ferror-limit=0 -Icompat $INC -Igeninclude/host -Isrc -Igame/include -Igame/extern/gameware/include -Igame/extern/sdk/include -Igeninclude -D$DISC=1 -DGW_RW_VERSION=0x36003 -DGW_PLATFORM_GCN -DVERSION_GQNE5D -DBUILD_VERSION=0 -DNDEBUG=1 -DMKD_NATIVE=1)
@@ -25,6 +28,7 @@ for f in $HOST; do $=CC -c -g -O2 $=SAN $WINFLAGS -Wall $=SDL -Isrc -D$DISC=1 $f
 if [[ -s $failed ]]; then echo "not linked"; exit 1; fi
 grep -l "implicit-function\|int-conversion\|error:" $OBJ/*.log
 python3 stubs.py $OBJ > $OBJ/stubs.c && $=CC $=SAN -c -g -w -fno-builtin $OBJ/stubs.c -o $OBJ/stubs.o
+if [[ $TARGET = appletv ]]; then print -l $PWD/$OBJ/*.o > $OBJ/objects.txt; exit; fi
 $=CC $=SAN $OBJ/*.o -o ${OUT:-scorpion} $=LIBS || exit 1
 if [[ $TARGET = windows ]]; then       # what the program needs besides Windows goes next to it, so that it also starts with a double click
   if [[ -n ${WINSDL:-} ]]; then cp $WINSDL/bin/SDL3.dll ${OUT:h}/; else ldd $OUT | grep -i " $MINGW_PREFIX/" | while read -r name arrow file rest; do cp -u $file ${OUT:h}/; done; fi

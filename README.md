@@ -73,6 +73,19 @@ This opens the character select against the computer. A second player joins ther
 | `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data` |
 | `--deep-blacks` | Darker blacks than the PS2 version |
 
+## Apple TV
+
+With a Mac, Xcode and an Apple developer account, you can put the game on your own Apple TV 4K. Do the setup above with both discs first, and pair the Apple TV in Xcode (Window > Devices and Simulators).
+
+```sh
+brew install xcodegen
+MKD_TEAM=ABCDE12345 apple-tv/build.sh "Living Room"
+```
+
+Use your own team's ten letters and digits, and your Apple TV's name. With a paid account the app runs for a year; then run this again. The app contains files from your discs, so do not share it.
+
+You need a game controller to fight. The remote is meant to work in the menus, but nobody has tried that yet.
+
 ## Controls
 
 | | Player 1 | Player 2 | Controller |
