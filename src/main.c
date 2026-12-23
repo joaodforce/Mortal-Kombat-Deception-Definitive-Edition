@@ -21,6 +21,8 @@ enum { ON_TV = 0 };
 #include "host_data.h"
 #include "agree.h"
 #include "msl.h"
+#include "net.h"
+#include "online.h"
 #include "rewind.h"
 #include "savefile.h"
 #include "scene.h"
@@ -465,6 +467,23 @@ static void test_back(int now, int ticks) {
     if (times % 80 == 0) printf("going back takes %.2f ms\n", spent / 1e6 / times);
 }
 
+static int sent_afresh;     /* another screen came up: the renderer must forget */
+void online_tick(const unsigned int buttons[2]) {
+    for (int p = 0; p < 2; p++) fight_buttons(p, buttons[p]);
+    fight_step();
+    if (moved_on()) sent_afresh = 1;
+}
+/* MKD_HOST=0, 1 or 2 waits for another player as soon as the main menu is there, for versus, Puzzle or Chess, and prints an invite;
+   MKD_JOIN=invite, or MKD_JOIN=lan for the first one on the local network. MKD_LINE makes the line between them worse (net.c). */
+static void online_begin(void) {
+    static int begun;
+    const char *host = getenv("MKD_HOST"), *to = getenv("MKD_JOIN"), *name = getenv("MKD_NAME");
+    char address[16], code[NET_CODE];
+    if (begun++ || (host == 0 && to == 0)) return;
+    if (host ? !online_host(SDL_clamp(atoi(host), 0, ONLINE_MODES - 1), name) : !online_join(strcmp(to, "lan") ? to : 0, name)) { fprintf(stderr, "%s\n", online_said()); return; }
+    if (host && (getenv("MKD_AT_ADDRESS") ? SDL_strlcpy(address, getenv("MKD_AT_ADDRESS"), sizeof address) > 0 : net_own_address(address)) && net_invite(address, code)) printf("invite: %s\n", code), fflush(stdout);
+}
+
 int deep_blacks;        /* asked for at the start; else the Video page says */
 int filter_asked;       /* the same for the texture filter */
 int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Apple TV is not measured yet */
@@ -566,13 +585,24 @@ int main(int argc, char** argv) {
     int back = getenv("MKD_BACK") ? atoi(getenv("MKD_BACK")) : 0, agreeing = getenv("MKD_AGREE") != 0;
     if (back) rewind_start();
     if (back || agreeing) sound_by_ticks(1);
+    if (fighting) online_begin();
     for (int i = 0; fighting && i < before; i++) {
+        if (online_busy()) {        /* at the real speed, as there is another computer */
+            static Uint64 due; if (due == 0) due = SDL_GetTicksNS();
+            due += 16666667; if (due > SDL_GetTicksNS()) SDL_DelayPrecise(due - SDL_GetTicksNS()); else due = SDL_GetTicksNS();
+            if (!online_on()) { online_wait(); i--; continue; }
+            if (!online_step(scripted(input[0], i))) { i--; if (!online_on()) { printf("%s\n", online_said()); break; } continue; }
+            if (i % 600 == 599) online_report();
+            goto stepped;
+        }
         if (back) { test_back(i, back); static Uint64 t; t -= SDL_GetTicksNS(); rewind_mark(); t += SDL_GetTicksNS(); if (i % 600 == 599) printf("noting a tick takes %.2f ms\n", t / 1e6 / (i + 1)); }
         unsigned int clicks = scripted_mouse(made_mouse, i) | scripted_remote(made_remote, i);
         for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
         ticks_done = i; fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (back || agreeing) sound_ticked();
+    stepped:
+        if (sent_afresh && draw_from) renderer_forget(); sent_afresh = 0;
         if (agreeing) test_agree(i);
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
@@ -658,7 +688,14 @@ int main(int argc, char** argv) {
             last = now; moved = ticks;
             if (fighting) {
                 static float owed;
+                if (online_busy() && !online_on()) online_wait();
                 for (owed += step; owed >= 0.999f && !quitting; owed -= 1) {
+                    if (online_on()) {
+                        if (!online_step(keyboard(0) | keyboard(1) | controller(0) | controller(1))) { if (online_on()) { owed = 0; break; } continue; }
+                        if (sent_afresh) renderer_forget(); sent_afresh = 0;
+                        ticks_done = ++ticks;
+                        continue;
+                    }
                     unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons(), remote_now = made_remote ? scripted_remote(made_remote, ticks) : remote_buttons();
                     for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | keyboard(i) | controller(i) | (i == pointer_pad() ? remote_now : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();

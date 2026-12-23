@@ -209,7 +209,7 @@ void tour_where(void);
 void fight_step(void) {
     flow_step();
     exec_tick_ctr++;
-    held[0] |= shortcut_buttons();
+    extern int flow_together(void); if (!flow_together()) held[0] |= shortcut_buttons();
     if (getenv("MKD_TOUR")) { unsigned int now = tour_buttons(); if (now != ~0u) held[0] = now; }
     if (!g_game_info.flag_bits.controller_disable_guard) game_tick_ctr++;       /* not while paused */
     if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */

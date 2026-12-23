@@ -24,10 +24,13 @@
 #include "snapshot.h"
 #include "msl.h"
 #include "movies.h"
+#include "online.h"
+#include "rewind.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick_ctr;
 extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void), scripts_start(void), native_fill_move_tables(void),
@@ -141,6 +144,59 @@ void filter_turn(void) {
     if (save_read(AT, &saved, sizeof saved)) { saved = (saved & ~EXTRA_FILTER) | (game_settings.extras & EXTRA_FILTER); save_write(AT, &saved, sizeof saved); }
 }
 
+/* ---- online ---- */
+static OUTLIVES int together;       /* two computers play this */
+static OUTLIVES int left;
+
+void flow_rules(OnlineRules* r) {
+    const GameSettings* s = &game_settings;
+    *r = (OnlineRules){s->rounds_to_win, s->puzzle_rounds_to_win, s->round_time, s->damage_level, s->blood_level, s->death_traps != 0, s->extras & EXTRA_SKIP_LOADING, s->lit_finishers == 0};
+}
+int flow_rules_good(const OnlineRules* r) {
+    return r->rounds >= 1 && r->rounds <= 3 && r->puzzle_rounds >= 1 && r->puzzle_rounds <= 2 && r->seconds >= 20 && r->seconds <= 95 && r->damage <= 10 && r->blood <= 3 && r->traps <= 1
+        && (r->extras & ~EXTRA_SKIP_LOADING) == 0 && r->dark <= 1;
+}
+/* Both players start from the same: what this one has saved is put aside, and the rules are the host's. Everybody and every place is open. */
+void flow_online(int mode, const OnlineRules* r, unsigned int seed) {
+    enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_FILTER | EXTRA_NO_SHELF };      /* how this player's picture looks changes nothing in the game */
+    GameSettings own = game_settings;
+    keep_aside(KEEP_OWN); keep_back(KEEP_FRESH);
+    snapshot_restore(SNAPSHOT_CLEAN);
+    memcpy(game_settings.volume, own.volume, sizeof own.volume);
+    game_settings.rounds_to_win = r->rounds; game_settings.puzzle_rounds_to_win = r->puzzle_rounds; game_settings.round_time = r->seconds;
+    game_settings.damage_level = r->damage; game_settings.blood_level = r->blood; game_settings.death_traps = r->traps; game_settings.lit_finishers = !r->dark;
+    game_settings.extras = r->extras | (own.extras & OWN_LOOK);
+    gp_data.cat1.value = gp_data.cat2.value = gp_data.cat3.value = gp_data.pz_chars.value = gp_data.pz_bgnds.value = ~0ull;
+    for (int i = 0; i <= 10; i++) { mark_as_unlocked(&p1_profile, 4, i); mark_as_unlocked(&p2_profile, 4, i); }      /* Shujinko's moves */
+    mode_of_play = mode == ONLINE_PUZZLE ? 6 : mode == ONLINE_CHESS ? 9 : 1;
+    for (int i = 0; i < 2; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; }
+    g_game_info.assigned_player_count = 2;
+    one_player_ladder_init();
+    sgenrand(seed); reload_rnd_tbl();
+    only_fights = 0; together = 1; left = 0;
+    sound_forget(); films_stop();
+    begin(mode == ONLINE_PUZZLE ? p_pz_pselect : mode == ONLINE_CHESS ? p_bg_pselect : p_pselect);
+}
+void flow_online_over(void) {
+    int look = game_settings.extras & EXTRA_FILTER;       /* can be turned on and off while playing */
+    if (!together) return;
+    keep_back(KEEP_OWN);
+    game_settings.extras = (game_settings.extras & ~EXTRA_FILTER) | look;
+    snapshot_restore(SNAPSHOT_CLEAN);
+    sgenrand((unsigned int)time(0)); reload_rnd_tbl();
+    only_fights = 0; together = 0;
+    sound_forget(); films_stop();
+    begin(p_main_menu);
+}
+int flow_online_left(void) { return left; }
+int flow_moving(void) { return next != 0 || rematch; }
+int flow_can_guess(void) {
+    const PlyrInfo* p = g_game_info.players;
+    if (!in_3d || display_off || mode_of_play == 9) return 0;      /* 9: the chess board, with all its loading */
+    return puzzle || (p[0].mirror_a && p[1].mirror_a && p[0].pdata && p[1].pdata);
+}
+int flow_together(void) { return together; }
+
 /* Between ticks, when no process is running. */
 void flow_step(void) {
     extern int deep_blacks, filter_asked;
@@ -150,8 +206,9 @@ void flow_step(void) {
     if (!filter_asked) renderer_filter(get_texture_filter());
     if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
-    if (next == 0 && running && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
+    if (next == 0 && running && !together && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
     if (next == 0) return;
+    if (together && (next == p_main_menu || next == p_attract_mode)) { left = 1; return; }
     MainProcEntryFn entry = there_is(next);
     keep(&k);
     if (!snapshot_restore(SNAPSHOT_CLEAN)) return;
@@ -187,7 +244,7 @@ void flow_start(int with) {
     mode_of_play = 0xD;
     only_fights = 0;
     wide = (float)screen_width / screen_height;
-    snapshot_take(SNAPSHOT_CLEAN);
+    snapshot_take(SNAPSHOT_CLEAN); keep_aside(KEEP_FRESH);
     update_storage_status(0);
     load_game_settings();
     summarize_unlocked_items();
