@@ -513,9 +513,9 @@ static void online_begin(void) {
 
 int deep_blacks;        /* asked for at the start; else the Video page says */
 float hdr_asked;        /* and for HDR, how strong */
-int crt_asked = -1;     /* the same for the CRT look */
+int crt_asked = -1;     /* the same for the CRT look, in percent */
 int filter_asked;       /* the same for the texture filter */
-int filter_at_first = !ON_TV, crt_at_first = !ON_TV;    /* until someone chooses; what they cost an Apple TV is not measured yet */
+int filter_at_first = !ON_TV, crt_at_first = ON_TV ? 0 : 2;    /* until someone chooses; what they cost an Apple TV is not measured yet */
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
@@ -544,7 +544,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--lit-finishers")) { finishers_go_dark = 0; continue; }
         else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(deep_blacks = 1); continue; }
-        else if (!strcmp(argv[i], "--crt")) renderer_crt(crt_asked = atoi(v) != 0);
+        else if (!strcmp(argv[i], "--crt")) renderer_crt((crt_asked = atoi(v)) / 100.0f);
         else if (!strcmp(argv[i], "--texture-filter")) { filter_asked = 1; filter = atoi(v) != 0; }
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;

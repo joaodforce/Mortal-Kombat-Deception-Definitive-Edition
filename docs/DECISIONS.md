@@ -232,12 +232,13 @@ The PS2 also keeps only 5 bits per colour, and dropping the rest makes every sha
 
 ## CRT look
 
-João compared the port with a real PS2 on a CRT: our colours were muted, and fire and lightning hardly glowed. The PS2's own picture has no glow around them either. The television adds it, so the port does too, unless CRT Look in Game Options, Video is off.
+João compared the port with a real PS2 on a CRT: our colours were muted, and fire and lightning hardly glowed. In the same arena the PS2 sends out the same dark picture as we draw, so it is the television that makes it vivid. CRT Look in Game Options, Video does what the television does, from Off in steps of 10% to 100%.
 
-- **Darker shadows.** A tube shows dark shades much darker than a computer's screen does, which is why the game could lighten its picture. We work out the light a tube would give (a power of 2.4). Without HDR, a screen darkens shadows itself, so only the difference is added: some on a computer's screen, none on a television.
-- **Glow.** Bright places light up what is around them. Only what is brighter than its wider surroundings does, or bright arenas such as Yin Yang Island would turn pale. It is worked out on a picture a quarter as large (`tube_glow` in `src/renderer.c`).
-- **It is on from the start** on a Mac and a PC, and off on the Apple TV, where some arenas leave little time to spare and its cost is not measured yet.
-- **Strength is judged by eye**, as televisions differ. There are no scan lines and no softening.
+- **Brighter middle shades and stronger colours.** This is most of what João's recording of the CRT shows: the floor of the Beetle Lair is middle grey instead of nearly black, and its banners are a strong red. Black and white stay as they are, and hues are kept. At 100% the picture comes near the recording, judged by eye; a phone's camera changes shades too, so it cannot be measured exactly.
+- **A tube's darker shadows.** We work out the light a tube would give (a power of 2.4) before that. Without HDR, a screen darkens shadows itself, so only the difference is added.
+- **A little glow.** Only really bright places, such as fire and lightning, light up what is around them, worked out on a picture a quarter as large (`tube_glow` in `src/renderer.c`). The first version let everything glow, and João found that it looked greasy and blurred.
+- **It starts at 20%** on a Mac and a PC. On the Apple TV it starts off, as some arenas leave little time to spare there and its cost is not measured yet.
+- There are no scan lines and no softening.
 - It takes about 1 ms more per picture at 4K on a MacBook Air, and 0.3 to 0.5 ms at 1920x1080 on a GTX 960.
 
 ## Texture filter

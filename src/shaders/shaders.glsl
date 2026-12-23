@@ -230,7 +230,7 @@ layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 result;
 #endif
 #if defined(floor_fragment) || defined(finish_fragment) || defined(bright_fragment) || defined(spread_fragment)
-layout(set = 3, binding = 0) uniform Level { vec4 level, room, square; };
+layout(set = 3, binding = 0) uniform Level { vec4 level, room, square, tube; };
 #endif
 #ifdef floor_fragment
 void main() { result = vec4(0, 0, 0, level.x * texture(picture, uv).r); }
@@ -255,17 +255,25 @@ void main() {
 #if defined(finish_fragment) || defined(bright_fragment) || defined(spread_fragment)
 // level: how much the PS2 made the picture flatter and lighter, what its 5 bits per colour lost, and how much light a tube spreads, 0 for none
 vec3 shades(vec3 c) { return clamp(max(c - level.z, 0.0) * level.x + level.y, 0.0, 1.0); }
-vec3 amount(vec3 v) { return level.w > 0 ? pow(v, vec3(2.4)) : mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v)); }     // a tube's dark shades are darker
+vec3 plain(vec3 v) { return tube.z > 0 ? pow(v, vec3(tube.z)) : mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v)); }      // the light a screen gives
+// a television with a tube was set to be vivid. tube: how much more light it gives in the middle shades and how much stronger colours are, black and white stay;
+// how a screen without HDR darkens its own shades; how much of all this
+vec3 amount(vec3 v) {
+    vec3 as_is = plain(v);
+    if (tube.w <= 0) return as_is;
+    vec3 light = pow(clamp(mix(vec3(dot(v, vec3(0.299, 0.587, 0.114))), v, tube.y), 0.0, 1.0), vec3(2.4));
+    return mix(as_is, light * tube.x / (1.0 + (tube.x - 1.0) * peak(light)), tube.w);
+}
 float brighter(vec4 c) {        // room: how strong, the brightest the screen can do, its white, and for tests an ordinary picture
     float most = peak(c.rgb), above = room.y - 1.0;
     return room.x > 0 && above > 0 ? 1.0 + above * (1.0 - exp(-room.x * c.a / UNIT * most * most / above)) : 1.0;
 }
 #endif
-#ifdef spread_fragment      // the picture as light, a quarter as large, for what a tube spreads
+#ifdef spread_fragment      // the light of bright places, a quarter as large, for what a tube spreads
 void main() {
     vec2 dot_size = 1.0 / vec2(textureSize(picture, 0));
     vec3 sum = vec3(0);
-    for (int i = 0; i < 4; i++) { vec4 c = texture(picture, uv + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * dot_size); sum += amount(shades(c.rgb)) * brighter(c); }
+    for (int i = 0; i < 4; i++) { vec4 c = texture(picture, uv + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * dot_size); vec3 v = shades(c.rgb); sum += amount(v) * brighter(c) * smoothstep(0.5, 0.9, peak(v)); }
     result = vec4(sum * 0.25, 1);
 }
 #endif
@@ -288,7 +296,7 @@ vec3 on_a_tube(vec3 light) { return level.w > 0 ? light + level.w * texture(glow
 void main() {
     float dots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5;
     vec3 v = shades(texture(picture, uv).rgb);
-    if (level.w > 0) v = pow(min(on_a_tube(amount(v)), 1.0), vec3(1.0 / room.w));      // room.w: how a screen without HDR darkens its own shades
+    if (tube.w > 0) v = pow(min(on_a_tube(amount(v)), 1.0), vec3(1.0 / tube.z));
     result = vec4(v + dots / 255.0, 1);
 }
 #endif

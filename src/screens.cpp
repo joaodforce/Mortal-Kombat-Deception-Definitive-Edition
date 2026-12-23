@@ -472,7 +472,8 @@ protected:
     LineCopy(SEScreen_t* s, unsigned int was, unsigned int number, const char* was_name, const char* name) : screen(s), was(was), number(number), was_name(was_name), name(name) { if (s->animScenes) first_scene = s->animScenes->count; }
 };
 
-static const struct { unsigned int number; const char *name, *text; } video_options[] = {{0x3725, "CRT_LOOK", "CRT LOOK"}, {0x3717, "TEXTURE_FILTER", "TEXTURE FILTER"}, {0x3724, "HDR", "HDR"}};
+enum { CRT_LOOK = 0x3725, CRT_STEPS = 0x37DE };
+static const struct { unsigned int number; const char *name, *text; } video_options[] = {{CRT_LOOK, "CRT_LOOK", "CRT LOOK"}, {0x3717, "TEXTURE_FILTER", "TEXTURE FILTER"}, {0x3724, "HDR", "HDR"}};
 enum { VIDEO_OPTIONS = sizeof video_options / sizeof *video_options };
 
 /* A line of our own in Game Options, Gameplay: a copy of the DEATH TRAPS line, which is ON or OFF too, put below the last
@@ -521,6 +522,7 @@ public:
         if (s->animScenes == 0) return;
         SEObject_t* added = (SEObject_t*)copy((SEBaseElement_t*)like);
         wire();
+        if (number == CRT_LOOK) added->classInfo->params->attributes[1]->value = CRT_STEPS;       /* the words to choose from */
         added->transform->translation.y = (*last)->transform->translation.y + 29;
         parent->children = with(parent->children, (SEBaseElement_t*)added); join(like, added); show_again(s->objects, like, added);
         lead(added, UP, *last); lead(added, DOWN, like); lead(like, UP, added); lead(*last, DOWN, added);

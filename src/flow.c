@@ -221,7 +221,7 @@ void flow_step(void) {
     extern void set_top_shelf(int shown);
     Kept k;
     renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
-    if (crt_asked < 0) renderer_crt(get_crt_look());
+    if (crt_asked < 0) renderer_crt(get_crt_look() / 10.0f);
     renderer_hdr(hdr_asked > 0 ? hdr_asked : hdr_glow());
     if (!filter_asked) renderer_filter(get_texture_filter());
     if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));

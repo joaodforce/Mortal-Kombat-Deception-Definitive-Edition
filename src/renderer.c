@@ -1113,9 +1113,12 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
 
 /* The PS2 game shows every picture, health bars and all, a little flatter and lighter: x 122/128 + 14. It keeps 5 bits per
    colour, and dropping the rest makes every shade about 4 darker than that, black 3. */
-static float level[4] = {122 / 128.0f, 11 / 255.0f, 1 / 255.0f, 0.8f};
+static float level[4] = {122 / 128.0f, 11 / 255.0f, 1 / 255.0f, 0};
 void renderer_deep_blacks(int on) { level[0] = on ? 1 : 122 / 128.0f; level[1] = on ? 0 : 11 / 255.0f; level[2] = on ? 0 : 1 / 255.0f; }
-void renderer_crt(int on) { level[3] = on ? getenv("MKD_CRT") ? atof(getenv("MKD_CRT")) : 0.8f : 0; }
+/* The CRT look at full strength: how much more light the middle shades give and how much stronger colours are, as in a recording
+   of João's television, and how much of the light of bright places spreads. */
+static float tube[4] = {6, 1.5f, 0.5f, 0};
+void renderer_crt(float strength) { if (getenv("MKD_TUBE")) sscanf(getenv("MKD_TUBE"), "%f,%f,%f", &tube[0], &tube[1], &tube[2]); tube[3] = strength; level[3] = strength * tube[2]; }
 
 #ifdef SDL_PLATFORM_TVOS
 enum { ASK_ROOM = 1 };
@@ -1158,7 +1161,7 @@ static void follow_screen(void) {
 
 /* What a television's tube spreads around bright places: the picture as light, a quarter as large and in ever smaller copies,
    and from those the glow, at that size too. */
-static SDL_GPUTexture* tube_glow(SDL_GPUCommandBuffer* c, SDL_GPUSampler* edge, const float how[12]) {
+static SDL_GPUTexture* tube_glow(SDL_GPUCommandBuffer* c, SDL_GPUSampler* edge, const float how[16]) {
     static SDL_GPUTexture* small[2]; static SDL_GPUGraphicsPipeline* pipelines[2]; static int w, h;
     static const char* const names[2] = {"spread_fragment", "around_fragment"};
     if (small[0] == 0 || w != SDL_max(width / 4, 1) || h != SDL_max(height / 4, 1)) {
@@ -1189,7 +1192,7 @@ static SDL_GPUTexture* tube_glow(SDL_GPUCommandBuffer* c, SDL_GPUSampler* edge, 
         SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(c, &to, 1, 0);
         SDL_BindGPUGraphicsPipeline(pass, pipelines[i]);
         SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
-        if (i == 0) SDL_PushGPUFragmentUniformData(c, 0, how, 12 * sizeof *how);
+        if (i == 0) SDL_PushGPUFragmentUniformData(c, 0, how, 16 * sizeof *how);
         SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
         SDL_EndGPURenderPass(pass);
         if (i == 0) SDL_GenerateMipmapsForGPUTexture(c, small[0]);
@@ -1220,10 +1223,10 @@ static void finish(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFo
     SDL_GPUColorTargetInfo target_info = {0};
     float k = SDL_min((float)w / width, (float)h / height);
     SDL_GPUViewport view = {(w - width * k) / 2, (h - height * k) / 2, width * k, height * k, 0, 1};
-    float how[12] = {level[0], level[1], level[2], level[3], film_on || !bright ? 0 : hdr_strength, screen_room, window ? SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1) : 1, bright ? format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM : SCREEN_POWER,
-        view.x + view.w * 0.5f, view.y + view.h * 0.48f, view.h * 0.15f, square};
-    SDL_GPUTexture* glow = level[3] > 0 ? tube_glow(c, edge, how) : 0;
-    if (glow == 0) how[3] = 0;
+    float how[16] = {level[0], level[1], level[2], level[3], film_on || !bright ? 0 : hdr_strength, screen_room, window ? SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1) : 1, bright && format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        view.x + view.w * 0.5f, view.y + view.h * 0.48f, view.h * 0.15f, square, tube[0], tube[1], bright ? 0 : SCREEN_POWER, tube[3]};
+    SDL_GPUTexture* glow = tube[3] > 0 ? tube_glow(c, edge, how) : 0;
+    if (glow == 0) how[3] = how[15] = 0;
     SDL_GPUTextureSamplerBinding t[2] = {{resolved, edge}, {glow ? glow : resolved, edge}};
     target_info.texture = to; target_info.load_op = SDL_GPU_LOADOP_CLEAR; target_info.store_op = SDL_GPU_STOREOP_STORE;
     target_info.clear_color.a = 1;
