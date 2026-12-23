@@ -153,6 +153,7 @@ unsigned int tour_buttons(void) {
     static char script[64];
     static float beam[2];
     beat++;
+    static int begun; if (!begun && getenv("MKD_AFTER") && mode_of_play != 7 && mode_of_play != 8) return ~0u; else begun = 1;     /* on the way through the menus */
     if (mode_of_play != 7) {
         if (last[0] != mode_of_play || strcmp(script, konquest_save_data.script_name)) {
             strlcpy(script, konquest_save_data.script_name, sizeof script);
@@ -239,6 +240,8 @@ MkObj* cam = camera_item.obj; if (!cam) return;
     MkObj* h = n && n->animation ? n->animation->object : 0;
     printf("where %d: camera %.2f %.2f %.2f, hero %.2f %.2f(%.2f) %.2f", exec_tick_ctr, eye[0], eye[1], eye[2], hero ? hero->pos.value.x : 0, hero ? hero->pos.value.y : 0, hero ? hero->ground_colls_y : 0, hero ? hero->pos.value.z : 0);
     if (h) printf(", npc %.2f %.2f(%.2f) %.2f", h->pos.value.x, h->pos.value.y, h->ground_colls_y, h->pos.value.z);
+    AnimPdata* an = konquest_pdata->hero_anim;
+    if (hero && an) printf(", state %d, mode %d, frame %.2f, weights %.2f %.2f, vel %.3f %.3f, still %d", konquest_pdata->hero_state, get_konquest_game_mode(), an->frame, an->obj_movement_weight, an->old_obj_movement_weight, hero->pos_vel.x, hero->pos_vel.z, hero->flags.still_move);
     printf("\n");
 }
 

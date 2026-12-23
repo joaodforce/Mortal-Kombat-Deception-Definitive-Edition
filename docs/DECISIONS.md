@@ -271,7 +271,7 @@ The Krypt, its prices, its prizes and the Kontent pages are the game's own code 
 - **Differences between the discs.** The two consoles' versions differ in lettering, brightness, buttons and the list of prizes. With the PS2's files we follow the PS2: gold and silver lettering, letters and koins on the stones at about half the GameCube's brightness, triangle to leave, and biographies in larger letters in a narrower column. With the GameCube disc alone, those details are the GameCube's.
 - **Koins** come from arcade fights, only with a profile, as in the original. A whole tower pays 2,250 at the default difficulty.
 - **Koffins that stay shut.** 73 of the 400 need a key from one of Konquest's gold chests, as in the original.
-  - 51 of them hold something the port has open anyway: fighters, second costumes and arenas, those of Puzzle Kombat too, and Shujinko's moves.
+  - 51 of them hold something the port has open anyway: fighters, second costumes and arenas, those of Puzzle Kombat too, and Shujinko's moves. In Konquest itself he has only the moves you opened here.
   - The other 22 hold ten biographies, six pieces of music, five practice videos and a storyboard.
 - **Wide windows.** The open wallet covered the labels next to it on a 4:3 screen. On a wide one they would stick out, so they are hidden while it is open.
 - **Kontent's pictures** have 448 lines, like the champion picture, and are enlarged to the full height in the same way.
@@ -306,6 +306,10 @@ It is the game's own code, with the scripts, people and realms of whichever disc
 
 - **What was tested.** `src/tour.c` plays the story by itself, for tests. It puts Shujinko at the green beam, talks to people, uses doors and chests, and answers every question. It has reached the ending with both discs' files. It counts lessons as passed. With `MKD_FIGHT=3` it really fights the fights with random buttons, loses most of them and tries again.
 - **Not harder to unlock.** Fighters and arenas that Konquest unlocks on the consoles stay open from the start here.
+- **Shujinko's special moves** are open everywhere else, but in Konquest he starts without them and gets them from the Krypt, as in the original. One of them, Liu Kang's bicycle kick, has another number in the PS2's script than in the GameCube's. We compared the numbers of every fighter's moves, and it is the only one that differs.
+- **Walking.** The stick's dead zone and range are the PS2's: walking when it is tilted a little, full speed only at the edge. The GameCube's program, made for another stick, reached full speed at half tilt. Speeds, turning and the camera are the same in both programs; the camera falls behind a running Shujinko in the original too.
+- **Lessons** have the trainer's voice and music. The scripts ask for sounds by the disc's own numbers (`disc_snd_req`).
+- **"Press X to skip"** stands in the upper black bar in conversations as in story scenes, where the GameCube's program puts it. The PS2's height for it was meant for its 448 lines.
 - **Shadows and camera** follow the PS2's program where the two consoles differ.
 - **Painted colours.** Each corner of a realm's scenery has a colour painted on it. The PS2 counts 128 as full strength on the ground and 255 on houses, trees, water, flames and portals. The GameCube's files hold the same colours at half strength, so we double them. After that every part has the PS2's values with either disc.
 - **The green beam** goes away when you stand in it, as on the PS2, which leaves out triangles that reach far outside the picture.

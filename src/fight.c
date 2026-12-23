@@ -63,8 +63,15 @@ static void walk_with(GcPadSlot* pad, int which) {
             int push = ((held[which] & pushes[s][i * 2 + 1]) != 0) - ((held[which] & pushes[s][i * 2]) != 0);
             if (push) to[i] = push;
         }
-        float all = hypotf(to[0], to[1]);
-        for (int i = 0; i < 2; i++) at[s][i] = 0x7F + (int)(to[i] / (all > 1 ? all : 1) * 127);
+        float all = hypotf(to[0], to[1]), far = fminf(all, 1);
+        if (getenv("MKD_TILT")) far *= atof(getenv("MKD_TILT"));
+        /* The game drops the first 48 of 127 of each direction by itself and stretches the rest. Walking, that would bend and
+           slow every slanted push, so the push is dropped and stretched as a whole and each direction starts at the 48. */
+        float push = fmaxf(far * 127 - 48, 0);
+        for (int i = 0; i < 2; i++) {
+            float part = all > 0 ? to[i] / all : 0;
+            at[s][i] = 0x7F + (s == 0 ? push > 0 && part ? (int)(part * push + copysignf(48.5f, part)) : 0 : (int)(part * far * 127));
+        }
     }
     pad->stick_axis_3 = at[0][0]; pad->stick_axis_2 = at[0][1]; pad->stick_axis_1 = at[1][0]; pad->stick_axis_0 = at[1][1];
 }
@@ -75,6 +82,7 @@ const char* fighter_name(int number) { return global_player_data[number].name; }
 
 enum { CHARACTERS = 32 };
 static int character(const char* name) {
+    if (*name == '#') return atoi(name + 1);       /* young Shujinko, 26, has the old one's name */
     for (int i = 0; i < CHARACTERS; i++) if (global_player_data[i].name && !strcasecmp(global_player_data[i].name, name)) return i;
     fprintf(stderr, "no fighter called %s\n", name);
     return -1;
@@ -182,7 +190,7 @@ void tour_where(void);
 void fight_step(void) {
     flow_step();
     exec_tick_ctr++;
-    if (getenv("MKD_TOUR")) held[0] = tour_buttons();
+    if (getenv("MKD_TOUR")) { unsigned int now = tour_buttons(); if (now != ~0u) held[0] = now; }
     if (!g_game_info.flag_bits.controller_disable_guard) game_tick_ctr++;       /* not while paused */
     if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */
     for (int i = 0; i < 2; i++) {

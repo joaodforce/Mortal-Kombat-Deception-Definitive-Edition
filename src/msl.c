@@ -297,9 +297,14 @@ unsigned int mslBankPlayVolPanPitch(Bank* b, int id, int track, int priority, fl
     }
 done:
     leave();
-    if (say) printf("sound %s %d%s: volume %.2f pan %.2f pitch %.2f\n", b->name, id, handle ? "" : " has no room", volume, pan, pitch);
+    if (say) {
+        printf("sound %s %d%s: volume %.2f pan %.2f pitch %.2f", b->name, id, handle ? "" : " has no room", volume, pan, pitch);
+        if (everything.volume != 1 || duck.volume != 1) printf(", all %.2f, ducked %.2f", everything.volume, duck.volume);
+        puts("");
+    }
     return handle;
 }
+void sound_not_loaded(const char* bank, int id) { if (say < 0) say = getenv("MKD_SOUNDS") != 0; if (say) printf("sound %s %d: its bank is not loaded\n", bank, id); }
 unsigned int mslBankPlayVol(Bank* b, int id, int track, int priority, float volume, unsigned int flags) { return mslBankPlayVolPanPitch(b, id, track, priority, volume, 0, 1, flags); }
 
 int mslSoundIsValid(unsigned int handle) { int is; enter(); is = find(handle) != 0; leave(); return is; }

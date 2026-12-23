@@ -82,6 +82,10 @@ void number_functions_as_ps2(void) {
     return;      /* the GameCube's own scripts use the source's numbers */
 #endif
     if (done++) return;
+    {   /* the one special move whose script has another number on the PS2 disc: Shujinko's bicycle kick (compared for every fighter) */
+        extern unsigned int scan_shujinko_4[];
+        scan_shujinko_4[8] = 0x22;
+    }
     ScriptEntryFn others[16]; int count = 0;        /* the PS2 lacks these; Goro's and Shao Kahn's scripts have them at the end (tools/bosses.py) */
     for (int n = 1; n + by <= number_of_script_functions; n++) {
         while (s < 10 && steps[s][0] <= n) for (int to = steps[s++][1]; by < to; by++) others[count++] = script_callable_function_table[n + by - 1];
@@ -583,6 +587,7 @@ static void publish_levels(void) {
     section.obstacle_data = WIDE(table->obstacles);
     section.anims = WIDE(table->anims);
     memcpy(&section.sound_bank_0, table->sound, sizeof table->sound); memcpy(&section.music_id_round_0_1, table->music, sizeof table->music);
+    section.start_music_callback = (void (*)(void))WIDE(table->music_start); section.end_music_callback = (void (*)(void))WIDE(table->music_end);     /* Konquest's lessons and fights choose their own tune */
     section.cam_setup_script = table->camera_setup; section.cam_ended_script = table->camera_ended;
     misc = game_alloc(level_count * sizeof *misc);
     for (int i = 0; i < level_count; i++, from++) {
