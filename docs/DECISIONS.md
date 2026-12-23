@@ -343,7 +343,7 @@ The pause menus of the fights, Chess, Puzzle and Konquest have a line OPTIONS th
 - The page saves its own settings when it closes, and nothing else that may have changed since the last save.
 - **Online**, only the player who paused sees the page and changes only their own game. Blood Level and Dark Fatalities are the host's rules, so they are not on it. HDR turns on without its setup. The page is part of what both computers play, by the buttons alone, so they stay in step; the changes are saved after the match.
 - The Krypt has no pause menu in the original, and so no such line.
-- For tests, `MKD_TOUR_END=n` stops Konquest's automatic play after n ticks and leaves the rest to `--input`, and `MKD_AFTER=1` goes on after an online match.
+- For tests, `MKD_TOUR_END=n` stops Konquest's automatic play after n ticks and leaves the rest to `--input`, and `MKD_STAY=1` goes on after an online match.
 
 ### The arcade tower
 
