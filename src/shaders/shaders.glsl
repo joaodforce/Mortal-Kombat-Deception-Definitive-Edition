@@ -214,7 +214,7 @@ layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 result;
 #endif
 #if defined(floor_fragment) || defined(finish_fragment) || defined(bright_fragment)
-layout(set = 3, binding = 0) uniform Level { vec4 level, room; };
+layout(set = 3, binding = 0) uniform Level { vec4 level, room, square; };
 #endif
 #ifdef floor_fragment
 void main() { result = vec4(0, 0, 0, level.x * texture(picture, uv).r); }
@@ -249,6 +249,8 @@ void main() {
     vec3 light = mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v));
     float most = peak(c.rgb), above = room.y - 1.0;     // room: how strong, the brightest the screen can do, its white, and for tests an ordinary picture
     if (above > 0) light *= 1.0 + above * (1.0 - exp(-room.x * c.a * 4.0 * most * most / above));
+    vec2 from_middle = abs(gl_FragCoord.xy - square.xy) / square.z;     // the setup's: 1 at the edge of the brightest white
+    if (square.w > 0 && max(from_middle.x, from_middle.y) < 1.0) light = vec3(max(from_middle.x, from_middle.y) < 0.5 ? square.w : 50.0);
     result = vec4(room.w > 0 ? pow(light / room.y, vec3(1.0 / 2.2)) : light * room.z, 1);
 }
 #endif

@@ -241,6 +241,7 @@ void sprites_gather(void) {
     particles_gather();
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
+    hdr_setup_draw();
 }
 
 /* Puzzle Kombat's place and boards. Once every tick, because drawing them also moves them along. */

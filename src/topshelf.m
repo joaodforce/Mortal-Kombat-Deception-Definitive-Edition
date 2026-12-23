@@ -5,7 +5,15 @@
 #import <Foundation/Foundation.h>
 #import <Security/Security.h>
 #import <TVServices/TVServices.h>
+#import <AVFoundation/AVFoundation.h>
 #include <stdio.h>
+
+/* Asked for every picture, but the television seldom changes. */
+int tv_has_hdr(void) {
+    static int has, wait;
+    if (wait-- <= 0) @autoreleasepool { has = AVPlayer.eligibleForHDRPlayback; wait = 300; }
+    return has;
+}
 
 void shelf_shown(int shown) {
     @autoreleasepool {

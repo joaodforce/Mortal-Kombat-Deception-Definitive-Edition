@@ -233,13 +233,14 @@ We also tried Real-ESRGAN, an AI model, on the 3,541 textures of fighters, arena
 
 ## HDR
 
-On a screen with room above white, HDR in Game Options, Video lets fire, sparks, sword trails, magic and the brightest highlights shine brighter than white. It is off by default; Stronger HDR makes them brighter still. Everything else keeps its brightness and colour.
+On a screen with room above white, HDR in Game Options, Video lets fire, sparks, sword trails, magic and the brightest highlights shine brighter than white. It is off by default. Turning it on opens a setup with seven strengths and an example of each. Everything else keeps its brightness and colour.
 
 - The original never went beyond white, so the port has to choose what shines. Nearly all its light effects are added to the picture instead of drawn over it, and what adds is light. The same rule covers all arenas and finishing moves, with no list to keep.
 - The picture is still mixed exactly as without HDR, in the same steps up to white. Its fourth channel, unused before, collects how much light was added at each dot, and what is drawn in front takes that away again. Letting the colours themselves go beyond white would be simpler, but smoke in front of a fire would then come out brighter than without HDR.
 - Only at the end does each dot get brighter, by that amount and by how bright it already is. So thin haze stays as it is, and the brightest dots approach the screen's limit without reaching it.
 - Videos stay as they are. With HDR off, or on a screen without room above white, the port draws as before.
-- It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. On an Apple TV, SDL has no HDR yet.
+- It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. 
+- SDL does not tell an Apple TV's HDR, and tvOS gives no usable brightness for the television. The port asks tvOS whether the television has HDR, and the setup asks the player to raise a square until it no longer stands out from the brightest white. The picture itself goes out the same way as on a Mac.
 
 ## One fix to the original picture
 
@@ -293,7 +294,7 @@ Game Options, Gameplay ends with four lines the original does not have, and a fi
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
 
-The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds four lines: [HDR](#hdr) with Stronger HDR, Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
+The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds three lines: [HDR](#hdr), Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
 
 ### The arcade tower
 

@@ -84,7 +84,7 @@ The textures are shown twice as fine, with smooth edges in place of jagged ones.
 
 ## HDR
 
-On an HDR screen, HDR in Game Options, Video makes fire, sparks and magic brighter than white. It is off at first. Stronger HDR makes them brighter still. The Apple TV does not have it yet.
+On an HDR screen, HDR in Game Options, Video makes fire, sparks and magic brighter than white. It is off at first. Turning it on opens a short setup, where you choose how bright they get. On an Apple TV it first asks how bright your television gets. To see the setup again, turn HDR off and on.
 
 ## Apple TV
 
