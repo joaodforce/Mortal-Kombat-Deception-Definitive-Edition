@@ -5374,7 +5374,7 @@ index 08d8129e..06856b42 100644
      pz_fighter_event(&pz_event);
      g_game_info.flag_bits.load_complete = 1;
 diff --git a/src/game/mk_chess.c b/src/game/mk_chess.c
-index 6d5eb8d6..b59875cb 100644
+index 6d5eb8d6..bda60265 100644
 --- a/src/game/mk_chess.c
 +++ b/src/game/mk_chess.c
 @@ -54,6 +54,18 @@
@@ -5417,7 +5417,21 @@ index 6d5eb8d6..b59875cb 100644
      unsigned int event_script;
  } ChessSpellDefinition;
  
-@@ -290,9 +302,9 @@ AnimScript* mkc_in_fight_anims[89];
+@@ -221,6 +233,13 @@ typedef struct ChessTableHeader {
+     int music;
+ } ChessTableHeader;
+ 
++#ifdef MKD_NATIVE
++#define CHESS_MUSIC(id) disc_snd_req(id)     /* the board's own table names its tune, with the disc's number */
++extern unsigned int disc_snd_req(int id);
++#else
++#define CHESS_MUSIC(id) snd_req(id)
++#endif
++
+ typedef struct ChessForcePdata {
+     MkHdr hdr;
+     MkObj* object;
+@@ -290,9 +309,9 @@ AnimScript* mkc_in_fight_anims[89];
  static struct ChessButtonsMessage __chess_buttons_msg;
  static struct ChessTeamMessage __chess_team_msg;
  static struct ChessTrapMessage __chess_trap_msg;
@@ -5429,7 +5443,7 @@ index 6d5eb8d6..b59875cb 100644
  
  extern ChessClassDefinition* g_active_class_definition;
  extern ChessPiece* g_active_piece;
-@@ -339,7 +351,7 @@ static float p_mk_chess_start_fatality(void);
+@@ -339,7 +358,7 @@ static float p_mk_chess_start_fatality(void);
  static float p_mk_chess_game_restore(void);
  static float p_mk_chess_game_setup(void);
  static float p_mk_chess_game_over(void);
@@ -5438,7 +5452,7 @@ index 6d5eb8d6..b59875cb 100644
  static void mk_chess_set_default_chess_game(void);
  static void mk_chess_set_up_passed_in_chess_game(void);
  static void mk_chess_set_default_chess_demo_game(void);
-@@ -779,6 +791,21 @@ static inline ChessRestriction* mk_chess_get_piece_restriction(
+@@ -779,6 +798,21 @@ static inline ChessRestriction* mk_chess_get_piece_restriction(
      return &piece->access_restrictions[restriction];
  }
  
@@ -5460,7 +5474,7 @@ index 6d5eb8d6..b59875cb 100644
  static inline void mk_chess_start_active_piece_script(void) {
      g_active_piece->flags.snap_into_stance = 1;
      cmdscript_setup_execution(
-@@ -1258,6 +1285,26 @@ static inline void mk_chess_hide_unselected_pieces(ChessPiece* first,
+@@ -1258,6 +1292,26 @@ static inline void mk_chess_hide_unselected_pieces(ChessPiece* first,
      }
  }
  
@@ -5487,7 +5501,7 @@ index 6d5eb8d6..b59875cb 100644
  static inline void mk_chess_wait_for_event_piece(ChessPiece** pieces) {
      _mkproc_sleep_ticks = 3.0f;
      aproc->vtbl->sleep();
-@@ -1272,7 +1319,7 @@ static inline MkObj* mk_chess_fetch_piece_model_from_library(ChessLibraryEntry*
+@@ -1272,7 +1326,7 @@ static inline MkObj* mk_chess_fetch_piece_model_from_library(ChessLibraryEntry*
      for (index = 0; index < mk_chess_pdata->loaded_library_count; index++) {
          if (mk_chess_pdata->loaded_character_ids[index] == library->character_id) {
              slot = index >= 10 ? 0x100052 : piece_model_ss_tbl[index];
@@ -5496,7 +5510,7 @@ index 6d5eb8d6..b59875cb 100644
          }
      }
      return 0;
-@@ -1693,6 +1740,21 @@ typedef struct ChessStatsStringLocation {
+@@ -1693,6 +1747,21 @@ typedef struct ChessStatsStringLocation {
  
  extern const ChessStatsStringLocation g_mkc_stats_str_locations[10];
  
@@ -5518,7 +5532,7 @@ index 6d5eb8d6..b59875cb 100644
  static void mk_chess_display_stats(MkPtr** strings, const int* values, int winning_side);
  
  static float p_monitor_chess_input(void);
-@@ -1847,7 +1909,7 @@ static inline ChessPiece* mk_chess_fetch_deadpool_piece_previous_type(unsigned i
+@@ -1847,7 +1916,7 @@ static inline ChessPiece* mk_chess_fetch_deadpool_piece_previous_type(unsigned i
  static inline void mk_chess_update_rescue_prompt_text(StringObj* string, ChessPiece* piece)
  {
      if (strcmp(string->text, get_string_by_id(0x2001E)) != 0) {
@@ -5527,7 +5541,7 @@ index 6d5eb8d6..b59875cb 100644
          string->pfx.instance0.native_color.r = 0x66;
          string->pfx.instance0.native_color.g = 0x33;
          string->pfx.instance0.native_color.b = 0;
-@@ -2654,7 +2716,7 @@ static inline ScreenObj* mk_chess_fetch_piece_portrait_from_library(
+@@ -2654,7 +2723,7 @@ static inline ScreenObj* mk_chess_fetch_piece_portrait_from_library(
      for (index = 0; index < mk_chess_pdata->loaded_library_count; index++) {
          if (mk_chess_pdata->loaded_character_ids[index] == library->character_id) {
              strcpy(name, "PORT_");
@@ -5536,7 +5550,7 @@ index 6d5eb8d6..b59875cb 100644
              slot = index >= 10 ? 0x100052 : piece_model_ss_tbl[index];
              return load_named_2d_pfxobj(slot, 0xC01C, name, flags, 0x51);
          }
-@@ -4650,7 +4712,7 @@ static void mk_chess_register_name_and_portrait_in_team(
+@@ -4650,7 +4719,7 @@ static void mk_chess_register_name_and_portrait_in_team(
  
      flags = 0;
      if (side_index == 1) {
@@ -5545,7 +5559,7 @@ index 6d5eb8d6..b59875cb 100644
      }
      portrait_ref = &mk_chess_pdata->sides[side_index]->portraits[portrait_index];
      if (MK_LIVE(portrait_ref->object, portrait_ref->instance) == 0) {
-@@ -6200,15 +6262,15 @@ static void mk_chess_show_select_trap_hud(void)
+@@ -6200,15 +6269,15 @@ static void mk_chess_show_select_trap_hud(void)
      mk_chess_blink_string(string, 25);
      string = string_left_xy(0xC01C, 5, get_string_by_id(0x20031), screen_width / 2 + (-150), 60, 0x58);
      mk_insert((MkHdr*)string, &hud->strings);
@@ -5564,7 +5578,7 @@ index 6d5eb8d6..b59875cb 100644
      mk_insert((MkHdr*)string, &hud->strings);
      for (side = 0; side < 2; ++side) {
          MkObj* object;
-@@ -6597,7 +6659,7 @@ static void mk_chess_request_for_target(ChessSpellState* hud) {
+@@ -6597,7 +6666,7 @@ static void mk_chess_request_for_target(ChessSpellState* hud) {
          turn_controllers_on();
          hud->state = 11;
          string = string_center_xy(0xC01F, 8,
@@ -5573,7 +5587,7 @@ index 6d5eb8d6..b59875cb 100644
              text_x, 155, 0x4E);
          string->pfx.instance0.native_color.r = 0x66;
          string->pfx.instance0.native_color.g = 0x33;
-@@ -7558,6 +7620,10 @@ static void mk_chess_show_spell_hud(unsigned int side) {
+@@ -7558,6 +7627,10 @@ static void mk_chess_show_spell_hud(unsigned int side) {
      mk_chess_select_cursor_piece(side);
      mk_chess_begin_hud_slide_out(mk_chess_pdata->sides[0]->hud);
      mk_chess_begin_hud_slide_out(mk_chess_pdata->sides[1]->hud);
@@ -5584,7 +5598,7 @@ index 6d5eb8d6..b59875cb 100644
      if (_create_mkproc_generic_bigstack(0xC022, 0x1F, p_mk_chess_spell_hud,
              sizeof(*hud), &hud) != 0) {
          mk_chess_set_game_mode(9);
-@@ -7839,6 +7905,10 @@ void mk_chess_advantage_hud(void)
+@@ -7839,6 +7912,10 @@ void mk_chess_advantage_hud(void)
  
  void mk_chess_in_fight_setup(void) {
      load_ssf(mkchess_ingame_art_file_table);
@@ -5595,7 +5609,7 @@ index 6d5eb8d6..b59875cb 100644
      load_string_bank(0x20000, "boardgame_strings_eng.mko");
      g_game_info.plyr0.life = 1.0f;
      g_game_info.plyr1.life = 1.0f;
-@@ -7900,12 +7970,12 @@ static void mk_chess_bottom_hud_snap_update(ChessSideHudState* hud, int force)
+@@ -7900,12 +7977,12 @@ static void mk_chess_bottom_hud_snap_update(ChessSideHudState* hud, int force)
      else image->x = -98;
      image = mk_chess_live_screen(&mk_chess_pdata->sides[hud->saved_piece->side]->team_art[2]);
      if (image != 0) unhide_screen_obj(image);
@@ -5610,7 +5624,7 @@ index 6d5eb8d6..b59875cb 100644
      if (hud->saved_piece->side == 1) image->x = screen_width - 27;
      else image->x = 33;
      image->scale_x = 6.0f * hud->saved_piece->health;
-@@ -7962,9 +8032,9 @@ static void mk_chess_bottom_hud_transition_update(ChessSideHudState* hud)
+@@ -7962,9 +8039,9 @@ static void mk_chess_bottom_hud_transition_update(ChessSideHudState* hud)
          image = mk_chess_live_screen(&mk_chess_pdata->sides[hud->saved_piece->side]->team_art[1]);
          mk_chess_slide_bottom_image(hud, image, 15, step);
          image = mk_chess_live_screen(&mk_chess_pdata->sides[hud->saved_piece->side]->team_art[2]);
@@ -5622,7 +5636,7 @@ index 6d5eb8d6..b59875cb 100644
          image->scale_x = 6.0f * hud->saved_piece->health;
          if (hud->saved_piece->side == 1) image->scale_x *= -1.0f;
          image = mk_chess_live_screen(&mk_chess_pdata->sides[hud->saved_piece->side]->team_art[0]);
-@@ -10170,6 +10240,10 @@ static void mk_chess_set_game_mode(int mode)
+@@ -10170,6 +10247,10 @@ static void mk_chess_set_game_mode(int mode)
          unsigned int side;
          ChessPiece* piece;
          ChessManagerInfo* manager;
@@ -5633,7 +5647,7 @@ index 6d5eb8d6..b59875cb 100644
          destroy_mkprocs_pid(0xC020);
          for (group = 10; group <= 15; group++) bgnd_hide_pebbles(group);
          side = mk_chess_pdata->manager.active_side;
-@@ -10257,7 +10331,7 @@ void mk_chess_set_piece_event_script(unsigned int event,
+@@ -10257,7 +10338,7 @@ void mk_chess_set_piece_event_script(unsigned int event,
      if (event >= MK_CHESS_PIECE_EVENT_COUNT) {
          return;
      }
@@ -5642,7 +5656,7 @@ index 6d5eb8d6..b59875cb 100644
  }
  
  
-@@ -10278,7 +10352,7 @@ static MkObj* mk_chess_create_piece_model_from_library(ChessLibraryEntry* librar
+@@ -10278,7 +10359,7 @@ static MkObj* mk_chess_create_piece_model_from_library(ChessLibraryEntry* librar
      int slot;
      if (object == 0) {
          if (mk_chess_pdata->loaded_library_count < 10) {
@@ -5651,7 +5665,7 @@ index 6d5eb8d6..b59875cb 100644
              strlwr(filename);
              slot = mk_chess_pdata->loaded_library_count >= 10 ? 0x100052 :
                  piece_model_ss_tbl[mk_chess_pdata->loaded_library_count];
-@@ -10333,7 +10407,7 @@ static void mk_chess_create_piece(
+@@ -10333,7 +10414,7 @@ static void mk_chess_create_piece(
      if (side >= 2 || (unsigned int)class_slot >= 16 || slot >= 17) {
          return;
      }
@@ -5660,7 +5674,7 @@ index 6d5eb8d6..b59875cb 100644
          return;
      }
      piece = mk_chess_initialize_piece(
-@@ -10432,8 +10506,8 @@ void mk_chess_set_piece_type_as(int type, int restoring) {
+@@ -10432,8 +10513,8 @@ void mk_chess_set_piece_type_as(int type, int restoring) {
                  break;
              }
              spells->target_access_flags[i] = g_board_game_controller.class_definitions[type].spell_definitions[i].target_access_flags;
@@ -5671,7 +5685,7 @@ index 6d5eb8d6..b59875cb 100644
          }
          g_active_piece_being_defined->spells = spells;
      }
-@@ -10960,20 +11034,22 @@ static void mk_chess_load_team_art(unsigned int side_index) {
+@@ -10960,20 +11041,22 @@ static void mk_chess_load_team_art(unsigned int side_index) {
      mk_chess_pdata->sides[side_index]->team_art[4].object = 0;
      mk_chess_pdata->sides[side_index]->team_art[4].instance = 0;
      if (side_index == 1) {
@@ -5698,7 +5712,7 @@ index 6d5eb8d6..b59875cb 100644
          mk_chess_pdata->sides[side_index]->team_art[3].object = art;
          mk_chess_pdata->sides[side_index]->team_art[3].instance = art->instance;
          hide_screen_obj(art);
-@@ -10991,11 +11067,13 @@ static void mk_chess_load_team_art(unsigned int side_index) {
+@@ -10991,11 +11074,13 @@ static void mk_chess_load_team_art(unsigned int side_index) {
          mk_chess_pdata->sides[side_index]->team_art[1].instance = art->instance;
          hide_screen_obj(art);
          art = load_named_2d_pfxobj(0xD003C, 0xC01C, "POWERBAR_FILL_RED", 0, 0x50);
@@ -5712,7 +5726,7 @@ index 6d5eb8d6..b59875cb 100644
          mk_chess_pdata->sides[side_index]->team_art[3].object = art;
          mk_chess_pdata->sides[side_index]->team_art[3].instance = art->instance;
          hide_screen_obj(art);
-@@ -11223,7 +11301,7 @@ static void mk_chess_load_piece_art(void) {
+@@ -11223,7 +11308,7 @@ static void mk_chess_load_piece_art(void) {
                  library = &g_board_game_controller.piece_libraries[library_index];
                  if (!mk_chess_is_piece_model_in_library(library) &&
                      mk_chess_pdata->loaded_library_count < 10) {
@@ -5721,7 +5735,7 @@ index 6d5eb8d6..b59875cb 100644
                      strlwr(filename);
                      slot = mk_chess_pdata->loaded_library_count >= 10 ? 0x100052 :
                          piece_model_ss_tbl[mk_chess_pdata->loaded_library_count];
-@@ -11263,7 +11341,7 @@ static void mk_chess_load_common_data(void)
+@@ -11263,7 +11348,7 @@ static void mk_chess_load_common_data(void)
              ScreenObj* image;
              g_board_game_controller.class_definitions[config->class_index].portraits[side].object = 0;
              g_board_game_controller.class_definitions[config->class_index].portraits[side].instance = 0;
@@ -5730,7 +5744,7 @@ index 6d5eb8d6..b59875cb 100644
              g_board_game_controller.class_definitions[config->class_index].portraits[side].object = image;
              g_board_game_controller.class_definitions[config->class_index].portraits[side].instance = image->instance;
              hide_screen_obj(image);
-@@ -11474,7 +11552,7 @@ void mk_chess_game_just_ended(void)
+@@ -11474,7 +11559,7 @@ void mk_chess_game_just_ended(void)
      background->x = (screen_width - background->pfx2d->tex_w) / 2;
      unhide_screen_obj(background);
      if (round_winner == 1) {
@@ -5739,7 +5753,7 @@ index 6d5eb8d6..b59875cb 100644
          message->pfx.instance0.native_color.b = 200;
          message->pfx.instance0.native_color.g = 100;
          message->pfx.instance0.native_color.r = 100;
-@@ -11482,7 +11560,7 @@ void mk_chess_game_just_ended(void)
+@@ -11482,7 +11567,7 @@ void mk_chess_game_just_ended(void)
          else { snd_req_delay(0x29, 20); snd_req_delay(0x2A, 120); }
      } else {
          winner_info = &g_game_info.plyr1;
@@ -5748,7 +5762,25 @@ index 6d5eb8d6..b59875cb 100644
          message->pfx.instance0.native_color.b = 100;
          message->pfx.instance0.native_color.g = 100;
          message->pfx.instance0.native_color.r = 200;
-@@ -11789,7 +11867,7 @@ static float p_mk_chess_init(void) {
+@@ -11588,7 +11673,7 @@ static float p_mk_chess_game_setup(void)
+     else mk_chess_camera_init_for_place_traps();
+     mk_chess_game_manager_init(0);
+     mk_chess_alive_pieces_initialize();
+-    mk_chess_pdata->camera_sound.music = snd_req(g_game_info.mode_table->music);
++    mk_chess_pdata->camera_sound.music = CHESS_MUSIC(g_game_info.mode_table->music);
+     g_game_info.flag_bits.load_complete = 1;
+     turn_camera_off();
+     while (g_game_info.flag_bits.high_res_path) {
+@@ -11718,7 +11803,7 @@ static float p_mk_chess_game_restore(void)
+     mk_chess_game_manager_init(1);
+     mk_chess_alive_pieces_initialize();
+     mk_chess_restore_board();
+-    mk_chess_pdata->camera_sound.music = snd_req(g_game_info.mode_table->music);
++    mk_chess_pdata->camera_sound.music = CHESS_MUSIC(g_game_info.mode_table->music);
+     board_game_save_data.restore_pending = 0;
+     g_game_info.flag_bits.load_complete = 1;
+     turn_camera_off();
+@@ -11789,7 +11874,7 @@ static float p_mk_chess_init(void) {
  }
  
  
@@ -5757,7 +5789,7 @@ index 6d5eb8d6..b59875cb 100644
      MkProc* proc;
      unsigned int index;
  
-@@ -11888,6 +11966,15 @@ static void mk_chess_set_up_passed_in_chess_game(void) {
+@@ -11888,6 +11973,15 @@ static void mk_chess_set_up_passed_in_chess_game(void) {
      }
  }
  
@@ -5773,7 +5805,7 @@ index 6d5eb8d6..b59875cb 100644
  
  static void mk_chess_set_default_chess_demo_game(void) {
      ChessGameDefinition* definition;
-@@ -11944,15 +12031,15 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
+@@ -11944,15 +12038,15 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
  
      margin = is_widescreen_mode() ? (screen_width - 640) / 2 : 0;
      if (load_named_2d_pfxobj_xy(0x160069, 0x2058, "CHESS_STAT_A", 0,
@@ -5792,7 +5824,7 @@ index 6d5eb8d6..b59875cb 100644
          string->pfx.instance0.native_color.r = 100;
          string->pfx.instance0.native_color.g = 100;
          string->pfx.instance0.native_color.b = 200;
-@@ -11960,7 +12047,7 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
+@@ -11960,7 +12054,7 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
          winner = 2;
          string = string_center_xy(0xC01C, g_mkc_stats_str_locations[0].font,
              get_string_by_id(g_mkc_stats_str_locations[0].string_id | 0x20000),
@@ -5801,7 +5833,7 @@ index 6d5eb8d6..b59875cb 100644
          string->pfx.instance0.native_color.r = 200;
          string->pfx.instance0.native_color.g = 100;
          string->pfx.instance0.native_color.b = 100;
-@@ -11969,28 +12056,34 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
+@@ -11969,28 +12063,34 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
      if (winning_side != 0) {
          string = string_center_xy(0xC01C, g_mkc_stats_str_locations[1].font,
              get_string_by_id(g_mkc_stats_str_locations[1].string_id | 0x20000),
@@ -5840,7 +5872,7 @@ index 6d5eb8d6..b59875cb 100644
              mk_insert((MkHdr*)string, strings);
          }
      }
-@@ -11998,13 +12091,13 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
+@@ -11998,13 +12098,13 @@ static void mk_chess_display_stats(MkPtr** strings, const int* values, int winni
          sprintf(number, "%d", values[i]);
          if (i < 5) {
              string = string_center_xy(0xC01C, 8, number,

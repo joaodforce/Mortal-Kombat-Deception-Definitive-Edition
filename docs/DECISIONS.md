@@ -286,6 +286,7 @@ The rules, the computer's play, the spells and the camera are the game's own cod
 - Seven texts are in the PS2's program and not in its text file, such as "TAKES THE SQUARE". We supply them for the PS2's files (`mk_chess_string` in `mk_chess.c`).
 - Both consoles draw the results picture so low that its foot is cut off. We moved it up, and its texts with it.
 - Goro and Shao Kahn can be pieces with either disc. `tools/bosses.py` adds them to the PS2's list of pieces.
+- The board's music is named in the board's own table in the disc's script, so its number is the disc's own and is not translated (`CHESS_MUSIC` in `mk_chess.c`).
 - The console keeps parts of the board's files in memory during a fight. Here every change of screen starts from a clean state, so those parts are loaded again, and `OUTLIVES` marks what the match has to remember.
 
 ### Puzzle Kombat
