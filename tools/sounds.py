@@ -28,6 +28,12 @@ def same(bank, n):          # the end of fightfx1 is numbered 10 lower on the PS
     return n
 to = [place.get((names[b], same(names[b], n)), -1) for b, n in ((int(g[0]), int(g[1])) for g in gc)]
 to[0x1C06] = place['permanent', 11]          # the tune of the credits: another file there, the same call in both programs
+# The arenas' music is one bank on the GameCube and one for each arena on the PS2, in the same order: 80 pieces, Yin Yang Island's last.
+first = next(i for i, s in enumerate(sounds) if banks[s[0]][0] == 'music_tune_1')
+jukebox = next(i for i, g in enumerate(gc) if names[int(g[0])] == 'shell_jukebox' and g[1] == 125)
+for i in range(80):
+    s = sounds[first + i]; assert banks[s[0]][0].startswith('music_tune_') and [*s[2:4], round(s[4], 3), *s[5:7]] == [*gc[jukebox + i][2:4], round(gc[jukebox + i][4], 3), *gc[jukebox + i][5:7]]
+    to[jukebox + i] = first + i
 # Goro and Shao Kahn are on the GameCube only: tools/bosses.py brings them over, with four banks of their own and one for what
 # the announcer calls them. Their sounds are numbered after the PS2's.
 def bring(numbers, name, active, own=False):

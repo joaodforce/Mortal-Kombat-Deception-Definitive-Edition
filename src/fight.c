@@ -262,12 +262,14 @@ static void push_for_tests(void) {
 }
 
 /* For tests: MKD_AT=x,z keeps the second fighter there, and the first in front of them, until the arena takes over. MKD_AT="x,z x,z": then there, for a lower level.
-   x,z,a,b: the first stands on the side a,b of them. MKD_TRAP=n[,obstacle] sets off function n of the arena's script at the last place, whatever the blow, as if they had touched that obstacle. */
+   x,z,a,b: the first stands on the side a,b of them. MKD_TRAP=n[,obstacle] sets off function n of the arena's script at the last place, whatever the blow, as if they had touched that obstacle.
+   MKD_AFTER=tick leaves them alone until then. */
 static void hold_for_tests(void) {
     static float x, z, fx, fz; static int state, there; static const char* next;
     PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
     int n;
     if (state == 0) next = getenv("MKD_AT"), state = 2;
+    if (getenv("MKD_AFTER") && exec_tick_ctr < atoi(getenv("MKD_AFTER"))) return;
     if (state == 2 && next && !g_game_info.flag_bits.controllers_disabled && (n = sscanf(next, "%f,%f,%f,%f", &x, &z, &fx, &fz)) >= 2) { state = 1; if (n < 4) fx = -x, fz = -z; next = strchr(next, ' '); if (next) next++; }
     if (state == 2 || p[1]->mirror_a == 0 || p[1]->pdata == 0) return;
     if (g_game_info.flag_bits.controllers_disabled) {
