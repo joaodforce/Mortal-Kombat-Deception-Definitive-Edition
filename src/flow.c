@@ -194,6 +194,7 @@ void flow_start(int with) {
         p1_profile_status = 1; p1_profile_device = 0; p1_profile_slot = atoi(number) & 7;
         memory_load_profile(0, &storage_status[0].profiles[p1_profile_slot]);
         mark_profile_as_in_use(0, p1_profile_slot);
+        profile_code_state[0] = 7;      /* its kode was right */
     }
     if (with == 2 || with == 3 || with == 9 || with == 10) {
         int people = with < 4 ? with - 1 : with - 8;
