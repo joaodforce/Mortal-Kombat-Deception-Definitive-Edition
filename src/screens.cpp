@@ -683,6 +683,114 @@ public:
     }
 };
 
+/* The profiles. The page that shows them gets a button that makes one the default, beside BACK and made from it. The start-up screen,
+   where the console told what was on its two memory cards, is for making the first profile: the second card's place says so. */
+SEObject_t* default_button;
+SEText_t *default_text, *first_title[2], *first_says;
+/* the discs' screens name some of their parts differently, and { and the others are the buttons of their consoles */
+#ifdef MKD_PS2
+#define BUTTON_YES "{"
+#define BUTTON_NO "+"
+const char *const card_missing = "NO_CARD", *const card_new = "Press_to_create_profileB_ps2", *const card_picture = "mc_grey_PS2", *const card_start = "Press_START_Button";
+#else
+#define BUTTON_YES "{"
+#define BUTTON_NO "}"
+const char *const card_missing = "NO_MEMORY_CARD", *const card_new = "Press_to_create_profileB_gc", *const card_picture = "mc_grey_GC", *const card_start = "Press_START";
+#endif
+char default_says[] = "DEFAULT PROFILE: OFF", first_text[] = "A profile keeps your\nkoins, your fighters\nand your story in\nKonquest.\n\n\n" BUTTON_YES "  Create a profile\n\n" BUTTON_NO "  Not now";
+class ProfileScreens : LineCopy {
+    static SEText_t* text(SEBaseElement_t* e, const char* name) {
+        if (e == 0) return 0;
+        if (e->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)e; return t->string0 && !strcmp(t->string0, name) ? t : 0; }
+        SEObject_t* o = (SEObject_t*)e;
+        for (int i = 0; holds(o) && o->children && i < o->children->count; i++) if (SEText_t* t = text((SEBaseElement_t*)o->children->entries[i], name)) return t;
+        return 0;
+    }
+    /* the innermost part that has both */
+    static SEObject_t* part(SEObject_t* o, const char* one, const char* other) {
+        if (!holds(o) || !text((SEBaseElement_t*)o, one) || !text((SEBaseElement_t*)o, other)) return 0;
+        for (int i = 0; o->children && i < o->children->count; i++) if (SEObject_t* in = part((SEObject_t*)o->children->entries[i], one, other)) return in;
+        return o;
+    }
+    static void hide(SEObject_t* o, const char* picture) {
+        for (int i = 0; holds(o) && o->children && i < o->children->count; i++) {
+            SEPoly_t* p = (SEPoly_t*)o->children->entries[i];
+            if (p->typeTag != kScreenTagPOLY) hide((SEObject_t*)p, picture);
+            else if (p->textureString && !strcmp(p->textureString, picture)) memset(p->positions, 0, sizeof p->positions);
+        }
+    }
+    static SEObject_t* above(SEObject_t* o, const void* what) {
+        for (int i = 0; holds(o) && o->children && i < o->children->count; i++) {
+            if (o->children->entries[i] == what) return o;
+            if (SEObject_t* in = above((SEObject_t*)o->children->entries[i], what)) return in;
+        }
+        return 0;
+    }
+
+public:
+    explicit ProfileScreens(SEScreen_t* s) : LineCopy(s, 0, 0, "BACK_nav", default_says) {}
+    void view() {
+        enum { ASIDE = 190, WIDER = 150 };
+        default_button = 0; default_text = 0;
+        SEText_t* t = text((SEBaseElement_t*)screen->objects, "BACK_nav");
+        SEObject_t *back = t ? above(screen->objects, t) : 0, *in = back ? above(screen->objects, back) : 0;
+        while (in && back->transform == 0) { back = in; in = above(screen->objects, back); }       /* its pieces are in a group */
+        if (in == 0) return;
+        SEObject_t* o = (SEObject_t*)copy((SEBaseElement_t*)back);
+        o->transform->translation.x += ASIDE;
+        in->children = with(in->children, (SEBaseElement_t*)o);
+        default_button = o; default_text = text((SEBaseElement_t*)o, default_says);
+        default_text->wrapW += WIDER;
+        o = above(o, default_text);
+        float far = 0;
+        for (int i = 0; i < o->children->count; i++) { SEPoly_t* p = (SEPoly_t*)o->children->entries[i]; if (p->typeTag == kScreenTagPOLY) for (int k = 0; k < 4; k++) if (p->positions[k].x > far) far = p->positions[k].x; }
+        for (int i = 0; i < o->children->count; i++) {
+            SEPoly_t* p = (SEPoly_t*)o->children->entries[i];
+            if (p->typeTag != kScreenTagPOLY) continue;
+            if (p->textureString && !strcasecmp(p->textureString, "Ps2_triangle_btn")) p->textureString = (char*)"Ps2_x_btn";
+            if (p->textureString && !strcasecmp(p->textureString, "GC_B_btn")) p->textureString = (char*)"GC_A_btn";
+            float l, r;
+            Places::range(p, 0, &l, &r);
+            bool last = r == far;
+            for (int k = 0; k < 4; k++) if (last || (l > 30 && p->positions[k].x == r)) p->positions[k].x += WIDER;       /* the end, and the middle's right side */
+        }
+    }
+    /* L1 with a profile loaded put it away, and a second press asked for a kode. It goes on to the list at once now. */
+    void menu() {
+        enum { STYLE = 0x3F8, IF_NUMBER = 0x2AF9, STATE = 0x1FA9, LOADED = 7, NEVER = 0x7F, HOLD_AT = 0x3FE, SET_NUMBER = 0x2AF8 };
+        for (int i = 0; screen->objects->events && i < screen->objects->events->count; i++) {
+            SEEvent_t* e = (SEEvent_t*)screen->objects->events->events[i];
+            SEAction_t* still = 0;
+            for (unsigned int k = 0; e && e->id == STYLE && k < e->actionCount; k++) {
+                SEAttributes_t* a = e->actions[k].attrs;
+                if (e->actions[k].actionType == HOLD_AT && still == 0) still = &e->actions[k];        /* the profile's name and this button's text taking turns */
+                if (e->actions[k].actionType == SET_NUMBER && a->attributes[0]->value == STATE && still) { e->actions[k].actionType = HOLD_AT; e->actions[k].attrs = still->attrs; }     /* TELL_ALL before it has done that */
+                if (e->actions[k].actionType != IF_NUMBER || a->count < 3 || a->attributes[0]->value != STATE || a->attributes[2]->value != LOADED) continue;
+                a = e->actions[k].attrs = settings(a); a->attributes[2]->value = NEVER;
+            }
+        }
+    }
+    void first() {
+        enum { ASIDE = 119, DOWN = 138 };
+        memset(first_title, 0, sizeof first_title); first_says = 0;
+        for (int i = 0; i < 2; i++) if ((first_title[i] = text((SEBaseElement_t*)screen->objects, "PROFILES_LOADED"))) first_title[i]->string0 = (char*)"CREATE_FIRST";
+        if (SEText_t* t = text((SEBaseElement_t*)screen->objects, card_start)) t->string0 = no_text;
+        SEObject_t *card = part(screen->objects, card_missing, card_new), *title = first_title[1] ? above(screen->objects, first_title[1]) : 0, *in = title ? above(screen->objects, title) : 0;
+        while (in && title->transform == 0) { title = in; in = above(screen->objects, title); }
+        if (card == 0 || in == 0) return;
+        hide(card, card_picture);
+        SEText_t* small = text((SEBaseElement_t*)card, card_missing);
+        small->string0 = no_text;
+        SEObject_t* o = (SEObject_t*)copy((SEBaseElement_t*)title);      /* it stays where it is when the second card's part moves */
+        first_says = text((SEBaseElement_t*)o, "CREATE_FIRST");
+        first_says->string0 = first_text; first_says->string1 = small->string1;       /* the font, one with buttons in it */
+        memcpy(first_says->color, small->color, 4);
+        o->transform->translation.x += ASIDE; o->transform->translation.y += DOWN;
+        o->transform->colorScale.x = o->transform->colorScale.y = o->transform->colorScale.z = 0.8f;     /* the buttons keep their colours */
+        in->children = with(in->children, (SEBaseElement_t*)o);
+    }
+};
+
 struct PageLines : LineCopy { static void lead_to(SEObject_t* o, SEObject_t* up, SEObject_t* down) { lead(o, UP, up); lead(o, DOWN, down); } };
 
 const struct { const char *name, *text; } extra_options[] = {      /* numbers 0x3334 on, in settings.c */
@@ -872,7 +980,28 @@ extern "C" void online_page_light(int i) {
     if (o && o->m_parent) o->m_parent->SetFocus(&screen_manager, o, 0, 1);
 }
 
+/* For the game's code for profiles (plyrprofile.c) */
+extern "C" void profile_page_shows(int is_default, int there) {
+    if (default_button == 0) return;
+    default_button->flags = there ? default_button->flags | kObjectFlagVisible : default_button->flags & ~kObjectFlagVisible;
+    snprintf(default_says, sizeof default_says, "DEFAULT PROFILE: %s", is_default ? "ON" : "OFF");
+    if (default_text && default_text->liveObject) default_text->liveObject->SetString(default_says);
+}
+extern "C" void first_profile_arrived(void) {
+    for (int i = 0; i < 2; i++) if (first_title[i] && first_title[i]->liveObject) first_title[i]->liveObject->SetString((char*)"THESE PROFILES ARE LOADED");
+    if (first_says && first_says->liveObject) first_says->liveObject->SetString(no_text);
+}
+
+/* No kode is entered, so the menus speak of the list. ([ is the L1 button.) */
+extern "C" char* changed_text(const char* name) {
+    static const char* const texts[][2] = {{"ENTER_KODE", " "}, {"MULTIPLE_PROFILES", "CHOOSE PROFILE"}, {"__ENTER_PROFILE_KODE", "[ CHOOSE PROFILE"}, {"__RESET_PROFILE", "[ CHANGE PROFILE"}};
+    for (size_t i = 0; i < sizeof texts / sizeof *texts; i++) if (!strcmp(name, texts[i][0])) return (char*)texts[i][1];
+    return 0;
+}
+
 extern "C" char* extra_option_text(const char* name) {
+    if (name == default_says || name == first_text || name == no_text) return (char*)name;
+    if (!strcmp(name, "CREATE_FIRST")) return (char*)"CREATE YOUR PROFILE";
     for (int i = 0; i < OnlinePage::MOST; i++) if (name == no_text || name == page_text[i] || name == page_help[i]) return (char*)name;
     if (!strcmp(name, "DEEP_BLACKS")) return (char*)"DEEP BLACKS";
     for (int i = 0; i < VIDEO_OPTIONS; i++) if (!strcmp(name, video_options[i].name)) return (char*)video_options[i].text;
@@ -930,6 +1059,9 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         SEScreen_t** to = &made->screens[i];
         *to = r.screen();
         if (!strcmp(made->names[i], "op_options")) add_options(*to);
+        if (!strcmp(made->names[i], "pp_view_profile")) { ProfileScreens change(*to); change.view(); }
+        if (!strcmp(made->names[i], "m_mode_select")) { ProfileScreens change(*to); change.menu(); }
+        if (!strcmp(made->names[i], "mc_main")) { ProfileScreens change(*to); change.first(); }
         Places::edges(*to, made->names[i]);
         if (getenv("MKD_DUMP_SCREEN") && !strcmp(made->names[i], getenv("MKD_DUMP_SCREEN"))) dump_part((SEBaseElement_t*)(*to)->objects, 0);
         if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }

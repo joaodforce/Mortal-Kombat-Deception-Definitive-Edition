@@ -13,6 +13,7 @@
 #include "door.h"
 #include "msl.h"
 #include "net.h"
+#include "tailnet.h"
 #include "online.h"
 #include "rewind.h"
 #include "scene.h"
@@ -96,10 +97,11 @@ void online_answered(const uint8_t a[NET_HELLO]) {
 }
 
 static void take_name(const char* n) { SDL_strlcpy(name, n ? n : "", sizeof name); }
+static uint64_t hosted_at;
 int online_host(int m, const char* n) {
     online_leave(); said = 0;
     take_name(n); mode = m; hosting = 1; flow_rules(&rules); flow_keys(keys[0]); seed = SDL_rand_bits();
-    if (net_host(name)) { door_open(net_port()); return 1; }
+    if (net_host(name)) { hosted_at = SDL_GetTicks(); door_open(net_port()); return 1; }
     said = "Another program is using the network ports";
     return 0;
 }
@@ -137,13 +139,18 @@ int online_join_copied(const char* n) {
 int online_invite(char code[NET_CODE]) {
     char ways[NET_WAYS][16] = {{0}};
     if (!door_address(ways[0])) ways[0][0] = 0;
-    if (!net_tailscale_address(ways[1])) ways[1][0] = 0;
+    if (!tailnet_address(ways[1]) && !net_tailscale_address(ways[1])) ways[1][0] = 0;
     if (!net_own_address(ways[2])) ways[2][0] = 0;
     return net_invite((const char(*)[16])ways, code);
 }
 int online_copy_invite(void) { char code[NET_CODE]; return online_invite(code) && copy_text(code); }
-int online_reach(void) { int d = door_state(); return d == DOOR_ASKING ? REACH_ASKING : d == DOOR_OPEN ? REACH_ALL : d == DOOR_SHARED ? REACH_NEAR : REACH_BY_HAND; }
-void online_end(void) { online_leave(); door_wait(); }
+int online_reach(void) {
+    int d = door_state(), t = tailnet_state();
+    if (t == TAILNET_STARTING && d != DOOR_OPEN && SDL_GetTicks() - hosted_at < 8000) return REACH_ASKING;
+    if (t == TAILNET_ON && (d == DOOR_NO || d == DOOR_SHARED)) return REACH_TAILNET;
+    return d == DOOR_ASKING ? REACH_ASKING : d == DOOR_OPEN ? REACH_ALL : d == DOOR_SHARED ? REACH_NEAR : REACH_BY_HAND;
+}
+void online_end(void) { online_leave(); door_wait(); tailnet_end(); }
 int online_waits_for_answer(void) { return !hosting; }
 void online_quiet(void) { said = 0; }
 int online_on(void) { return on; }

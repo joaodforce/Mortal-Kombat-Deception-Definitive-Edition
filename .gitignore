@@ -36,3 +36,5 @@ __pycache__/
 /mac-app/Info.plist
 *.app/
 *.mobileprovision
+/mkdnet
+/mkdnet.exe

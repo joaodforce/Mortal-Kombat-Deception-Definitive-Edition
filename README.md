@@ -8,9 +8,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 Arcade mode, from the main menu up the opponent tower to the ending and credits, plus versus and practice. All 26 fighters and all 22 arenas are open, with weapons, throws, blood, fatalities, hara-kiris, sound and music. Chess Kombat and Puzzle Kombat work too, against the computer or a second player. In the Krypt you can spend the koins you win, and see what you found under Kontent. Player profiles, options, the pause menu, move lists and the title videos work, and your progress is saved.
 
-Konquest can be played from the first lesson to the ending, with its realms, quests, training, chests and krypt keys. It is new and has mostly been played by an automatic test, so expect rough edges. It needs a player profile: create one under Profiles, then press Change style in the main menu and enter its kode.
+Konquest can be played from the first lesson to the ending, with its realms, quests, training, chests and krypt keys. It is new and has mostly been played by an automatic test, so expect rough edges. It needs a player profile: the first start offers to create one. Press Change style in the main menu to choose another, and set the one to start with under Profiles, View Profile.
 
-MK ONLINE in the main menu lets two players fight, or play Chess Kombat or Puzzle Kombat, straight from one computer to the other. There is no server. Whoever hosts gets an invite to send to the other player; on the same network, the host simply appears in the list. Both need the same version of the game, made from the same discs. Over the internet, the host's router has to let the game in. The game asks it to, and if that fails, forward UDP port 26004 to the host's computer. Only play with people you trust. [How it works](docs/DECISIONS.md#playing-online).
+MK ONLINE in the main menu lets two players fight, or play Chess Kombat or Puzzle Kombat, straight from one computer to the other. There is no server. Whoever hosts gets an invite to send to the other player; on the same network, the host simply appears in the list. Both need the same version of the game, made from the same discs. Over the internet, the host's router has to let the game in. The game asks it to, and if that fails, either forward UDP port 26004 to the host's computer, or choose TAILSCALE SIGN IN on both computers. For that you need a free [Tailscale](https://tailscale.com) account, and the other player has to be on your Tailscale network. You don't need to install Tailscale. Only play with people you trust. [How it works](docs/DECISIONS.md#playing-online).
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 
@@ -31,14 +31,16 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
 
    ```sh
    xcode-select --install
-   brew install sdl3 pkg-config
+   brew install sdl3 pkg-config go
    ```
 
    On Windows, install [MSYS2](https://www.msys2.org), open **MSYS2 CLANG64** from the Start menu, and do this and all later steps in that window:
 
    ```sh
-   pacman -S --needed git zsh mingw-w64-clang-x86_64-{clang,python,pkgconf,sdl3}
+   pacman -S --needed git zsh mingw-w64-clang-x86_64-{clang,python,pkgconf,sdl3,go}
    ```
+
+   Go is only for the built-in Tailscale, which helps two players find each other over the internet. The first build fetches Tailscale's code.
 
 2. Get this repository.
 
@@ -97,7 +99,7 @@ MKD_REGISTER=1 MKD_TEAM=ABCDE12345 apple-tv/build.sh "Living Room"
 
 Use your own team's ten letters and digits, and your Apple TV's name. With a paid account the app runs for a year; then run this again. The app contains files from your discs, so do not share it. `MKD_REGISTER=1` lets Xcode register the app and your Apple TV with your developer account; leave it out after the first time.
 
-Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks for your profile's kode first. Top Shelf in Game Options, Gameplay turns them off.
+Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks which profile to use if none is loaded. Top Shelf in Game Options, Gameplay turns them off.
 
 You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. We have only tested this with a made-up remote so far.
 

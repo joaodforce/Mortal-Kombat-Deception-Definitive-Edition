@@ -26,7 +26,7 @@ enum { KONQUEST = 2, ARCADE = 6, VERSUS = 7, CHESS = 8, PUZZLE = 9, KRYPT = 17, 
 enum { PAD_WAIT = 120, MENU_WAIT = 110, KODE_ENTRY = 0x9026, LEAVING = 0x90FE };
 static const struct { const char* name; int mode; } parts[] = {{"arcade", ARCADE}, {"versus", VERSUS}, {"konquest", KONQUEST}, {"chess", CHESS}, {"puzzle", PUZZLE}, {"krypt", KRYPT}};
 static OUTLIVES int asked;         /* the part to go to; 0: none */
-static OUTLIVES int press;         /* ticks for which the button that opens the kode entry is still held */
+static OUTLIVES int press;         /* ticks for which the button that opens the list of profiles is still held */
 
 int shortcut_take(const char* name) {
     static const char scheme[] = "mkdeception:";
@@ -88,7 +88,7 @@ int shortcut_before_menu(void) {
     return 1;
 }
 
-/* The same process, in every tick with the menu on the screen. Konquest needs a profile: the player enters its kode, and Konquest begins. */
+/* The same process, in every tick with the menu on the screen. Konquest needs a profile: without a default one, the player chooses from the list, and Konquest begins. */
 void shortcut_at_menu(void) {
     static int shown, entering;
     if (asked == 0) return;
@@ -96,7 +96,7 @@ void shortcut_at_menu(void) {
     if (++shown < MENU_WAIT) return;
     if (entering) {
         if (p1_profile_status == 1) gamelogic_jump(6, p_main_menu);
-        else if (press == 0 && find_mkproc_pid(KODE_ENTRY) == 0) asked = entering = 0;      /* given up, or a wrong kode */
+        else if (press == 0 && find_mkproc_pid(KODE_ENTRY) == 0) asked = entering = 0;      /* given up */
         return;
     }
     if (asked == KONQUEST && p1_profile_status != 1 && gamepad_here() && count_all_profiles()) { press = 6; entering = 1; return; }

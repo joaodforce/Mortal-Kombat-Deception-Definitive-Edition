@@ -26,6 +26,7 @@
 #include <string.h>
 #include "monocypher/monocypher.h"
 #include "net.h"
+#include "tailnet.h"
 
 #ifdef _WIN32
 typedef SOCKET Socket;
@@ -37,7 +38,7 @@ typedef int Socket;
 #define NO_SOCKET (-1)
 #endif
 
-enum { ASK = 1, HERE, HELLO, WELCOME, DATA, HEAD = 4, KEY = 32, NONCE = 24, MAC = 16, ASK_SIZE = 64, HELLO_SIZE = HEAD + KEY + NONCE + MAC + NET_HELLO, DATA_SIZE = HEAD + 8 + MAC + NET_PLAIN, MOST = 256 };
+enum { ASK = 1, HERE, HELLO, WELCOME, DATA, HEAD = 4, KEY = 32, NONCE = 24, MAC = 16, ASK_SIZE = 64, HELLO_SIZE = HEAD + KEY + NONCE + MAC + NET_HELLO, DATA_SIZE = HEAD + 8 + MAC + NET_PLAIN, MOST = 256, VIA = 6 };
 typedef struct Way { uint8_t key[KEY]; } Way;
 static Socket out = NO_SOCKET;
 static int state, answered;             /* answered: a welcome was made for the player with this key */
@@ -75,7 +76,21 @@ static void plain_name(char to[NET_NAME], const char* from) {
 typedef struct Late { uint64_t due; struct sockaddr_in to; int size; uint8_t what[MOST]; } Late;
 static Late late[256];
 static int late_count, line[3], line_read;
-static void really(const struct sockaddr_in* to, const uint8_t* p, int n) { sendto(out, (const char*)p, n, 0, (const struct sockaddr*)to, sizeof *to); }
+/* What is for an address of Tailscale's goes through the program next to us (tailnet.h), with that address in front, and the same way back. */
+static struct sockaddr_in door_here(void) { return (struct sockaddr_in){.sin_family = AF_INET, .sin_port = htons((uint16_t)tailnet_door()), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)}; }
+static void really(const struct sockaddr_in* to, const uint8_t* p, int n) {
+    uint8_t via[VIA + MOST];
+    if (tailnet_door() == 0 || !tailnet_is(to->sin_addr.s_addr) || n > MOST) { sendto(out, (const char*)p, n, 0, (const struct sockaddr*)to, sizeof *to); return; }
+    struct sockaddr_in door = door_here();
+    memcpy(via, &to->sin_addr, 4); memcpy(via + 4, &to->sin_port, 2); memcpy(via + VIA, p, n);
+    sendto(out, (const char*)via, VIA + n, 0, (const struct sockaddr*)&door, sizeof door);
+}
+static void show_door(void) {       /* the host's: it has to know where we are before the first packet comes in */
+    static uint64_t last; static const uint8_t nothing[VIA];
+    if (tailnet_door() == 0 || net_ms() - last < 500) return;
+    struct sockaddr_in door = door_here();
+    last = net_ms(); sendto(out, (const char*)nothing, VIA, 0, (const struct sockaddr*)&door, sizeof door);
+}
 static void late_ones(void) {
     uint64_t now = net_ns();
     for (int i = 0; i < late_count;) if (late[i].due <= now) { really(&late[i].to, late[i].what, late[i].size); late[i] = late[--late_count]; } else i++;
@@ -331,14 +346,16 @@ static int got_data(const uint8_t* p, const struct sockaddr_in* from, uint8_t pl
     return 1;
 }
 int net_receive(uint8_t plain[NET_PLAIN]) {
-    uint8_t p[MOST];
+    uint8_t all[VIA + MOST];
     struct sockaddr_in from;
     if (out == NO_SOCKET) return 0;
     late_ones();
+    if (state == NET_HOSTING) show_door();
     if (state == NET_JOINING && net_ms() - hello_at > 250) say_hello();
     for (int guard = 0; guard < 500; guard++) {
         socklen_t n = sizeof from;
-        int size = (int)recvfrom(out, (char*)p, sizeof p, 0, (struct sockaddr*)&from, &n);
+        uint8_t* p = all;
+        int size = (int)recvfrom(out, (char*)all, sizeof all, 0, (struct sockaddr*)&from, &n);
         if (size < 0) {
 #ifdef _WIN32
             if (WSAGetLastError() == WSAEMSGSIZE) continue;
@@ -346,6 +363,10 @@ int net_receive(uint8_t plain[NET_PLAIN]) {
             if (errno == EINTR || errno == ECONNREFUSED) continue;
 #endif
             return 0;
+        }
+        if (size > VIA && tailnet_door() && from.sin_addr.s_addr == htonl(INADDR_LOOPBACK) && ntohs(from.sin_port) == tailnet_door()) {
+            memcpy(&from.sin_addr, p, 4); memcpy(&from.sin_port, p + 4, 2); p += VIA; size -= VIA;
+            if (!tailnet_is(from.sin_addr.s_addr)) continue;
         }
         if (size < HEAD || p[0] != 'M' || p[1] != 'K' || p[2] != 'D') continue;
         if (p[3] == DATA && size == DATA_SIZE) { if (got_data(p, &from, plain)) return 1; }

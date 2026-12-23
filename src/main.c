@@ -22,6 +22,7 @@ enum { ON_TV = 0 };
 #include "agree.h"
 #include "msl.h"
 #include "net.h"
+#include "tailnet.h"
 #include "online.h"
 #include "rewind.h"
 #include "savefile.h"
@@ -493,7 +494,8 @@ void online_tick(const unsigned int buttons[2]) {
     if (moved_on()) sent_afresh = 1;
 }
 /* MKD_HOST=0, 1 or 2 waits for another player as soon as the main menu is there, for versus, Puzzle or Chess, and prints an invite;
-   MKD_JOIN=invite, or MKD_JOIN=lan for the first one on the local network. MKD_LINE makes the line between them worse (net.c). */
+   MKD_JOIN=invite, or MKD_JOIN=lan for the first one on the local network. MKD_LINE makes the line between them worse (net.c).
+   MKD_TAILNET=only: they meet over the built-in Tailscale and no other way. */
 static int asked_at_start;
 static void online_begin(void) {
     static int begun;
@@ -501,8 +503,11 @@ static void online_begin(void) {
     char address[NET_WAYS][16] = {{0}}, code[NET_CODE];
     if (begun++ || (host == 0 && to == 0)) return;
     asked_at_start = 1;
+    int only = getenv("MKD_TAILNET") && !strcmp(getenv("MKD_TAILNET"), "only");
+    if (only) { tailnet_start(1); for (int i = 0; i < 1500 && tailnet_state() != TAILNET_ON; i++) { SDL_Delay(20); tailnet_step(); } }
     if (host ? !online_host(SDL_clamp(atoi(host), 0, ONLINE_MODES - 1), name) : !online_join(strcmp(to, "lan") ? to : 0, name)) { fprintf(stderr, "%s\n", online_said()); return; }
     if (host && getenv("MKD_AT_ADDRESS")) SDL_strlcpy(address[0], getenv("MKD_AT_ADDRESS"), 16);
+    if (host && only && !tailnet_address(address[0])) { fprintf(stderr, "Tailscale is not on\n"); return; }
     if (host && (address[0][0] ? net_invite((const char(*)[16])address, code) : online_invite(code))) printf("invite: %s\n", code), fflush(stdout);
 }
 

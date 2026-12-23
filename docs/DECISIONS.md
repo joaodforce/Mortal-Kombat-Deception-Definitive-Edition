@@ -143,7 +143,7 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 - **Addresses.** The system moves the program to a different place each time, but it stays in the same 4 GB region as on a Mac, and the game's memory fits there too.
 - **`new` and `delete`.** The game's C++ code brings its own. Seen from outside the program, they replaced the system's as well, and Apple's shader compiler crashed on the game's memory. Now only `main` can be seen from outside, on the Mac too.
 - **Leaving.** The home screen can take over at any time. The game then stops drawing, and a fight is paused when you come back.
-- **Shortcuts.** The row above the home screen (Top Shelf) comes from a small extension, `apple-tv/shelf/`. Each picture opens an address such as `mkdeception://chess`, and `src/shortcut.c` takes the game there: whatever runs gives way to the main menu, which goes on at once as if the player had chosen that line. So a missing gamepad or profile is refused in the same place and words as in the menu. For Konquest with saved profiles, the kode entry opens and Konquest follows the right kode. A shortcut to what is already running only brings it back. Leaving Konquest this way saves whenever its pause menu would.
+- **Shortcuts.** The row above the home screen (Top Shelf) comes from a small extension, `apple-tv/shelf/`. Each picture opens an address such as `mkdeception://chess`, and `src/shortcut.c` takes the game there: whatever runs gives way to the main menu, which goes on at once as if the player had chosen that line. So a missing gamepad or profile is refused in the same place and words as in the menu. For Konquest with saved profiles but none loaded, the list of profiles opens and Konquest follows the choice. A shortcut to what is already running only brings it back. Leaving Konquest this way saves whenever its pause menu would.
 - **The shortcuts' pictures** are drawn by the game itself from your discs while the app is built (`apple-tv/shelf/pictures.swift`), so the repository has only the recipe. The extension needs no registration of its own with Apple.
 - **Turning the shortcuts off.** The extension is a separate program and cannot read the game's settings. The usual shared place, an app group, has to be registered, so the choice goes into the app's part of the keychain, which the extension may read (`src/topshelf.m`). The home screen follows within a few seconds. For tests, `MKD_TOP_SHELF=1` shows the option on a Mac; with `MKD_SAVES`, an Apple TV's home screen changes only if that is set too.
 - **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place. See "Controls".
@@ -361,7 +361,11 @@ It is the game's own code, with the scripts, people and realms of whichever disc
 - **The green beam** goes away when you stand in it, as on the PS2, which leaves out triangles that reach far outside the picture.
 - **Leaves** of trees are drawn without blending, as on the PS2. We leave out their faint rim, which would show as a black outline at today's resolutions.
 - **Wide windows** show more of the world at the sides. The ending is played in the same world, so it fills the window too, unlike the fighters' endings.
-- **Profile.** The main menu forgets the profile whenever it opens, so the kode has to be entered again after leaving Konquest. That is the original's behaviour.
+- **Profile.** The original forgets the profile after Konquest and after two-player modes, and asks for its kode again. The port goes on with player one's; see the next points.
+- **No kodes.** A kode kept a profile on a shared memory card from others, which a computer has no need for. The original already shows a list when several profiles have the same kode, so the port treats every kode as fitting (`plyrprofile.c`) and shows that list at once. One free profile is loaded without a list. In the main menu, L1 opens the list also with a profile loaded; leaving it keeps the profile that was there. The stored kodes stay as they are, and new profiles get the first button six times, so an older version still opens them.
+- **Default profile.** View Profile has a button that makes the shown profile the default, which is loaded when the game starts. The first profile made on a device becomes it. It is a setting of the device and does not sync: it is kept in four bytes after the game's settings that the console leaves unused (`src/profiles.c`).
+- **First start.** The console began by showing what is on its two memory cards. That screen returns only while there are no profiles, and offers to create one or go on without. It waits, and shows profiles that arrive from the player's other devices in the meantime. Creating a profile asks for a name and an icon; the kode, its confirmation and the choice of a memory card are gone. A profile's number is random on every device, because syncing tells profiles apart by it.
+- **Leaving the list.** The program is the GameCube's and the menus the PS2's. The triangle closed the list on the screen while the program went on waiting for the GameCube's button, and the next choice went wrong. It now listens to the button that the screen uses.
 - **Saving.** "Save and quit" is in the pause menu. The game also saves when you go to another realm. With Konquest in it, the file of profiles grows from 12 KB to about 76 KB.
 - **The two discs' files.** The GameCube counts the bits of a word from the other end, so people's flags in its scripts are turned round (`NPC_FLAGS`).
 
@@ -427,6 +431,17 @@ The GameCube version never went online. Its code has a few traces of the PS2's o
 - **Whose rules.** The host's: rounds, time, damage, blood, death traps, Skip Loading and Dark Fatalities. Volume and picture options stay your own, and so does your button configuration. Every fighter, outfit and arena is open to both. Nothing is saved, and no profile is used.
 - **Pausing and leaving** work as with two players on one computer. The pause menu's Main Menu ends the match for both.
 
+### Built-in Tailscale
+
+Many routers do not open a port, and some providers put many homes behind one address, where no setting helps. [Tailscale](https://tailscale.com) gets through both, and it is built in, so nobody has to install it.
+
+- It is a program of its own next to the game, `mkdnet` (`tailnet/main.go`, in Go), made with Tailscale's own library. It adds no network to the computer. The other machines on the player's Tailscale network reach one UDP port of it, and what arrives there goes only to the game, still encrypted by the game as well.
+- It runs only while the MK ONLINE page or a match is up, and ends with the game.
+- Signing in happens in the player's browser, on Tailscale's page. The game never sees a password. The computer's key for the network is kept in the `tailscale` folder next to the saves, and TAILSCALE SIGN OUT deletes it.
+- If you also have the Tailscale app, the game uses the built-in one once you are signed in there.
+- `tailnet/test.sh` and `tools/pair_tailnet.sh` test it on a made-up Tailscale network, without an account.
+- The Apple TV does not let an app start another program, so it is not there yet.
+
 ### Safety
 
 The code is public, so attackers can read it too. What we did about it:
@@ -439,12 +454,12 @@ The code is public, so attackers can read it too. What we did about it:
 
 None of this stops somebody from cheating with their own buttons, and the other player learns your internet address. There is no anti-cheat, on purpose: play with people you trust.
 
-If the router does not open the port, the game asks a public STUN server (Google's, else Cloudflare's) for the home's internet address, so that the invite is right for players who open the port by hand. Nothing else ever contacts a third party.
+If the router does not open the port, the game asks a public STUN server (Google's, else Cloudflare's) for the home's internet address, so that the invite is right for players who open the port by hand. The built-in Tailscale talks to Tailscale's servers, but only after you chose to sign in, and its reports to them (telemetry logs) are off. Nothing else ever contacts a third party.
 
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router. Both players need files from the same discs.
+- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router, and the built-in Tailscale has only met a made-up Tailscale network. Both players need files from the same discs.
 - **Konquest:** compared with the PS2 version side by side in one or two spots of each realm, by day. Nights, the insides of houses and the rest of the realms were not.
 - **Apple TV remote:** tested only with a made-up one, not yet by hand.
 - **Options:** screen brightness can be changed but does nothing.
