@@ -425,13 +425,8 @@ int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Appl
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
-#ifdef SDL_PLATFORM_TVOS
+#if defined(SDL_PLATFORM_TVOS) || defined(MKD_ICLOUD)      /* an app, with its data inside */
     if (chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the app's files\n");
-#elif defined(MKD_ICLOUD)
-    char beside[1024];      /* a Mac app, next to its data folder */
-    snprintf(beside, sizeof beside, "%s", SDL_GetBasePath());
-    char* app = strstr(beside, ".app/");
-    if (app) { app[4] = 0; *strrchr(beside, '/') = 0; if (chdir(beside)) fprintf(stderr, "cannot reach the data folder\n"); }
 #endif
     int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);

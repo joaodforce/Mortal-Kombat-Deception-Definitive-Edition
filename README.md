@@ -97,7 +97,7 @@ You need a game controller to fight. The remote works in the menus: move a finge
 
 ## Sharing saves through iCloud
 
-With a paid Apple developer account, the Mac and the Apple TV can share player profiles, with their koins, unlocks and Konquest. On the Mac this makes a signed app next to `scorpion`:
+With a paid Apple developer account, the Mac and the Apple TV can share player profiles, with their koins, unlocks and Konquest. On the Mac this puts a signed app into the Applications folder in your home:
 
 ```sh
 brew install xcodegen
@@ -105,7 +105,7 @@ MKD_TEAM=ABCDE12345 mac-app/build.sh
 MKD_ICLOUD=1 MKD_TEAM=ABCDE12345 apple-tv/build.sh "Living Room"
 ```
 
-Play with `MK Deception.app` from then on, and leave it next to the `data` folder. Both devices must use the same Apple account. Options stay separate on each device. [How profiles are joined](docs/DECISIONS.md#sharing-saves).
+Play with that app from then on. It contains files from your discs, so do not share it. Both devices must use the same Apple account. Options stay separate on each device. [How profiles are joined](docs/DECISIONS.md#sharing-saves).
 
 ## Controls
 

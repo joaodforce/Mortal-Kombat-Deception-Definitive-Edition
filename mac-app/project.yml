@@ -6,7 +6,9 @@ targets:
     type: application
     platform: macOS
     deploymentTarget: "14.0"
-    sources: [{path: empty.c}]
+    sources:
+      - path: empty.c
+      - {path: ../data, type: folder, buildPhase: resources}
     info:
       path: Info.plist
       properties:
