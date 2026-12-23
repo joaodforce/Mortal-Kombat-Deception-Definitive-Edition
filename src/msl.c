@@ -301,6 +301,7 @@ void mslBankLoadAsync(void* system, unsigned int flags, char* file, Response* r)
     char name[40];
     snprintf(name, sizeof name, "%.*s", (int)strcspn(file, "."), file);
     r->result = load(name); r->status = ((Bank*)r->result)->sound_count ? 0 : 1;
+    if (getenv("MKD_SOUNDS")) printf("sound bank %s%s\n", name, r->status ? " is missing" : "");
     if (r->callback) r->callback(r);
 }
 int mslBankLoadAsyncCancelNamed(char* file) { return 1; }
