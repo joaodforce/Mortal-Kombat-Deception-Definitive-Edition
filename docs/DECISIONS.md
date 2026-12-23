@@ -90,7 +90,8 @@ Two more pieces depend on the machine:
 
 ## Matching the original picture
 
-- Scenery colours are baked into the models, with 128 as full strength.
+- Scenery colours are baked into the models, with 128 as full strength. The arena's all-round light is added to them, and the sum stops at 128.
+- Eight arenas have distance haze, whose colour and reach are in the arena's file. The backdrop is drawn first and gets neither haze nor the all-round light.
 - Fighters use the arena's own lamps. Some states bring their own lamps, such as being frozen or being an ice clone.
 - A fighter on the right side is the same model with everything mirrored.
 - The strength of the ice reflection comes from the PS2 code. How it mixes and mirrors was fitted to pictures of the PS2 version.
@@ -106,11 +107,17 @@ In 16 of the 22 arenas, the lamps that light the fighters turn with the camera, 
 
 ## See-through clothing
 
-Some capes, veils, straps and fringes are marked in the model file as see-through. They are drawn after everything solid, lowest number first, and mixed with what is behind them by the alpha in their picture. The PS2 draws them in two passes, one for each side of the cloth. We use one pass, because the strips in the files do not say reliably which side a triangle faces.
+Some capes, veils, straps and fringes are marked in the model file as see-through. They are drawn after everything solid, lowest number first, and mixed with what is behind them by the alpha in their picture. As on the PS2, this takes two passes: first the sides that face away from the camera, from the lowest number up, then the sides that face it, from the highest down.
+
+Fighters' scripts also give some pieces a small depth bonus, so that a layer lying just behind another can still win. Mileena's skirt depends on it: its dark layer is 5 mm behind the bright one. A bonus of -0.05 is worth 0.001 of the PS2's depth range, which we measured there and convert to ours.
 
 ## Highlights brighter than full
 
 The PS2's graphics chip counts 128 as full strength, so a highlight can reach almost twice the lamp's colour before it is cut off. We cut it off at the same point, after the highlight has its shape. Cutting it off earlier made shiny metal about half as bright.
+
+## Reflections on weapons
+
+Drawn weapons reflect a small picture with two bright bands. The PS2 always computes the position for a picture 128 wide, but this one is 32 wide, so most directions get its dark edge and only a few flash. We do the same. Spreading the picture over all directions made blades almost white.
 
 ## Sound
 
@@ -152,8 +159,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
 - **Game:** the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
 - **Player profiles:** "main menu" in the pause menu goes back to character select for now.
-- **Known difference:** Mileena's skirt has a bright and a dark layer 5 mm apart. The PS2 shows the dark one from the front and we show the bright one. By the model's geometry the bright one is nearer, and we have not found out why the PS2 decides otherwise.
-- **Not compared with the original yet:** sound by ear, reflections on weapons, smoke and other particles side by side, and the timing of the falling cliff.
+- **Compared with the PS2 version:** all 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
 
 ## Working on it
 

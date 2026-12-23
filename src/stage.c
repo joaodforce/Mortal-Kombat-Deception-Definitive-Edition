@@ -48,7 +48,7 @@ typedef struct Fighter {
 static Fighter fighters[2];
 static int fighter_count;
 static SceneLights lights = {   /* stand-in until arenas load */
-    {{0.43f, -0.50f, 0.75f, 0}, {-0.8f, -0.2f, 0.56f, 0}}, {{0.75f, 0.75f, 0.72f, 0}, {0.15f, 0.17f, 0.22f, 0}}, {0, 0, 1, 0}, {0.3f, 0.3f, 0.32f, 0},
+    {{0.43f, -0.50f, 0.75f, 0}, {-0.8f, -0.2f, 0.56f, 0}}, {{0.75f, 0.75f, 0.72f, 0}, {0.15f, 0.17f, 0.22f, 0}}, {0, 0, 1, 0}, {0}, {0.3f, 0.3f, 0.32f, 0},
     {0.43f, -0.50f, 0.75f, 0}, {0.75f, 0.75f, 0.72f, 0}, {0}, {0.16f, 0.17f, 0.20f}, 0.05f, 100};
 
 static RpAtomic* first_atomic(RpAtomic* atomic, void* out) { *(RpAtomic**)out = atomic; return atomic; }

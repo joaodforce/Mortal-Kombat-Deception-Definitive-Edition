@@ -200,6 +200,9 @@ void refresh_material(SceneMaterial* s, RpMaterial* m) {
     for (int c = 0; c < 3; c++) s->shine[c] = (tint[c] < 0x40 ? 0x40 : tint[c]) / 255.0f * shine;
     s->shine[3] = plug->field_04 >= 32.5f ? 40.0f : plug->field_04 >= 17.5f ? 25.0f : 10.0f;
     s->iced = extra->saved_texture != 0;
+    /* set by the fighter's script. Measured: -0.05 raises the PS2's depth by 65.5 of 65535, and that depth is a quarter of 1 / distance */
+    s->nearer = plug->z_bias * -0.08f;
+    if (getenv("MKD_BIAS") && plug->z_bias != 0) printf("bias %s %08x %g\n", m->texture ? m->texture->name : "-", plug->flags, plug->z_bias);
     s->mirror = mirror && mirror->raster ? mirror->raster->unk04 : 0;
     if (getenv("MKD_SHINE")) printf("shine %s %08x power %.1f: %.2f %.2f %.2f %.0f iced %d mirror %s tint %02x%02x%02x spec %.2f raster %p %dx%d\n", m->texture ? m->texture->name : "-", plug->flags, plug->field_04, s->shine[0], s->shine[1], s->shine[2], s->shine[3], s->iced, mirror ? mirror->name : "-", tint[0], tint[1], tint[2], m->surface.specular, m->texture ? (void*)m->texture->raster : 0, m->texture && m->texture->raster ? m->texture->raster->unk0C : 0, m->texture && m->texture->raster ? m->texture->raster->unk10 : 0);
     s->mirror_width = s->mirror ? mirror->raster->unk0C : 0;
@@ -245,7 +248,7 @@ SceneMaterial* read_materials(RpGeometry* geometry, int* count_out) {
         s->order = (plug->flags >> 16) & 0xFF;
         s->limb = (int)((plug->flags & 0xBFF) / 10) - 1;        /* as the console's skin drawing works it out */
         if (s->limb >= 15) s->limb = -1;
-        for (int k = 0; limb_meat_chunk_list[k] > -1; k++)
+        for (int k = 0; RpSkinGeometryGetSkin(geometry) && limb_meat_chunk_list[k] > -1; k++)      /* a fighter's; scenery uses the same numbers for other things */
             if (id == (unsigned int)limb_meat_chunk_list[k]) { s->hidden = 1; hide_material(m); }
         if (getenv("MKD_VERBOSE") && plug->extra) {
             printf("list %2d: %d;", i, plug->extra->field_00);

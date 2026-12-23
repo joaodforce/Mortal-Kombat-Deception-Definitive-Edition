@@ -589,6 +589,11 @@ int arena_load(const char* path, SceneLights* lights) {
         lights->shadow_floor = level->ground;
     }
     set_background_color(table->back[0], table->back[1], table->back[2], table->back[3]);
+    for (int c = 0; c < 4; c++) fog_color_real[c] = table->fog[c] / 255.0f;
+    fog_density = table->fog_density; fog_distance = table->fog_distance;
+    if (table->fog_on) turn_fog_on(); else turn_fog_off();
+    if (Camera) Camera->farPlane = table->far_clip;
+    if (getenv("MKD_LIGHTS")) printf("fog table: %g %g %g on %d from %g; camera sees %g to %g, sky %g\n", table->fog[0], table->fog[1], table->fog[2], table->fog_on, table->fog_distance, table->near_clip, table->far_clip, table->far_clip2);
     lights->near_clip = table->near_clip; lights->far_clip = table->far_clip2 > table->far_clip ? table->far_clip2 : table->far_clip;    /* the sky is further */
 
     native_missing_ok = 1;
@@ -665,6 +670,7 @@ void arena_update(const float eye[4][4]) {
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
         m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D;     /* that one only carries the moving camera */
+        m->sky = owners[i] == g_game_info.sky;
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
         m->copy_count = 0;
         if (s && s->flags.has_pebbles) {        /* one small model in many places: beetles, flying debris */

@@ -11,6 +11,7 @@ typedef struct SceneMaterial {
     float boost;                    /* makes the light that reaches it stronger, up to full */
     float shine[4]; float shine_limit;     /* what scenery takes of it */                 /* highlight colour; w is the sharpness */
     int hidden, two_sided, blended, order;
+    float nearer;               /* wins over what lies this much closer: a step in 1 / distance */
     int limb;                       /* which of a fighter's 15 limbs it belongs to, or -1 */
     int sampling;                   /* the engine's filter and wrap flags */
     const unsigned char* shadow;    /* scenery: a second picture whose alpha darkens the first */
@@ -23,6 +24,7 @@ typedef struct SceneMaterial {
 typedef struct SceneLights {
     float dir[2][4], color[2][4];   /* dir points from the light */
     float eye_at[4];                /* direction the camera looks */
+    float eye_from[4];              /* where it stands */
     float ambient[4];
     float shine_dir[4], shine_color[4];     /* the light the highlights come from */
     float scenery_shine_dir[4], scenery_shine_color[4];
@@ -43,6 +45,7 @@ typedef struct SceneModel {
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, two_sided, order, no_depth_test, no_depth_write;
+    int sky;                        /* the backdrop: neither fog nor the arena's light reaches it */
     int blend_from, blend_to;       /* the engine's blend codes; 0 means the usual mix */
     float depth_bias;
     int copy_count;                 /* more than 0: drawn once at each of these places instead of at world */

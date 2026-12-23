@@ -15,7 +15,7 @@
 typedef struct VertexFrame {
     float view_projection[4][4], world[4][4];
     float light_dir[2][4], light_color[2][4];
-    float half_right[4], half_up[4], ambient[4], point_at[2][4], point_color[2][4];
+    float half_right[4], half_up[4], ambient[4], point_at[2][4], point_color[2][4], eye[4];
     float bones[160][4][4];
 } VertexFrame;
 
@@ -39,7 +39,7 @@ static int width, height;
 
 static const char shader_source[] =
 "#include <metal_stdlib>\n using namespace metal;\n"
-"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2]; float4x4 bones[160]; };\n"
+"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2], eye; float4x4 bones[160]; };\n"
 /* the glow of hits and projectiles, weaker with distance */
 "float3 glow(float3 p, float3 n, constant float4* at, constant float4* color) {\n"
 "  float3 sum = 0;\n"
@@ -50,10 +50,10 @@ static const char shader_source[] =
 "struct Surface { float4 color, ambient, shine, mirrors; };\n"
 "struct In { float3 pos [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];\n"
 "  float4 color [[attribute(3)]]; uint4 bone [[attribute(4)]]; float3 weight [[attribute(5)]]; };\n"
-"struct Out { float4 pos [[position]]; float2 uv; float3 light; float2 spot; };\n"
+"struct Out { float4 pos [[position]]; float2 uv; float3 light; float2 spot; float facing; };\n"
 "float3 highlight(float2 at, constant Surface& s, texture2d<float> mirror) {\n"      /* a round spot, or a picture spread over all directions */
-"  constexpr sampler smooth(filter::linear, mip_filter::linear, address::repeat);\n"
-"  if (s.mirrors.x > 0) return mirror.sample(smooth, 0.5 - 0.5 * float2(at.x, -at.y)).rgb;\n"
+"  constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
+"  if (s.mirrors.x > 0) return mirror.sample(smooth, (64.0 + 63.0 * at) / float2(mirror.get_width(), mirror.get_height())).rgb;\n"      /* always laid out for a 128 wide picture; the weapons' is 32, so most directions get its dark edge */
 "  return float3(pow(max(0.0, 1.0 - dot(at, at)), 0.5 * (2.0 + s.shine.w))); }\n"
 "vertex Out skin_vertex(In v [[stage_in]], constant Frame& f [[buffer(0)]], constant Surface& s [[buffer(1)]]) {\n"
 "  float4x4 m = f.bones[v.bone.x] * v.weight.x + f.bones[v.bone.y] * v.weight.y + f.bones[v.bone.z] * v.weight.z;\n"
@@ -62,8 +62,8 @@ static const char shader_source[] =
 "  float3 lit = s.ambient.rgb * f.ambient.rgb;\n"
 "  for (int i = 0; i < 2; i++) lit += max(0.0, -dot(n, f.dir[i].xyz)) * f.light[i].rgb;\n"
 "  lit += glow(p.xyz, n, f.point_at, f.point_color);\n"
-"  Out o; o.pos = f.vp * p; o.uv = v.uv; o.light = min(lit * s.mirrors.z, 1.0) * s.color.rgb;\n"
-"  o.spot = float2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz)); return o; }\n"
+"  Out o; o.pos = f.vp * p; o.pos.z += s.mirrors.w * o.pos.w; o.uv = v.uv; o.light = min(lit * s.mirrors.z, 1.0) * s.color.rgb;\n"
+"  o.spot = float2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz)); o.facing = dot(n, f.eye.xyz - p.xyz); return o; }\n"
 "fragment float4 skin_fragment(Out in [[stage_in]], constant Surface& s [[buffer(0)]],\n"
 "    texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]], texture2d<float> mirror [[texture(1)]]) {\n"
 "  float4 t = base.sample(smp, in.uv);\n"
@@ -72,6 +72,7 @@ static const char shader_source[] =
 "  return float4(t.rgb * in.light + min(s.shine.rgb * spot, 1.0) * t.a, 1); }\n"
 "fragment float4 clear_fragment(Out in [[stage_in]], constant Surface& s [[buffer(0)]],\n"
 "    texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]], texture2d<float> mirror [[texture(1)]]) {\n"
+"  if (s.mirrors.z != 0 && (in.facing > 0) != (s.mirrors.z > 0)) discard_fragment();\n"
 "  float4 t = base.sample(smp, in.uv);\n"
 "  float3 spot = highlight(in.spot, s, mirror);\n"
 "  if (t.a * s.color.a <= 0.0) discard_fragment();\n"
@@ -83,12 +84,12 @@ static const char shader_source[] =
 "vertex SOut scenery_vertex(SIn v [[stage_in]], constant SceneryFrame& f [[buffer(0)]]) {\n"
 "  float4 p = f.world * float4(v.pos, 1);\n"
 "  SOut o; o.pos = f.vp * p; o.at = p.xyz; o.uv = v.uv + f.slide.xy; o.uv2 = v.uv2 + f.slide.zw;\n"
-/* a baked 128 is full strength, so colours can go to twice the picture's own */
+/* a baked 128 is full strength, and the console stops there however much light is added */
 "  float4 baked = v.color * (255.0 / 128.0);\n"
 "  float3 n = (f.world * float4(v.normal, 0)).xyz; n = dot(n, n) > 0 ? normalize(n) : n;\n"
 "  o.spot = float2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz));\n"
 "  float3 lit = glow(p.xyz, n, f.point_at, f.point_color) + max(0.0, -dot(n, f.lamp_dir.xyz)) * f.lamp_color.rgb + max(0.0, -dot(n, f.lamp2_dir.xyz)) * f.lamp2_color.rgb;\n"
-"  o.color = float4(min(baked.rgb * f.ambient.a + f.ambient.rgb + lit, 255.0 / 128.0), min(baked.a, 1.0)) * f.color;\n"
+"  o.color = float4(min(baked.rgb * f.ambient.a + f.ambient.rgb + lit, 1.0), min(baked.a, 1.0)) * f.color;\n"
 /* distance fog; fighters, blood and pools do not get it, as on the PS2 */
 "  o.clear = f.fog.w > 0 ? (f.fog_range.y - o.pos.w) * f.fog_range.x : 1.0; return o; }\n"
 "fragment float4 scenery_fragment(SOut in [[stage_in]], texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]],\n"
@@ -105,7 +106,7 @@ static const char shader_source[] =
 
 static const char shadow_source[] =
 "#include <metal_stdlib>\n using namespace metal;\n"
-"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2]; float4x4 bones[160]; };\n"
+"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2], eye; float4x4 bones[160]; };\n"
 "struct In { float3 pos [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];\n"
 "  float4 color [[attribute(3)]]; uint4 bone [[attribute(4)]]; float3 weight [[attribute(5)]]; };\n"
 /* the fighter's outline as the lamp sees it */
@@ -558,6 +559,7 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) frame.light_color[i][k] *= fmaxf(0.5f, 1 - most);
     if (glows) { frame.point_at[0][3] = frame.point_at[1][3] = 0; memset(frame.light_color, 0, sizeof frame.light_color); for (int i = 0; i < 4; i++) frame.ambient[i] = 1; }
     memcpy(frame.bones, model->bones, model->bone_count * sizeof *model->bones);
+    memcpy(frame.eye, scene->eye_from, sizeof frame.eye);
     aim_highlight(lights->eye_at, lights->shine_dir, frame.half_right, frame.half_up);
     SDL_PushGPUVertexUniformData(c, 0, &frame, sizeof frame - (160 - model->bone_count) * sizeof frame.bones[0]);
 
@@ -565,8 +567,13 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     bind_mesh(pass, b);
     unsigned char order[256];
     int pieces = piece_order(model, order), through = 0;
-    for (int i = 0; i < pieces; i++) {
-        NativeSubMesh* sub = &model->mesh->subs[order[i]];
+    int main_axis = 0;      /* depth is a + b / distance; b comes out of the camera's matrix */
+    for (int k = 1; k < 3; k++) if (fabsf(vp[k][3]) > fabsf(vp[main_axis][3])) main_axis = k;
+    float per_distance = vp[3][2] - vp[main_axis][2] / vp[main_axis][3] * vp[3][3];
+    /* as on the console, marked pieces go in two rounds: from the lowest number up what faces away, then from the highest down what faces the camera */
+    int rounds = marked_turn ? 2 : 1;
+    for (int j = 0; j < pieces * rounds; j++) {
+        NativeSubMesh* sub = &model->mesh->subs[order[j < pieces ? j : 2 * pieces - 1 - j]];
         SceneMaterial* m = &model->materials[sub->material];
         Surface s;
         if (m->hidden || sub->index_count == 0) continue;
@@ -574,10 +581,12 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         if (glows && marked_turn) continue;
         memcpy(s.color, m->color, 16); memcpy(s.ambient, m->ambient, 16); memcpy(s.shine, m->shine, 16);
         memset(s.mirrors, 0, 16); s.mirrors[0] = m->mirror != 0; s.mirrors[1] = m->iced; s.mirrors[2] = m->boost;
+        s.mirrors[3] = m->nearer * per_distance;
         for (int k = 0; k < 3; k++) s.shine[k] = glows ? 0 : m->iced ? 0.4f : s.shine[k] * lights->shine_color[k];
         if (model->limbs_off) use_limb(c, &frame, model, m->limb);
         if (glows) for (int k = 0; k < 4; k++) s.ambient[k] = 1;
         SDL_PushGPUVertexUniformData(c, 1, &s, sizeof s);
+        s.mirrors[2] = !marked_turn ? 0 : j < pieces ? -1 : 1;      /* here: which side to draw */
         SDL_PushGPUFragmentUniformData(c, 0, &s, sizeof s);
         SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], model->order >= 0x12 ? sampler_for(m->sampling) : sampler}, {shared_texture(m->mirror, m->mirror_width, m->mirror_height), sampler}};
         /* marked pieces come last and let what is behind them through, by their picture's alpha */
@@ -650,6 +659,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     memcpy(frame.view_projection, vp, sizeof frame.view_projection);
     memcpy(frame.world, model->world, sizeof frame.world);
     memcpy(frame.fog, lights->fog, sizeof frame.fog);
+    if (model->sky) frame.fog[3] = 0;
     memcpy(frame.opening, model->opening, sizeof frame.opening); memcpy(frame.seen_from, model->seen_from, sizeof frame.seen_from);
     float depth = lights->fog_to - lights->fog_from;
     frame.fog_range[0] = depth > 0 ? 1 / depth : 1; frame.fog_range[1] = lights->fog_to;
@@ -669,6 +679,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         if (m->hidden || sub->index_count == 0) continue;
         memcpy(frame.color, m->color, sizeof frame.color); memcpy(frame.slide, m->slide, sizeof frame.slide);
         for (int k = 0; k < 4; k++) frame.ambient[k] = (model->lights ? lights->ambient : lights->scenery_ambient)[k] * m->ambient[k];
+        if (model->sky) memset(frame.ambient, 0, 12);
         frame.ambient[3] = getenv("MKD_BAKED") ? atof(getenv("MKD_BAKED")) : 1;
         for (int k = 0; k < 3; k++) frame.shine[k] = m->shine[k] * m->shine_limit * lights->scenery_shine_color[k];
         frame.shine[3] = m->shine[0] > 0 ? m->shine[3] : 0;
@@ -779,6 +790,7 @@ typedef struct Sorted { SceneModel* model; float depth; int at; } Sorted;
 /* By the game's priority number, then far to near, then as listed. */
 static int by_order(const void* a, const void* b) {
     const Sorted *x = a, *y = b;
+    if (x->model->sky != y->model->sky) return y->model->sky - x->model->sky;      /* the backdrop goes before everything */
     if (x->model->order != y->model->order) return x->model->order - y->model->order;
     if (x->depth != y->depth) return x->depth > y->depth ? -1 : 1;
     return x->at - y->at;
@@ -835,13 +847,13 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     qsort(sorted, n, sizeof *sorted, by_order);
     int marked = 0;
     for (int i = 0; i <= n; i++) {
-        if (!marked && (i == n || sorted[i].model->order >= 0x12)) {
+        if (!marked && (i == n || sorted[i].model->order >= 0x12 && !sorted[i].model->sky)) {
             marked = marked_turn = 1;
             for (int k = 0; k < i; k++) if (!sorted[k].model->scenery) draw_fighter(c, pass, sorted[k].model, sorted[k].model->lights ? sorted[k].model->lights : lights, vp);
             marked_turn = 0;
         }
         if (i == n) break;
-        if (sorted[i].model->order > SHADOW_ORDER) while (laid < shadows) { draw_shadow(c, pass, casters[laid], lights, shadow_maps[laid], vp); laid++; }
+        if (sorted[i].model->order > SHADOW_ORDER && !sorted[i].model->sky) while (laid < shadows) { draw_shadow(c, pass, casters[laid], lights, shadow_maps[laid], vp); laid++; }
         (sorted[i].model->scenery ? draw_scenery : draw_fighter)(c, pass, sorted[i].model, sorted[i].model->lights ? sorted[i].model->lights : lights, vp);
     }
     draw_sprites(c, pass, 0, vp);
