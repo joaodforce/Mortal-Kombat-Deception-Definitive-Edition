@@ -1200,7 +1200,7 @@ index 65238fe0..8e4c6933 100644
      pfxfont_set_string_color(&str_obj->pfx, (unsigned int*)color);
      insert_string_obj((ScreenObj*)str_obj);
 diff --git a/src/game/bgnd.c b/src/game/bgnd.c
-index d4916c05..9f21255a 100644
+index d4916c05..6b3a29d4 100644
 --- a/src/game/bgnd.c
 +++ b/src/game/bgnd.c
 @@ -1,4 +1,8 @@
@@ -1258,7 +1258,26 @@ index d4916c05..9f21255a 100644
                  moveset->fighter_id =
                      moveset->definition->animation_header;
              }
-@@ -2290,11 +2305,19 @@ void bgnd_append_texture_to_material_tbl(
+@@ -1696,12 +1711,18 @@ void bgnd_sobj_set_ani_framerate(unsigned int object_id,
+         }
+     }
+ }
++#ifdef MKD_NATIVE
++extern void native_lamp_color(int light_id, float red, float green, float blue);
++#endif
+ void bgnd_light_set_color(int light_id, float red, float green, float blue) {
+     MkObj* object;
+     MkxRpLight* wrapper;
+     RpLight* light;
+     RwRGBAReal color;
+ 
++#ifdef MKD_NATIVE
++    native_lamp_color(light_id, red, green, blue);
++#endif
+     object = find_obj_by_id(light_id);
+     if (object != 0) {
+         wrapper = find_mkx_rplight_in_obj(object);
+@@ -2290,11 +2311,19 @@ void bgnd_append_texture_to_material_tbl(
      char* texture_name;
      int texture_slot;
  
@@ -1279,7 +1298,7 @@ index d4916c05..9f21255a 100644
          if (g_game_info.bgnd_obj != 0) {
              object = obj_create_sobjs_by_id(g_game_info.bgnd_obj, sobj_id);
              if (object == 0) {
-@@ -3964,6 +3987,21 @@ void bgnd_place_weapon_at_position(
+@@ -3964,6 +3993,21 @@ void bgnd_place_weapon_at_position(
              item->object_id = primary_object_id;
              item->display_sobj = obj_find_sobj_by_id(
                  g_game_info.bgnd_obj, primary_sobj_id);
@@ -1301,7 +1320,7 @@ index d4916c05..9f21255a 100644
              item->primary_object->flags.airborne = 1;
              item->display_sobj->flags.pos_enabled = 1;
              item->primary_object->pos.value.x = primary_x;
-@@ -4457,14 +4495,24 @@ void bgnd_swap_level(int level) {
+@@ -4457,14 +4501,24 @@ void bgnd_swap_level(int level) {
      script = alloc_cmdscript();
      previous_script = active_cmdscript;
      active_cmdscript = script;
@@ -1326,7 +1345,7 @@ index d4916c05..9f21255a 100644
          g_game_info.misc = g_game_info.section->misc + level;
  
          if (g_game_info.misc->lights_bgnd != 0) {
-@@ -6903,7 +6951,7 @@ void bgnd_create_named_npc_in_slot(
+@@ -6903,7 +6957,7 @@ void bgnd_create_named_npc_in_slot(
      MkObj* object;
  
      command = 0;
@@ -1335,7 +1354,7 @@ index d4916c05..9f21255a 100644
      npc->object = 0;
      npc->anim_process = 0;
      npc->animation = 0;
-@@ -10376,7 +10424,11 @@ float p_sh_throw_plyr_in_grinder(void) {
+@@ -10376,7 +10430,11 @@ float p_sh_throw_plyr_in_grinder(void) {
      plyr_obj->flags.moving = 0;
      xfer_proc(plyr_anim_proc, p_animate);
      blend_to_ani(shared_ani[17], 0, 1.0f);

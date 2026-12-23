@@ -28,7 +28,7 @@ typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4]
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4], eyes[4], gaze[4], glare[4]; } Surface;
 
-typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char** pictures; const NativeMesh* of; const void* made_from; size_t bytes; int materials; char stale, *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
+typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char **pictures, **shadow_pictures; const NativeMesh* of; const void* made_from; size_t bytes; int materials; char stale, *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
 
 static SDL_Window* window;
 static SDL_GPUDevice* gpu;
@@ -545,6 +545,7 @@ static void follow_pictures(SceneModel* model) {
     ModelBuffers* b = model->mesh->gpu;
     for (int i = 0; i < model->material_count; i++) {
         SceneMaterial* m = &model->materials[i];
+        if (b->shadow_pictures[i] != m->shadow) { b->shadow_pictures[i] = m->shadow; b->shadows[i] = shared_texture(m->shadow, m->shadow_width, m->shadow_height, m->shadow_sampling); }
         if (b->pictures[i] == m->pixels) continue;
         b->pictures[i] = m->pixels;
         b->textures[i] = shared_texture(m->pixels, m->width, m->height, wraps(model, m)); b->full_pictures[i] = known[b->textures[i]].full;
@@ -562,10 +563,11 @@ static ModelBuffers* upload(SceneModel* model) {
     b->textures = calloc(model->material_count, sizeof *b->textures);
     b->shadows = calloc(model->material_count, sizeof *b->shadows);
     b->pictures = calloc(model->material_count, sizeof *b->pictures);
+    b->shadow_pictures = calloc(model->material_count, sizeof *b->shadow_pictures);
     b->full_pictures = calloc(model->material_count, 1);
     for (int i = 0; i < model->material_count; i++) {
         SceneMaterial* m = &model->materials[i];
-        b->pictures[i] = m->pixels;
+        b->pictures[i] = m->pixels; b->shadow_pictures[i] = m->shadow;
         b->textures[i] = shared_texture(m->pixels, m->width, m->height, wraps(model, m)); b->full_pictures[i] = known[b->textures[i]].full;
         b->shadows[i] = shared_texture(m->shadow, m->shadow_width, m->shadow_height, m->shadow_sampling);
     }
@@ -584,7 +586,7 @@ void renderer_forget(void) {
     for (int i = 0; i < known_count; i++) { if (known[i].texture) SDL_ReleaseGPUTexture(gpu, known[i].texture); if (known[i].finer) SDL_ReleaseGPUTexture(gpu, known[i].finer); }
     for (int i = 0; i < sent_count; i++) {
         SDL_ReleaseGPUBuffer(gpu, sent[i]->vertices); SDL_ReleaseGPUBuffer(gpu, sent[i]->indices);
-        free(sent[i]->textures); free(sent[i]->shadows); free(sent[i]->pictures); free(sent[i]->full); free(sent[i]->full_pictures); free(sent[i]);
+        free(sent[i]->textures); free(sent[i]->shadows); free(sent[i]->pictures); free(sent[i]->shadow_pictures); free(sent[i]->full); free(sent[i]->full_pictures); free(sent[i]);
     }
     known_count = sent_count = 0;
 }
