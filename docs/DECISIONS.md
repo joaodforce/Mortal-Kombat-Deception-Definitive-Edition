@@ -186,13 +186,27 @@ Fighters' scripts also give some pieces a small depth bonus, so that a layer lyi
 
 The PS2's graphics chip counts 128 as full strength, so a highlight can reach almost twice the lamp's colour before it is cut off. We cut it off at the same point, after the highlight has its shape. Cutting it off earlier made shiny metal about half as bright.
 
+## The picture follows the window
+
+A MacBook's screen is taller than 16:9, and the game used to leave black bars there. The picture now takes the window's shape, from 4:3 on.
+
+- Its height always shows what the original shows, and a wider window adds scenery at the sides. So a MacBook sees a little less at the sides than a 16:9 television, and nothing above or below the original's view, where arenas may have gaps.
+- Bars, names and menus are placed when their screen begins. If the window changes later, the scene fills it at once and these stay together in the middle until the next screen. The main menu is placed again right away.
+- While somebody drags the window's edge, the old picture is shown as large as fits. The new size comes a few pictures after the window stops changing.
+- Online matches stay 16:9 for both players, and the Apple TV keeps its size.
+- For tests, `MKD_RESIZE=300,1.585` changes the shape in tick 300 of a run with `--shot`.
+
+## How far one sees
+
+An arena's table says how far its scenery and sky are drawn. The Sky Temple's death trap looks up from the ground, where the sky's top is further away than that, and its script asks for 3000 units. We ignored that, so a black circle was cut into the sky. We now draw as far as the script asks.
+
 ## Reflections on weapons
 
 Drawn weapons reflect a small picture with two bright bands. The PS2 always computes the position for a picture 128 wide, but this one is 32 wide, so most directions get its dark edge and only a few flash. We do the same. Spreading the picture over all directions made blades almost white.
 
 ## Sound
 
-`src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the disc's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the PS2 disc's scripts are its own. `tools/sounds.py` finds most translations by name; the arenas' music is in one bank on the GameCube and one for each arena on the PS2, so those are matched by their order. The GameCube also keeps the music of character select, Puzzle Kombat and the Dragon King's fight together in one bank that the PS2 does not have. There, each is in the bank of its own part of the game. Yin Yang Island's C code asks for its music that way: one tune by day, one in the dark.
+`src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the disc's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the PS2 disc's scripts are its own. `tools/sounds.py` finds most translations by name; the arenas' music is in one bank on the GameCube and one for each arena on the PS2, so those are matched by their order. The GameCube also keeps the music of character select, Puzzle Kombat and the Dragon King's fight together in one bank that the PS2 does not have. There, each is in the bank of its own part of the game. Yin Yang Island's C code asks for its music that way: one tune by day, one in the dark. A number that the C code hands to a function that scripts call as well is translated at that call (`source_sound`), and the numbers of Puzzle Kombat's sound files are moved by `PUZZLE_BANKS_MOVED`.
 
 ## Weapon trails
 
@@ -278,6 +292,7 @@ These are the game's own code. The menu engine reads the disc's screen files, so
   - Lists, dialogs and grids keep their size and stay in the middle. On the main menu, the banner and the list stand at the left edge and the fighter at the right one. The half-hidden pills on the select screens stay at the edges.
   - Clouds and mist repeat further out, plain shades reach the edge, and painted scenery goes on in a mirror. On the options pages the building stands at the right edge, and the mountains and the lake go on to the left.
   - `Places` in `src/screens.cpp` says which picture does what, and `native_widen` in `src/sprites.c` does it.
+  - The main menu's painting and its fighter end just below the PS2's 448 lines, and our screens have 480. The painting goes on below in a mirror, and the fighter stands 28 lines lower, so neither leaves a dark strip.
   - Windows wider than 16:9 show the menus at 16:9 in the middle. The scenery would need too much mirroring to fill them.
   - Fights, the opponent tower and the champion picture fill any width. Endings, title pages and Kontent's full pages stay 4:3, because each is one finished picture. An ending watched from Kontent is played on that wide page, in the middle, where the whole width of its picture shows, as in the original's widescreen mode. Over a fight, the pause menu's dimming covers the full width.
 - **Arcade mode** is the original's from the tower to the ending and the credits, with its difficulty steps, continue screen, clock and koins.
@@ -319,6 +334,18 @@ Game Options, Gameplay ends with four lines the original does not have, and a fi
 
 The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds four lines: Deep Blacks, off by default, which leaves out the PS2's lighter picture, [CRT Look](#crt-look), [Texture Filter](#texture-filter) and [HDR](#hdr).
 
+### Options in the pause menu
+
+The pause menus of the fights, Chess, Puzzle and Konquest have a line OPTIONS that the original does not have. It opens a page at the side of the paused picture, without the menu's dimming, so each change shows at once.
+
+- It holds what can change in the middle of a game and leaves the game itself as it is: CRT Look, Texture Filter, HDR, Deep Blacks, Blood Level, Dark Fatalities and the five volumes. Without blood there are no fatalities, so the page only goes from Low to Max; None stays in Game Options, and the line is away while it is chosen there.
+- The line is a copy of the menu's last one, and each mode's lines are spread anew (`PauseLine` in `src/screens.cpp`). The page is our own, in the menu's font (`src/pauseoptions.c`).
+- Music and surroundings go on while the page is open, and sounds that are already playing follow a new volume. The original only used it for the next sound.
+- The page saves its own settings when it closes, and nothing else that may have changed since the last save.
+- **Online**, only the player who paused sees the page and changes only their own game. Blood Level and Dark Fatalities are the host's rules, so they are not on it. HDR turns on without its setup. The page is part of what both computers play, by the buttons alone, so they stay in step; the changes are saved after the match.
+- The Krypt has no pause menu in the original, and so no such line.
+- For tests, `MKD_TOUR_END=n` stops Konquest's automatic play after n ticks and leaves the rest to `--input`, and `MKD_STAY=1` goes on after an online match.
+
 ### The arcade tower
 
 The original shows simplified models from Konquest on the tower, and Onaga only once you reach him. We show everyone's full model, with moving hair and clothes, and Onaga at the top from the start.
@@ -359,6 +386,8 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 
 - **Shape.** The board is laid out for 480 lines as on the GameCube, with the PS2's pictures, so its pieces are square. The PS2 has 448 lines, which makes everything about 7% taller on a TV.
 - **Wide windows.** The boards stay in the middle, and the place behind them grows evenly to fill the width, so a little of its top and bottom is cut. The Puzzle Champion picture shows its full width, a part of which the console cut, with black at the sides. Filling the width would have cut the logo.
+- **NEXT.** The PS2's program puts the coming pieces two pixels further right than the GameCube's, in the middle of the PS2's frame. With the PS2's pictures we do the same.
+- **Sounds.** The winner's name, the places' sounds in the fatalities and a fighter's fall need the disc's own numbers, see Sound. Some sounds of the ordinary fights, such as a fighter's own special moves, stay silent here with the PS2's files: that game asks for them too, but its list for Puzzle Kombat does not load them.
 - **Order of drawing.** The original draws the boards and pieces behind the fighters, who sometimes hide the playing field. We draw them in front, and the option Puzzle in Front turns that off. The place itself always stays behind the fighters, and so do the boards during a fatality, when they are only a dark backdrop. `sprites()` in `src/scene.h` lists the layers.
 - **All twelve fighters** are open from the start, like the fighters of the other modes.
 - **Idle players.** When nobody presses a button for a whole round, the match ends and the title loop starts. The original does this too.
@@ -426,6 +455,17 @@ The logos, the opening, the trailer and the small moving pictures in the menus a
 
 Moves and their timing are the original's. A fatality has to be entered within 50 ticks, or 0.83 seconds. We tested all four fatalities with scripted button presses. Making the timing easier would be a change to the game, so it could only be an option.
 
+### Controllers, keyboard and button pictures
+
+- **Our own page.** The original's controller setup is replaced by `src/controls.c`. It is reached from the same place in the options, and from the pause menu's options, but not during an online match.
+- **The game never learns of it.** `src/input.c` turns what is pressed into the buttons of the original controller. The game's own switch maps stay at their defaults, also those in a profile. So online play sends the same buttons as before, and two players can have different choices.
+- **Menus ignore the choices.** They always use the usual buttons, so no choice can lock anybody out.
+- **A button that is already in use** trades places with the one it replaces, so every action always has a button.
+- **The choices belong to the device**, in `profiles.mkd.controls`, and are not shared through iCloud: another device has other controllers.
+- **Everybody is player one** until somebody joins from another device. Two players on one keyboard are not supported: they would be cramped, and many keyboards miss keys when several are held.
+- **Which pictures.** SDL tells PlayStation, Xbox and Nintendo controllers apart. Unknown ones get Xbox pictures. On Nintendo controllers the places of the buttons count in play, and in menus A chooses and B goes back, as Nintendo's own games do it.
+- **The pictures are our own**, drawn by `src/buttons.c`, so they are the same with either disc. `src/sprites.c` puts them where the discs' pictures would be: in the menus by the picture's name, in texts by the letter of the font. The Krypt's and Konquest's pictures hold a word and a button together; there the word stays and only the button is replaced.
+
 ### Mouse and remote in the menus
 
 The original has nothing like them. Both only press the buttons a controller has, so a controller and the keyboard work as before. Neither can be used to fight.
@@ -442,7 +482,7 @@ The original has nothing like them. Both only press the buttons a controller has
 
 ## Playing online
 
-The GameCube version never went online. Its code has a few traces of the PS2's online mode, but the parts that talk to the network are empty, and the PS2's server is long gone. So this is our own.
+The GameCube version never went online. Its code has a few traces of the PS2's online mode, but the parts that talk to the network are empty, and the PS2's server is long gone. So this is our own. The GameCube disc's main menu does have the line MK ONLINE, but hides it and closes the gap; we show it, so online play needs only that disc.
 
 - **No server.** The two computers talk directly over UDP, and nobody else is involved. The host's invite holds up to three addresses to try (the home's address on the internet, a Tailscale address if there is one, and the one on the local network) and a key.
 - **Only buttons travel.** Both computers run the whole game. In a fight, the game does not wait for the other player's buttons but goes on as if they still held the last ones (rollback). If that was wrong, it goes back up to 7 ticks and plays them again before the next picture. Each press takes effect 2 ticks later on both sides, which hides most corrections. In menus and on the chess board it waits instead.
@@ -507,6 +547,7 @@ If the router does not open the port, the game asks a public STUN server (Google
 - `--mode chess` starts like that shortcut of the Apple TV; also `arcade`, `versus`, `konquest`, `puzzle` and `krypt`. `MKD_MODE_AT=600:krypt` chooses one in tick 600.
 - `MKD_SIMULATOR=1 apple-tv/build.sh` puts the app on the running Apple TV simulator. The shortcuts show there, but the game cannot draw: SDL's GPU interface does not support that simulator.
 - `--made-mouse 170:60:404:l,300:80:200` moves a made-up mouse: tick, place on the game's 640 by 480, and `l` click, `r` right click, `h` hold, `u` and `d` the wheel. `--made-remote 200:0:-50,240:0:80,250:0:0:c` moves a finger on a made-up Apple TV remote, in hundredths; `c` clicks, `b` is Back, `s` Play/Pause, and `u` `d` `l` `r` press the ring; `MKD_NO_RING=1` is a remote without one. The game has to draw during these tests, so use `--draw-from 1`. `MKD_POINTER=1` prints what can be pointed at. `MKD_GAMEPAD_AT=300` is a television where a gamepad is connected at tick 300.
+- `--made-pad 200:3,205:_` plays a made-up controller through SDL, `--made-pad2` a second one and `--made-keys` the keyboard. The letters are those of `--input`, and `p` is Start. `MKD_MADE_PADS=ps5,xbox` says what they are (also `nintendo`). `MKD_SIGNS=keys` (or `playstation`, `xbox`, `nintendo`, `remote`) only changes the pictures. `MKD_INPUT=1` prints who pressed what.
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_PROFILE=0` to `7` makes that saved profile player one's from the start. The main menu lets go of it again, as in the original.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower, also Puzzle Kombat's. `MKD_PUZZLE=place,super` picks one of its six places (-1 for any) and gives the first player that super move.
@@ -515,4 +556,4 @@ If the router does not open the port, the game asks a public STUN server (Google
 - `MKD_AT=x,z` keeps the second fighter at that place with the first beside them, until the arena takes over; `x,z,a,b` puts the first on the side a,b. After a space, a second place is for a lower level. `MKD_TRAP=n,obstacle` then sets off function n of the arena's script as if they had touched that obstacle. `MKD_AFTER=tick` leaves both alone until then. The piranhas of Yin Yang Island in the dark are `MKD_AT=-14,0`. The statue in Golden Desert is `MKD_AT="20.3,23 26,-4.5,0,1" MKD_TRAP=231,76`.
 - `--texture-filter 0` or `1` starts without or with the filter, whatever the settings say. `MKD_TURN=60` switches it every 60 ticks.
 - `--draw-from N` draws every tick from N on, as in play. Use it for anything that changes over time: a test that draws only its last picture missed a fog colour that was never sent to the shader.
-- `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.
+- `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds. The last one also names the sound files as they are read, and every sound that is asked for and not there.

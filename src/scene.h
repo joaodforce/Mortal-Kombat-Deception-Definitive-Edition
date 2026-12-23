@@ -192,6 +192,9 @@ unsigned int hdr_setup(unsigned int held);
 void controls_open(int in_game), controls_gone(void), controls_draw(void);      /* controls.c: the page that says what each button does */
 int controls_shown(void), controls_hides(const char* picture);
 unsigned int controls_step(unsigned int held);
+void pause_options(unsigned int held[2]), pause_options_draw(void);         /* pauseoptions.c */
+int pause_options_up(void);
+unsigned int pause_options_point(const Pointer* p);
 void renderer_hdr(float strength);     /* light brighter than white where the screen has room for it; 0: none */
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 void renderer_crt(float strength);     /* the shades, colours and glow of a television with a tube: 0 for none, 1 for all of it */
@@ -199,6 +202,9 @@ double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* 
 int renderer_width(void);
 void renderer_narrow(float widest, int exact);     /* exact: a narrower window shows it with bars above and below; a wider window shows the picture in its middle, this wide for its height; 0: all of it */
 float renderer_shape(void);
+void renderer_resize(float shape);                       /* width over height */
+void renderer_follow_window(void);
+float screen_laid_for(void);                            /* sprites.c: the shape the game placed its flat things for */
 void renderer_point(float* x, float* y);     /* from a place in the window to one in the picture, both 0 to 1 */
 int renderer_height(void);
 void renderer_stop(void);

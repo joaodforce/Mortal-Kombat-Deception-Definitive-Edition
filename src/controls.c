@@ -115,19 +115,22 @@ static void sign(const unsigned char* picture, float x, float y, float size) {  
     corner(&v[0], x - h, y + h, 0, 1, white); corner(&v[1], x - h, y - h, 0, 0, white); corner(&v[2], x + h, y - h, 1, 0, white); corner(&v[3], x + h, y + h, 1, 1, white);
     sprite_pixels(1, picture, BUTTON_SIDE, BUTTON_SIDE, 0x3300, 5, 6, v);
 }
-enum { LETTER = 11 };     /* half as high as a capital */
+enum { LETTER = 11, PAUSE_LETTER = 5 };      /* half as high as a capital, in the menus' font and in the pause menu's smaller one */
 /* side: 0 begins at x, 1 around x, 2 ends at x; y is the middle of the line. Gives the width. */
+extern PfxFontSlot* pause_font(int which);
 static float words(const char* text, float x, float y, float size, int side, int shade) {
     static const int liked[] = {6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17};
     static PfxFontString s;
-    PfxFontSlot* font = 0;
+    PfxFontSlot* font = over_game ? pause_font(3) : 0;
+    int letter = font ? PAUSE_LETTER : LETTER;
+    if (font) size *= 1.35f;
     for (size_t i = 0; i < sizeof liked / sizeof *liked && font == 0; i++) if (font_table[liked[i]].slot.face && font_table[liked[i]].slot.metrics) font = &font_table[liked[i]].slot;
     if (font == 0) return 0;
     pfxfont_string_init(&s); pfxfont_string_set(&s, font, text, 0, 0);
     float (*m)[4] = (float (*)[4])s.transform->elements, wide = s.width * size;
     m[0][0] = m[1][1] = size;
     for (PfxFontInstance* i = &s.instance0; i; i = i->next) i->rgba[0] = i->rgba[1] = i->rgba[2] = (unsigned char)shade;
-    pfxfont_begin_render(); pfxfont_string_render(&s, x - wide * side / 2, screen_height - (y + LETTER * size)); pfxfont_end_render();
+    pfxfont_begin_render(); pfxfont_string_render(&s, x - wide * side / 2, screen_height - (y + letter * size)); pfxfont_end_render();
     pfxfont_string_cleanup(&s);
     return wide;
 }

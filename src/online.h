@@ -8,7 +8,7 @@ int online_join(const char* invite, const char* name);  /* an invite, or 0 for t
 void online_leave(void);
 int online_on(void);            /* 1 while the two play; then every tick is made by online_step */
 int online_replays(void);       /* these ticks were played before, with a wrong guess */
-int online_me(void);            /* which of the two the player here is */
+int online_me(void);            /* which of the two is at this computer: 0 or 1 */
 int online_busy(void);          /* also while one waits for the other */
 void online_wait(void);         /* once per picture while online_busy and not online_on */
 int online_step(unsigned int buttons);      /* with what the player here holds; 0: no tick now, the other one is behind */

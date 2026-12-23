@@ -62,6 +62,10 @@ void native_widen(Pfx2dObj* o) {
     Pfx2dVert* v = o->verts;
     float start = -fill - 1 - native_aside(), end = 641 + fill - native_aside(), l = v[0].x, r = v[0].x, low = v[0].y, high = v[0].y, u[2] = {0, 0};
     o->native_more = 0;
+    if (native_place & (PLACE_LEADS | PLACE_FOLLOWS)) {      /* the menu's courtyard ends just below the PS2's 448 lines: it goes on in a mirror there too */
+        for (int i = 0; i < 4; i++) low = fminf(low, v[i].y);
+        if (low > 0 && low < 40) o->native_more = 4;
+    }
     if (fill == 0) return;
     static Pfx2dVert first;
     if (native_place & PLACE_LEADS) first = v[0];
@@ -95,7 +99,7 @@ void native_widen(Pfx2dObj* o) {
         v[i].u += each * (right ? to_r - r : to_l - l);
         v[i].x += native_aside();
     }
-    if (native_place & PLACE_MIRROR) o->native_more = (l > start && l <= 45 && !(native_place & PLACE_NOT_LEFT)) | (r < end && r >= 600 && !(native_place & PLACE_NOT_RIGHT)) << 1;
+    if (native_place & PLACE_MIRROR) o->native_more |= (l > start && l <= 45 && !(native_place & PLACE_NOT_LEFT)) | (r < end && r >= 600 && !(native_place & PLACE_NOT_RIGHT)) << 1;
 }
 
 static void on_screen(SpriteVertex* v, float x, float y) {
@@ -123,6 +127,8 @@ void screen_shape(float wide_over_high) {
     FSTYLE_RGHT_START_X = screen_width; FSTYLE_RGHT_END_X = screen_width - 0xF;
 }
 
+float screen_laid_for(void) { return (float)screen_width / screen_height; }
+
 /* ---- render states: only the blending matters to flat pictures ---- */
 
 static int blend_from = 5, blend_to = 6;
@@ -148,8 +154,34 @@ static const unsigned char* sign_for(unsigned int bit, int playing);
 static unsigned int sign_named(const char* name);
 static void sign_corners(SpriteVertex v[4], float x, float y, float half);
 static int sign_time;           /* one more with every picture of the whole screen */
+/* The Krypt's and Konquest's pictures of a button with a word beside it: the word stays, the button is drawn over. All are made alike. */
+static int draw_word_and_sign(const Pfx2dObj* o) {
+    static const char *const go_on[] = {"OK_BUTTON", "YES_BUTTON", "OPEN_BUTTON", "TRY_AGAIN_BUTTON"}, *const go_back[] = {"NO_BUTTON", "EXIT_BUTTON", "BUTTONCANCEL", "RETURN_BUTTON"};
+    enum { MIDDLE = 12, ROOM = 24 };        /* the button's, from the end where it is */
+    int found = -1;
+    for (int i = 0; i < 4 && found < 0; i++) found = !strncasecmp(o->texture->name, go_on[i], 32) ? 1 : !strncasecmp(o->texture->name, go_back[i], 32) ? 0 : -1;
+    const unsigned char* p = found < 0 ? 0 : sign_for(found ? PAD_3 : pointer_usual_back(), 0);
+    if (p == 0) return 0;
+    float l = 1e6f, r = -1e6f, t = 1e6f, b = -1e6f, wide = o->texture->raster->unk0C;
+    for (int i = 0; i < 4; i++) {
+        float x = o->x + o->scale_x * o->verts[i].x, y = screen_height - (o->y + o->scale_y * o->verts[i].y);
+        l = fminf(l, x); r = fmaxf(r, x); t = fminf(t, y); b = fmaxf(b, y);
+    }
+    float each = (r - l) / wide, from = found ? 0 : ROOM, to = found ? wide - ROOM : wide;
+    SpriteVertex v[4];
+    for (int i = 0; i < 4; i++) {
+        float x = i < 2 ? from : to; int low = i == 0 || i == 3;
+        on_screen(&v[i], l + x * each, low ? b : t); v[i].uv[0] = x / wide; v[i].uv[1] = low;
+        v[i].color[0] = o->verts[0].r; v[i].color[1] = o->verts[0].g; v[i].color[2] = o->verts[0].b; v[i].color[3] = o->verts[0].a;
+    }
+    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    sign_corners(v, found ? r - MIDDLE * each : l + MIDDLE * each, (t + b) / 2, MIDDLE * each);
+    sprite_pixels(layer, p, BUTTON_SIDE, BUTTON_SIDE, 0x3300, blend_from, blend_to, v);
+    return 1;
+}
 /* the menus' picture of a button */
 static int draw_sign(const Pfx2dObj* o) {
+    if (draw_word_and_sign(o)) return 1;
     unsigned int bit = sign_named(o->texture->name);
     const unsigned char* p = bit ? sign_for(bit, !pointer_wanted()) : 0;
     if (p == 0) return 0;
@@ -163,6 +195,16 @@ static int draw_sign(const Pfx2dObj* o) {
     for (int i = 0; i < 4; i++) { v[i].color[0] = o->verts[0].r; v[i].color[1] = o->verts[0].g; v[i].color[2] = o->verts[0].b; v[i].color[3] = o->verts[0].a; }
     sprite_pixels(layer, p, BUTTON_SIDE, BUTTON_SIDE, 0x3300, blend_from, blend_to, v);
     return 1;
+}
+
+static void add_with_floor(Pfx2dObj* o, const SpriteVertex v[4]) {
+    SpriteVertex b[4];
+    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    if (!(o->native_more & 4)) return;
+    float end = fmaxf(fmaxf(v[0].pos[1], v[1].pos[1]), v[2].pos[1]);
+    memcpy(b, v, sizeof b);
+    for (int i = 0; i < 4; i++) b[i].pos[1] = 2 * end - v[i].pos[1];
+    sprite_add(layer, o->texture, blend_from, blend_to, b);
 }
 
 void native2d_draw(Pfx2dObj* o) {
@@ -195,7 +237,7 @@ void native2d_draw(Pfx2dObj* o) {
         for (int n = 0; n < 8 && (side ? at < 1 : at > 0); n++) {       /* each corner stays where the last picture ended, or goes to its other side */
             memcpy(b, a, sizeof b);
             for (int i = 0; i < 4; i++) b[i].pos[0] = 2 * at - a[i].pos[0];
-            sprite_add(layer, o->texture, blend_from, blend_to, b);
+            add_with_floor(o, b);
             memcpy(a, b, sizeof a); at += side ? r - l : l - r;
         }
     }
@@ -215,7 +257,7 @@ void native2d_draw(Pfx2dObj* o) {
         sprite_add(layer, o->texture, blend_from, blend_to, b);
         return;
     }
-    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    add_with_floor(o, v);
 }
 
 /* ---- the pictures of buttons in menus and texts: what this player presses, on what they hold ---- */
@@ -320,6 +362,7 @@ void sprites_gather(void) {
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
     controls_draw();
+    pause_options_draw();
     hdr_setup_draw();
 }
 

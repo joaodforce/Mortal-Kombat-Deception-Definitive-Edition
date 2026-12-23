@@ -305,7 +305,7 @@ index 2aed507b..e6dd5790 100644
      unsigned int field_08;
      int sound_variant;
 diff --git a/include/game/settings.h b/include/game/settings.h
-index c2fcc30e..dbbdf085 100644
+index c2fcc30e..354a771b 100644
 --- a/include/game/settings.h
 +++ b/include/game/settings.h
 @@ -20,8 +20,8 @@ typedef struct GameSettings {
@@ -319,7 +319,7 @@ index c2fcc30e..dbbdf085 100644
      int color_red;
      int color_blue;
      int color_green;
-@@ -30,8 +30,15 @@ typedef struct GameSettings {
+@@ -30,8 +30,17 @@ typedef struct GameSettings {
      int contrast;
  } GameSettings;
  
@@ -328,6 +328,8 @@ index c2fcc30e..dbbdf085 100644
  extern GameSettings game_settings;
  
 +void hdr_setup_open(void);
++void pause_options_open(void);
++int pause_options_drawn(void);
 +int get_crt_look(void);     /* 0 for off, to 10 for all of it */
 +void set_crt_look(int step);
 +int get_texture_filter(void);
@@ -967,14 +969,19 @@ index 666ab984..5442878c 100644
  extern MkHdr* apdata;
  extern MkProc* aproc_nodestroy;
 diff --git a/include/runtime/sound.h b/include/runtime/sound.h
-index 6959a5e6..b3f2d34c 100644
+index 6959a5e6..2c9dacbf 100644
 --- a/include/runtime/sound.h
 +++ b/include/runtime/sound.h
-@@ -38,6 +38,9 @@ void stop_tunes(void);
+@@ -38,6 +38,14 @@ void stop_tunes(void);
  void duck_sounds(float volume);
  void end_music(void);
  MslSoundHandle random_voice(int group);
 +MslSoundHandle disc_snd_req(int sound_id);
++#ifdef MKD_PS2
++int source_sound(int sound_id);     /* for a number of the C code's own (the GameCube's) given to a function that takes the disc's */
++#else
++#define source_sound(sound_id) (sound_id)
++#endif
 +MslSoundHandle disc_random_snd_req(int group);
 +MslSoundHandle disc_pan_vol_snd_req(int sound_id, float pan, float volume);
  void set_snd_vol(MslSoundHandle handle, int sound_id, float volume);
@@ -2109,7 +2116,7 @@ index 2526bd84..ed16cfc3 100644
          YXZ_angles_to_MKMATRIX(
              angles, jug->bones[0]->parent_matrix);
 diff --git a/src/game/game.c b/src/game/game.c
-index 92b1c369..649083fa 100644
+index 92b1c369..46925cf1 100644
 --- a/src/game/game.c
 +++ b/src/game/game.c
 @@ -1,3 +1,4 @@
@@ -2166,7 +2173,15 @@ index 92b1c369..649083fa 100644
  static int count_active_players(void) {
      int count = 0;
  
-@@ -973,9 +984,11 @@ void do_win_effect(void) {
+@@ -966,16 +977,18 @@ void do_win_effect(void) {
+         sprintf(message, format);
+     } else {
+         if (mode_of_play == 8 && round_winner == 0) {
+-            sound_id = 0x7D;
++            sound_id = source_sound(0x7D);
+             player_name = global_player_data[25].name;
+         } else {
+             player_name = global_player_data[victor->player_index].name;
              sound_id = victor->pdata->runtime_data->win_sound_id;
          }
          format = get_string_by_id(0x10004);
@@ -5620,10 +5635,10 @@ index c3c33b3b..3deeb5bb 100644
                  gamelogic_jump(0, p_attract_mode);
                  break;
 diff --git a/src/game/minigames.c b/src/game/minigames.c
-index 08d8129e..9abe393f 100644
+index 08d8129e..15115a42 100644
 --- a/src/game/minigames.c
 +++ b/src/game/minigames.c
-@@ -48,11 +48,33 @@
+@@ -48,21 +48,45 @@
  #include "runtime/sound.h"
  #include "runtime/utils.h"
  #include "game/blood.h"
@@ -5657,8 +5672,13 @@ index 08d8129e..9abe393f 100644
 +#define PUZZLE_FONT 0x11
  #define PUZZLE_SUPER_BAR_MAX 185.0f
  #define PUZZLE_FIGHT_MESSAGE_Y 285
++#ifdef MKD_PS2
++#define PUZZLE_SOUND_BANK 0x8C
++#else
  #define PUZZLE_SOUND_BANK 0x71
-@@ -61,8 +83,6 @@
++#endif
+ #define PUZZLE_TUNE_SINGLE_ROUND 0xB2
+ #define PUZZLE_TUNE_ROUND 0xB3
  #define PUZZLE_TUNE_FINAL_ROUND 0xB4
  #define PUZZLE_TOP_EDGE_Y -0x10
  #define PUZZLE_FATALITY_FADE_MIN_ALPHA 0x28
@@ -5667,7 +5687,7 @@ index 08d8129e..9abe393f 100644
  #define PUZZLE_BLOOD_IMAGE_Y 0xB0
  #define PUZZLE_RESULT_MESSAGE_Y 0xA0
  #define PUZZLE_PROC_PRIORITY 0x1F
-@@ -725,6 +745,16 @@ static float p_pz_mode_start(void);
+@@ -725,6 +749,16 @@ static float p_pz_mode_start(void);
  static int init_pz_pfx_2d(void);
  static void puzzle_fighter_mode_clear(void);
  
@@ -5684,7 +5704,7 @@ index 08d8129e..9abe393f 100644
  struct PuzzleArtPlacement art_puzzle_fighter_static_tbl[14] = {
      {0x08020013,236,363},{0x0802000D,45,114},
      {0x0802000D,385,114},{0x08020012,262,309},
-@@ -734,22 +764,29 @@ struct PuzzleArtPlacement art_puzzle_fighter_static_tbl[14] = {
+@@ -734,22 +768,29 @@ struct PuzzleArtPlacement art_puzzle_fighter_static_tbl[14] = {
      {0x08020011,-2,-2},{0x08020016,265,131},
      {0x08020016,348,131},{0,0,0},
  };
@@ -5717,7 +5737,7 @@ index 08d8129e..9abe393f 100644
  MkFileInfo* pz_bgnd_ss_tbl[8] = {
      &sec_pz_bgnd_beetlelair,&sec_pz_bgnd_hellsfoundry,
      &sec_pz_bgnd_lukangtomb,&sec_pz_bgnd_skytemple,
-@@ -762,16 +799,36 @@ int pz_map_arcade_bgnd[23] = {
+@@ -762,16 +803,36 @@ int pz_map_arcade_bgnd[23] = {
  unsigned int art_puzzle_fighter_bgnd_tbl[15] = {
      0x08170000,0x08170001,0x08180000,0x08180001,0x08190000,
      0x08190001,0x081B0000,0x081B0001,0x081C0000,0x081C0001,
@@ -5726,12 +5746,12 @@ index 08d8129e..9abe393f 100644
 +#else
      0x081D0000,0x081D0001,0x033D0000,0x033D0001,0,
 +#endif
- };
++};
 +#ifdef MKD_PS2
 +struct PuzzleArtPlacement art_puzzle_fighter_victory_tbl[5] = {
 +    {0x0802001D,257,434},{0x0802001D,366,434},{0x0802001D,274,434},
 +    {0x0802001D,350,434},{0,0,0},
-+};
+ };
 +#else
  struct PuzzleArtPlacement art_puzzle_fighter_victory_tbl[5] = {
      {0x0802001C,257,434},{0x0802001C,366,434},{0x0802001C,274,434},
@@ -5754,7 +5774,7 @@ index 08d8129e..9abe393f 100644
  unsigned int art_puzzle_fighter_pieces_tbl[6] = {
      0x08020036,0x08020010,0x08020017,0x0802000E,0x0802000F,0,
  };
-@@ -779,10 +836,18 @@ unsigned int art_puzzle_fighter_chains_tbl[12] = {
+@@ -779,10 +840,18 @@ unsigned int art_puzzle_fighter_chains_tbl[12] = {
      0x08020029,0x0802002A,0x0802001F,0x08020020,0x08020021,0x08020022,
      0x08020023,0x08020024,0x08020025,0x08020026,0x08020027,0,
  };
@@ -5773,7 +5793,7 @@ index 08d8129e..9abe393f 100644
  struct PuzzlePieceLayout puzzle_piece_layout[4] = {{0,1},{1,0},{0,-1},{-1,0}};
  Vec puzzle_2d_smooth[4] = {
      {0.0f,0.0f,-1.0f},{-1.0f,0.0f,0.0f},
-@@ -847,7 +912,12 @@ unsigned int g_old_warmup = 10000;
+@@ -847,7 +916,12 @@ unsigned int g_old_warmup = 10000;
  const struct PuzzlePfx2dElements pfx_2d_elements_tbl = {
      0, 0x202, 3, {0, 0, 0}, 27.0f,
      {255.0f, 255.0f, 255.0f, 255.0f},
@@ -5787,7 +5807,7 @@ index 08d8129e..9abe393f 100644
      {0, 0, 0, 0, 0, 0}, 0x0F, {0, 0, 0},
  };
  static const float puzzle_switch_sleep = -1.0f;
-@@ -1179,11 +1249,13 @@ static void minigame_puzzlefighter_setup(void) {
+@@ -1179,11 +1253,13 @@ static void minigame_puzzlefighter_setup(void) {
          placement = &art_puzzle_fighter_static_tbl[index];
          localized = 0;
          localized_index = -1;
@@ -5801,7 +5821,7 @@ index 08d8129e..9abe393f 100644
          if (localized_index >= 0) {
              localized = pzlang_image_table[localized_index].language;
              localized += get_language();
-@@ -1258,6 +1330,15 @@ static void minigame_puzzlefighter_setup(void) {
+@@ -1258,6 +1334,15 @@ static void minigame_puzzlefighter_setup(void) {
              puzzle_ctrl->supermove_fade_objects[index]->x += 0x200;
          }
          puzzle_ctrl->supermove_fade_objects[index]->y = PUZZLE_TOP_EDGE_Y;
@@ -5817,7 +5837,7 @@ index 08d8129e..9abe393f 100644
      }
  
      for (index = 0; index < puzzle_ctrl->ui_object_count; index++) {
-@@ -1519,6 +1600,14 @@ void load_puzzle_champion_screen(void) {
+@@ -1519,6 +1604,14 @@ void load_puzzle_champion_screen(void) {
          0x2001E, 0x4003, "PZ_CHAMPION_B", 0, 0x1C0, PUZZLE_TOP_EDGE_Y,
          0x1E);
  
@@ -5832,7 +5852,7 @@ index 08d8129e..9abe393f 100644
      if (champion_a != 0 && champion_b != 0) {
          _mkproc_sleep_ticks = 960.0f;
          aproc->vtbl->sleep();
-@@ -1539,6 +1628,9 @@ void load_puzzle_champion_screen(void) {
+@@ -1539,6 +1632,9 @@ void load_puzzle_champion_screen(void) {
      if (champion_b != 0) {
          destroy_screen_obj(champion_b);
      }
@@ -5842,7 +5862,7 @@ index 08d8129e..9abe393f 100644
  }
  
  void cleanup_minigame_system(void) {
-@@ -1839,7 +1931,11 @@ static void pzpfx_copy_puzzleblocks(struct PuzzlePlayerState* player) {
+@@ -1839,7 +1935,11 @@ static void pzpfx_copy_puzzleblocks(struct PuzzlePlayerState* player) {
              }
  
              if (cell->flags.matched != 0 &&
@@ -5855,7 +5875,19 @@ index 08d8129e..9abe393f 100644
                  puzzle_ctrl->ice_positions->x =
                      puzzle_ctrl->particle_positions->x;
                  puzzle_ctrl->ice_positions->y =
-@@ -2312,7 +2408,7 @@ static void puzzle_fighter_mode_end(int show_winner) {
+@@ -1924,7 +2024,11 @@ static void pzpfx_copy_playpieces(struct PuzzlePlayerState* player) {
+         }
+ 
+         next_piece = &player->next_pair[piece];
++#ifdef MKD_PS2      /* the middle of its frame */
++        puzzle_ctrl->particle_positions->x = (*preview_x + 6);
++#else
+         puzzle_ctrl->particle_positions->x = (*preview_x + 4);
++#endif
+         puzzle_ctrl->particle_positions->y =
+             (*preview_y + 3 + piece * 25);
+         puzzle_ctrl->particle_positions->z = 100.0f;
+@@ -2312,10 +2416,10 @@ static void puzzle_fighter_mode_end(int show_winner) {
              }
              puzzle_ctrl->result_message = string_center_xy(
                  0x2023, PUZZLE_FONT, temp_80_char,
@@ -5863,8 +5895,12 @@ index 08d8129e..9abe393f 100644
 +                FLAT_WIDTH / 2 - (FLAT_WIDTH - 0x280) / 2,
                  PUZZLE_RESULT_MESSAGE_Y, PUZZLE_LAYER_TEXT);
              if (puzzle_ctrl->winner_runtime_data->win_sound_id != 0) {
-                 snd_req(puzzle_ctrl->winner_runtime_data->win_sound_id);
-@@ -3085,7 +3181,11 @@ static float p_puzzle_fighter_chain_msg(void) {
+-                snd_req(puzzle_ctrl->winner_runtime_data->win_sound_id);
++                disc_snd_req(puzzle_ctrl->winner_runtime_data->win_sound_id);      /* from the disc's own table */
+             }
+         }
+         puzzle_ctrl->players[0]->active_cell = 0;
+@@ -3085,7 +3189,11 @@ static float p_puzzle_fighter_chain_msg(void) {
          pull_string_obj(text);
          destroy_string_obj(text);
      }
@@ -5876,7 +5912,7 @@ index 08d8129e..9abe393f 100644
          pdata->player->block_count_message_proc = 0;
      }
      return -1.0f;
-@@ -3122,12 +3222,12 @@ static void puzzle_fighter_display_floor_msg(struct PuzzlePlayerState* player,
+@@ -3122,12 +3230,12 @@ static void puzzle_fighter_display_floor_msg(struct PuzzlePlayerState* player,
      }
  
      if (fixed_message != 0) {
@@ -5892,7 +5928,7 @@ index 08d8129e..9abe393f 100644
          snd_req(0x2D);
      }
  
-@@ -3193,7 +3293,7 @@ static void puzzle_fighter_display_chain_msg(struct PuzzlePlayerState* player) {
+@@ -3193,7 +3301,7 @@ static void puzzle_fighter_display_chain_msg(struct PuzzlePlayerState* player) {
      } else {
          pdata->velocity_x = -3;
          pdata->acceleration = 1;
@@ -5901,7 +5937,7 @@ index 08d8129e..9abe393f 100644
          if (is_widescreen_mode() != 0) {
              x -= 80;
          }
-@@ -3431,7 +3531,11 @@ static inline int puzzle_fighter_count_blocks(struct PuzzlePlayerState* player)
+@@ -3431,7 +3539,11 @@ static inline int puzzle_fighter_count_blocks(struct PuzzlePlayerState* player)
      total = 0;
      for (column = 0; column < 8; column++) {
          row = 13;
@@ -5913,7 +5949,7 @@ index 08d8129e..9abe393f 100644
              if (player->board[row * 8 + column].type != 0) {
                  total = row + total;
                  total++;
-@@ -3536,7 +3640,7 @@ pz_display_supermove_msg_sideways(struct PuzzlePlayerState* player) {
+@@ -3536,7 +3648,7 @@ pz_display_supermove_msg_sideways(struct PuzzlePlayerState* player) {
      } else {
          pdata->velocity_x = -20;
          pdata->acceleration = 4;
@@ -5922,7 +5958,7 @@ index 08d8129e..9abe393f 100644
          if (pz_super_move_table[player->selected_supermove].message_width >
              0x100) {
              x += 95;
-@@ -7268,7 +7372,11 @@ static void pz_preinit_world(int network_setup) {
+@@ -7268,7 +7380,11 @@ static void pz_preinit_world(int network_setup) {
      unsigned int warmup;
      int attempts;
  
@@ -5934,7 +5970,7 @@ index 08d8129e..9abe393f 100644
  
      if (puzzle_mode_net != 0 && network_setup == 0) {
          __pz_start_msg.background = -1;
-@@ -7289,6 +7397,11 @@ static void pz_preinit_world(int network_setup) {
+@@ -7289,6 +7405,11 @@ static void pz_preinit_world(int network_setup) {
              pz_map_arcade_bgnd[g_game_info.bgnd_id];
      }
  
@@ -5946,7 +5982,7 @@ index 08d8129e..9abe393f 100644
      backgrounds = get_data_table(g_game_info.cmdscript, 10);
      __pz_start_msg.background_data =
          backgrounds[__pz_start_msg.background].background_data;
-@@ -7486,7 +7599,7 @@ static float p_puzzle_music_fade(void) {
+@@ -7486,7 +7607,7 @@ static float p_puzzle_music_fade(void) {
  static float p_pz_mode_clear(void) {
      int widescreen_x;
  
@@ -5955,7 +5991,7 @@ index 08d8129e..9abe393f 100644
      pfxsystem_widescreen_offset(widescreen_x, 0);
      puzzle_fighter_mode_clear();
      aproc->vtbl->jump_sleep(p_pz_mode_start, 1.0f);
-@@ -7578,10 +7691,23 @@ static float p_pz_mode_play(void) {
+@@ -7578,10 +7699,23 @@ static float p_pz_mode_play(void) {
          }
      }
  
@@ -5979,7 +6015,7 @@ index 08d8129e..9abe393f 100644
      if (player0_active == 0 || player1_active == 0) {
          puzzle_ctrl->players[0]->super_active = 0;
          puzzle_ctrl->players[1]->super_active = 0;
-@@ -8171,12 +8297,16 @@ float p_puzzle_fighter(void) {
+@@ -8171,12 +8305,16 @@ float p_puzzle_fighter(void) {
      script = cmdscript_loadfile_by_name(
          11, "puzzle_kombat.mko");
      g_game_info.cmdscript = script;
@@ -5996,7 +6032,7 @@ index 08d8129e..9abe393f 100644
  
      set_process_as_scriptable(aproc);
      b_game_timer_off = 1;
-@@ -8224,6 +8354,11 @@ float p_puzzle_fighter(void) {
+@@ -8224,6 +8362,11 @@ float p_puzzle_fighter(void) {
  
      start_plyrs();
      bleed_startup();
@@ -6008,7 +6044,7 @@ index 08d8129e..9abe393f 100644
      minigame_puzzlefighter_setup();
      setup_sound_banks(5);
      load_art_section_language(
-@@ -8235,6 +8370,11 @@ float p_puzzle_fighter(void) {
+@@ -8235,6 +8378,11 @@ float p_puzzle_fighter(void) {
          pz_super_move_table[g_game_info.plyr1.pdata->runtime_data->puzzle_supermove_index]
              .art_section);
      load_art_section(0x70038, &sec_pz_plyr_art);
@@ -6020,7 +6056,7 @@ index 08d8129e..9abe393f 100644
      pz_event.type = 1;
      pz_fighter_event(&pz_event);
      g_game_info.flag_bits.load_complete = 1;
-@@ -8293,3 +8433,9 @@ void minigame_set_bgnd_y_value(int player1_y, int player2_y) {
+@@ -8293,3 +8441,9 @@ void minigame_set_bgnd_y_value(int player1_y, int player2_y) {
      puzzle_ctrl->supermove_fade_objects[0]->y = player1_y;
      puzzle_ctrl->supermove_fade_objects[1]->y = player2_y;
  }
@@ -7915,8 +7951,21 @@ index 4e3da413..7ee647e5 100644
              p2_pbar_backb_item.object = object;
              p2_pbar_backb_item.instance = object->instance;
          }
+diff --git a/src/game/pz_moves.c b/src/game/pz_moves.c
+index 973c45d4..0c842a53 100644
+--- a/src/game/pz_moves.c
++++ b/src/game/pz_moves.c
+@@ -637,7 +637,7 @@ static float r_pz_fighter_feet3_swept_out(void) {
+     if (large_ground_fx != 0) {
+         large_ground_fx();
+     }
+-    land_chores(0xD7F, 0xCB8, 0.0f, 0.0f);
++    land_chores(source_sound(0xD7F), source_sound(0xCB8), 0.0f, 0.0f);
+     pz_fighter_set_y_constrain(plyr_obj, 1, 0.3f);
+     ani_to_end();
+     aproc->vtbl->jump_sleep(j_getup_back_9, 0.0f);
 diff --git a/src/game/reactions.c b/src/game/reactions.c
-index 8375705a..8df32870 100644
+index 8375705a..fb902b19 100644
 --- a/src/game/reactions.c
 +++ b/src/game/reactions.c
 @@ -177,6 +177,9 @@ ScreenObj* display_image_by_plyr(
@@ -7929,6 +7978,96 @@ index 8375705a..8df32870 100644
      get_bone_offset_world_pos(
          source->mirror_a, 9, &bone_offset, &world_position);
      world_position.y = y_offset + g_game_info.ground_height;
+@@ -1885,7 +1888,7 @@ float r_enough_air_already(void) {
+     random_hit(4);
+     myvel_his_angle_y(0.0f, 0.07f, 0.07f);
+     launch_n_land_ani(
+-        shared_ani[SHARED_ANI_ENOUGH_AIR], 0.0f, 0.0f, 28.0f, 0xCA1,
++        shared_ani[SHARED_ANI_ENOUGH_AIR], 0.0f, 0.0f, 28.0f, source_sound(0xCA1),
+         0.05f, -0.008f, 0.33f);
+     shake_hit_voice(2, 0.02f, 9, 8);
+     back_rollup_check();
+@@ -1909,7 +1912,7 @@ static float r_airborn_small_lift(void) {
+     }
+     myvel_his_angle_y(0.0f, 0.06f, 0.06f);
+     launch_n_land_ani(
+-        shared_ani[SHARED_ANI_AIRBORN_SMALL_LIFT], 0.0f, 0.0f, 31.0f, 0xCA1,
++        shared_ani[SHARED_ANI_AIRBORN_SMALL_LIFT], 0.0f, 0.0f, 31.0f, source_sound(0xCA1),
+         0.0325f, -0.006f, 0.33f);
+     shake_hit_voice(2, 0.02f, 9, 8);
+     back_rollup_check();
+@@ -1937,7 +1940,7 @@ static float r_hit_airborn1(void) {
+         myvel_his_angle_y(0.0f, 0.04f, 0.04f);
+     }
+     launch_n_land_ani(
+-        shared_ani[SHARED_ANI_AIRBORN_SMALL_LIFT], 0.0f, 0.0f, 31.0f, 0xCA1,
++        shared_ani[SHARED_ANI_AIRBORN_SMALL_LIFT], 0.0f, 0.0f, 31.0f, source_sound(0xCA1),
+         0.08f, -0.006f, 0.33f);
+     enable_all_my_blocking();
+     shake_hit_voice(2, 0.02f, 9, 8);
+@@ -2006,7 +2009,7 @@ static float r_sidehead3_dive(void) {
+     if (large_ground_fx != 0) {
+         large_ground_fx();
+     }
+-    land_chores(0xCA1, 0xCA1, 2.0f, 0.02f);
++    land_chores(source_sound(0xCA1), source_sound(0xCA1), 2.0f, 0.02f);
+     got_hit_fx(4, 9, 1, 0, 0, 0.0f, 0);
+     ani_to_end();
+     aproc->vtbl->jump_sleep(j_getup_back_3, 0.0f);
+@@ -2048,7 +2051,7 @@ static float r_feet3_sweptout_rev(void) {
+         0.2f, 1.0f, 0.8f);
+     myvel_his_angle_y_inout(-1.57f, 0.08f, 0.08f);
+     ani_to_frame_x(fpick_a_float(20.0f, 20.0f));
+-    land_chores(0xD7F, 0xCB8, 3.0f, 0.03f);
++    land_chores(source_sound(0xD7F), source_sound(0xCB8), 3.0f, 0.03f);
+     ani_to_end();
+     aproc->vtbl->jump_sleep(j_getup_back_9, 0.0f);
+     return 0.0f;
+@@ -2065,7 +2068,7 @@ static float r_feet3_swept_in(void) {
+         0.2f, 0.8f, 1.0f);
+     myvel_his_angle_y_inout(1.57f, 0.08f, 0.08f);
+     ani_to_frame_x(fpick_a_float(20.0f, 20.0f));
+-    land_chores(0xD7F, 0xCB8, 3.0f, 0.03f);
++    land_chores(source_sound(0xD7F), source_sound(0xCB8), 3.0f, 0.03f);
+     if (large_ground_fx != 0) {
+         large_ground_fx();
+     }
+@@ -2088,7 +2091,7 @@ static float r_feet3_swept_out(void) {
+     if (large_ground_fx != 0) {
+         large_ground_fx();
+     }
+-    land_chores(0xD7F, 0xCB8, 3.0f, 0.03f);
++    land_chores(source_sound(0xD7F), source_sound(0xCB8), 3.0f, 0.03f);
+     back_rollup_check();
+     ani_to_end();
+     aproc->vtbl->jump_sleep(j_getup_back_9, 0.0f);
+@@ -2105,7 +2108,7 @@ static float r_feet3_sweptin_rev(void) {
+         0.2f, 1.0f, 0.8f);
+     myvel_his_angle_y_inout(1.57f, 0.08f, 0.08f);
+     ani_to_frame_x(fpick_a_float(20.0f, 20.0f));
+-    land_chores(0xD7F, 0xCB8, 3.0f, 0.03f);
++    land_chores(source_sound(0xD7F), source_sound(0xCB8), 3.0f, 0.03f);
+     ani_to_end();
+     aproc->vtbl->jump_sleep(j_getup_back_9, 0.0f);
+     return 0.0f;
+@@ -2177,7 +2180,7 @@ static float r_gut3_onbutt(void) {
+     if (large_ground_fx != 0) {
+         large_ground_fx();
+     }
+-    ani_to_fall_to_frame(24.0f, 0xD7F, plyr_anim_pdata->high_frame);
++    ani_to_fall_to_frame(24.0f, source_sound(0xD7F), plyr_anim_pdata->high_frame);
+     _mkproc_sleep_ticks = 10.0f;
+     aproc->vtbl->sleep();
+     aproc->vtbl->jump_sleep(j_getup_sit_12, 0.0f);
+@@ -2443,7 +2446,7 @@ static float r_throw(void) {
+     blend_to_ani(shared_ani[SHARED_ANI_THROW_FALL], 3, 0.2f);
+     plyr_anim_pdata->step = 1.0f;
+     ani_to_frame_x(39.0f);
+-    land_chores(0xD7F, 0xCB8, 3.0f, 0.03f);
++    land_chores(source_sound(0xD7F), source_sound(0xCB8), 3.0f, 0.03f);
+     ani_to_end();
+     plyr_obj->ang.y += 3.14f;
+     set_anim_script(plyr_anim_pdata, shared_ani[SHARED_ANI_BACK_GETUP_12], 3);
 diff --git a/src/game/settings.c b/src/game/settings.c
 index c388376f..5e7e352a 100644
 --- a/src/game/settings.c
@@ -8040,7 +8179,7 @@ index c388376f..5e7e352a 100644
          return 0;
      }
 diff --git a/src/game/sound.c b/src/game/sound.c
-index 2a642cdf..236ef632 100644
+index 2a642cdf..9040e49a 100644
 --- a/src/game/sound.c
 +++ b/src/game/sound.c
 @@ -65,13 +65,31 @@ typedef struct SoundBankLoadMode {
@@ -8067,9 +8206,9 @@ index 2a642cdf..236ef632 100644
  #include "game/bgnd_mab.h"
  
 +#ifdef MKD_PS2
-+enum { BANK_FIGHTFX = 8, BANK_PF_FIGHTFX = 0x8D, BANK_PUZZLE = 0x8C, BANK_KONQUEST_FIRST = 0x71, VOICES_SMOKE_NOOB = 0x16 };
++enum { BANK_FIGHTFX = 8, BANK_PF_FIGHTFX = 0x8D, BANK_PUZZLE = 0x8C, BANK_KONQUEST_FIRST = 0x71, VOICES_SMOKE_NOOB = 0x16, PUZZLE_BANKS_MOVED = 0x8C - 0x71 };
 +#else
-+enum { BANK_FIGHTFX = 7, BANK_PF_FIGHTFX = 0x72, BANK_PUZZLE = 0x71, BANK_KONQUEST_FIRST = 0x5F, VOICES_SMOKE_NOOB = 0x13 };
++enum { BANK_FIGHTFX = 7, BANK_PF_FIGHTFX = 0x72, BANK_PUZZLE = 0x71, BANK_KONQUEST_FIRST = 0x5F, VOICES_SMOKE_NOOB = 0x13, PUZZLE_BANKS_MOVED = 0 };
 +#endif
 +
  enum {
@@ -8132,7 +8271,17 @@ index 2a642cdf..236ef632 100644
          break;
      }
  }
-@@ -1116,12 +1167,15 @@ static int snd_calculate_volume(struct SoundRequest* request) {
+@@ -817,6 +868,9 @@ void unload_pz_fighter_fatality_banks(void) {
+ }
+ 
+ void load_pz_fighter_fatality_bank(int bank) {
++#ifdef MKD_NATIVE
++    bank += PUZZLE_BANKS_MOVED;     /* pz_fatality.c numbers it as the GameCube does; all of Puzzle Kombat's banks stand together */
++#endif
+     check_and_load_sound_bank_async(bank, 0x15);
+     wait_for_a_sound_bank_to_load(bank);
+ }
+@@ -1116,12 +1170,15 @@ static int snd_calculate_volume(struct SoundRequest* request) {
      }
      sound_id = request->sound_id;
      if (sound_id >= 0 && (unsigned int)sound_id < SOUND_COUNT) {
@@ -8150,7 +8299,7 @@ index 2a642cdf..236ef632 100644
          if (request->bank != 0) {
              subgroup_index = mk_sound_table[request->sound_id].subgroup;
              if (subgroup_index < SOUND_SUBGROUP_COUNT) {
-@@ -1134,7 +1188,7 @@ static int snd_calculate_volume(struct SoundRequest* request) {
+@@ -1134,9 +1191,16 @@ static int snd_calculate_volume(struct SoundRequest* request) {
                           subgroup_volume[subgroup_index].volume);
                      bank_index = mk_sound_table[request->sound_id].bank_index;
                      if (request->apply_group_volume != 0 && mode_of_play == 6 &&
@@ -8158,8 +8307,17 @@ index 2a642cdf..236ef632 100644
 +                        bank_index != BANK_PUZZLE && bank_index < BANK_KONQUEST_FIRST) {
                          request->volume *= 0.55f;
                      }
++#ifdef MKD_NATIVE
++                    {
++                        extern void sound_of_setting(int which, float share);
++                        float setting = game_settings.volume[setting_index];
++                        sound_of_setting(setting_index, setting > 0.0f ? request->volume / setting : mk_sound_table[request->sound_id].base_volume * subgroup_volume[subgroup_index].volume);
++                    }
++#endif
                      if (request->volume < 0.0f) {
-@@ -1160,13 +1214,13 @@ MslSoundHandle plyr_snd_req_no_plyr_proc(
+                         request->volume = 0.0f;
+                     }
+@@ -1160,13 +1224,13 @@ MslSoundHandle plyr_snd_req_no_plyr_proc(
      if (sound_offset >= 0 && sound_offset < 0x5C) {
          if (fighter == g_game_info.plyr0.pdata) {
              player_bank = loaded_sbank_data[9].active;
@@ -8175,7 +8333,7 @@ index 2a642cdf..236ef632 100644
                  voice_offset = p2_char_fvoice ? 0 : 0x5C;
              }
          }
-@@ -1375,8 +1429,10 @@ MslSoundHandle random_hit(int group) {
+@@ -1375,8 +1439,10 @@ MslSoundHandle random_hit(int group) {
  int init_sounds(void) {
      current_sound_shuffle_state = 0;
      current_konq_sound_shuffle_state = 0;
@@ -8264,7 +8422,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..b2e49155 100644
+index 6cdebcdd..4c1c5691 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -8358,7 +8516,17 @@ index 6cdebcdd..b2e49155 100644
          }
  
          obj->pfx.instance0.rgba[0] = r;
-@@ -1139,6 +1158,11 @@ PfxFontSlot* mkScreenEngineClient::load_custom_font(ScreenSet* set, char* fontNa
+@@ -687,6 +706,9 @@ void play_ui_sound(int sound) {
+     }
+     snd_req(ui_sound_table[sound]);
+ }
++#ifdef MKD_NATIVE
++extern "C" void menu_sound(int sound) { play_ui_sound(sound); }
++#endif
+ 
+ void update_auto_screen_bgnd_tune_volume() {
+     MkProc* proc;
+@@ -1139,6 +1161,11 @@ PfxFontSlot* mkScreenEngineClient::load_custom_font(ScreenSet* set, char* fontNa
          fontName[0x3C] = 0;
      }
      face = load_named_tga_from_slot(this->slot, fontName);
@@ -8370,7 +8538,7 @@ index 6cdebcdd..b2e49155 100644
      sprintf(metName, "%s_MET", fontName);
      metrics = load_named_binary_block(this->slot, metName, &metSize);
      face->filter_flags = (face->filter_flags & 0xFFFFFF00) | 1;
-@@ -1166,6 +1190,11 @@ int ScreenText::InstanceText() {
+@@ -1166,6 +1193,11 @@ int ScreenText::InstanceText() {
      StringObj* created;
      ScreenColor color;
  
@@ -8382,7 +8550,7 @@ index 6cdebcdd..b2e49155 100644
      se = this->seData;
      created = create_wrapped_string(kScreenTextStringOid, this->font, this->string,
                                      se->posX, 480.0f - se->posY, se->wrapW,
-@@ -1296,6 +1325,9 @@ void mkScreenEngineClient::HandleEvent(ScreenObject* object, int event, int arg)
+@@ -1296,6 +1328,9 @@ void mkScreenEngineClient::HandleEvent(ScreenObject* object, int event, int arg)
      case 0x1FC4:
          if (p1_profile_status != 0) {
              unload_p1_player_profile();
@@ -8392,7 +8560,7 @@ index 6cdebcdd..b2e49155 100644
          }
          profile_code_state[0] = 0;
          fire_screen_studio_event(0x1FE4, 1);
-@@ -1474,6 +1506,11 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+@@ -1474,6 +1509,11 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
          movie_player_reset();
          break;
      case SE_ACT_SET_TARGET_GAME_MODE:
@@ -8404,7 +8572,7 @@ index 6cdebcdd..b2e49155 100644
          player = action->m_flags - 1;
          if (player >= 0) {
              menu_player = player;
-@@ -1485,6 +1522,12 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+@@ -1485,6 +1525,12 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
          screen_manager.Dispose(0);
          break;
      case 0x235a:
@@ -8417,7 +8585,7 @@ index 6cdebcdd..b2e49155 100644
          fade_to_black(8, 1);
          snd_stop_all();
          break;
-@@ -1680,6 +1723,9 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+@@ -1680,6 +1726,9 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
          break;
      case 0x2ee2:
      case 0x36b0:
@@ -8427,7 +8595,7 @@ index 6cdebcdd..b2e49155 100644
          reset_video_defaults();
          break;
      case 0x1f63:
-@@ -1703,6 +1749,44 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+@@ -1703,6 +1752,44 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
      }
  }
  
@@ -8472,7 +8640,7 @@ index 6cdebcdd..b2e49155 100644
  void set_target_game_mode(int menu_player_arg, int mode) {
      target_game_mode = mode;
      switch (mode) {
-@@ -1756,15 +1840,30 @@ mkScreenEngineResourceLibrary::~mkScreenEngineResourceLibrary() {
+@@ -1756,15 +1843,30 @@ mkScreenEngineResourceLibrary::~mkScreenEngineResourceLibrary() {
      hashtable_destroy(&this->strings);
  }
  
@@ -8503,7 +8671,7 @@ index 6cdebcdd..b2e49155 100644
      return result;
  }
  
-@@ -2281,6 +2380,28 @@ void ScreenPoly::GetPosition(int index, _MKV3D* pos) {
+@@ -2281,6 +2383,28 @@ void ScreenPoly::GetPosition(int index, _MKV3D* pos) {
      pos->z = 0.0f;
  }
  
@@ -8532,7 +8700,7 @@ index 6cdebcdd..b2e49155 100644
  void ScreenPoly::Render(ScreenRenderInfo* info) {
      Pfx2dVert* dst;
      mkScreenEngineMatrixStack* stack;
-@@ -2346,21 +2467,32 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
+@@ -2346,21 +2470,32 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
              dst->x = world.x;
          }
          dst->y = 480.0f - world.y;
@@ -8569,7 +8737,7 @@ index 6cdebcdd..b2e49155 100644
      pfx2d_render(pfx);
  }
  
-@@ -2520,6 +2652,9 @@ void ScreenModel::Dispose() {
+@@ -2520,6 +2655,9 @@ void ScreenModel::Dispose() {
      }
  }
  
@@ -8579,7 +8747,7 @@ index 6cdebcdd..b2e49155 100644
  void ScreenModel::Render(ScreenRenderInfo* info) {
      MkObj* mkobj;
  
-@@ -2536,6 +2671,10 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
+@@ -2536,6 +2674,10 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
  
      if (mkobj != 0) {
          mkobj->flags.hidden = 0;
@@ -8590,7 +8758,7 @@ index 6cdebcdd..b2e49155 100644
          render_mkobj(mkobj);
          render_transl_atomics();
          mkobj->flags.hidden = 1;
-@@ -4880,7 +5019,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -4880,7 +5022,7 @@ int mkGameVariables::GetInt(int id) {
      if (id >= 0x1fbd && id <= 0x1fc3) {
          return controller_get_texture_index_for_button(1, id - 0x1fbd);
      }
@@ -8599,7 +8767,7 @@ index 6cdebcdd..b2e49155 100644
          return get_game_option(id);
      }
  
-@@ -4984,9 +5123,13 @@ int mkGameVariables::GetInt(int id) {
+@@ -4984,9 +5126,13 @@ int mkGameVariables::GetInt(int id) {
      case 0x3714:
          return get_contrast_value();
      case 0x3717:
@@ -8616,7 +8784,7 @@ index 6cdebcdd..b2e49155 100644
      case 0x371a:
          return get_brightness_value();
      case 0x3718:
-@@ -5020,7 +5163,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -5020,7 +5166,7 @@ int mkGameVariables::GetInt(int id) {
  }
  
  void mkGameVariables::SetInt(int id, int value) {
@@ -8625,7 +8793,7 @@ index 6cdebcdd..b2e49155 100644
          set_game_option(id, value);
          return;
      }
-@@ -5117,6 +5260,29 @@ void mkGameVariables::SetInt(int id, int value) {
+@@ -5117,6 +5263,32 @@ void mkGameVariables::SetInt(int id, int value) {
      case 0x1ffa:
          controller_setup_p2_state(value);
          break;
@@ -8633,6 +8801,9 @@ index 6cdebcdd..b2e49155 100644
 +        if (value == 0 || value == 1) {
 +            game_settings.extras = value ? game_settings.extras | EXTRA_DEEP_BLACKS : game_settings.extras & ~EXTRA_DEEP_BLACKS;
 +        }
++        break;
++    case 0x3726:       /* OPTIONS in the pause menu */
++        pause_options_open();
 +        break;
 +    case 0x3725:
 +        if (value >= 0 && value <= 10) {
@@ -8655,7 +8826,7 @@ index 6cdebcdd..b2e49155 100644
      case 0x3715:
          adjust_brightness(value);
          break;
-@@ -5176,7 +5342,7 @@ void set_popup_options_text(const char* text) {
+@@ -5176,7 +5348,7 @@ void set_popup_options_text(const char* text) {
  }
  
  char* mkGameVariables::GetString(int id) {
@@ -8664,7 +8835,7 @@ index 6cdebcdd..b2e49155 100644
      temp_string_buf[0] = 0;
  
      switch (id) {
-@@ -5312,6 +5478,10 @@ char* mkGameVariables::GetString(int id) {
+@@ -5312,6 +5484,10 @@ char* mkGameVariables::GetString(int id) {
          return get_current_soundtrack_description();
      case 0x1feb:
          return get_current_soundtrack_title();
@@ -8675,7 +8846,7 @@ index 6cdebcdd..b2e49155 100644
      case 0x47:
          break;
      case 0x1f96:
-@@ -5406,6 +5576,16 @@ int mkGameVariables::GetStringCollection(int id, char*** out) {
+@@ -5406,6 +5582,16 @@ int mkGameVariables::GetStringCollection(int id, char*** out) {
              strings[i] = get_string_by_id((i + 0xb) | 0x10000);
          }
          return 2;
@@ -8692,7 +8863,7 @@ index 6cdebcdd..b2e49155 100644
      case 0x37dc:
          strings = (char**)ScreenUtil::Malloc(2 * sizeof(char*), 0, "Game Options: Wide screen adjust");
          *out = strings;
-@@ -5506,13 +5686,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
+@@ -5506,13 +5692,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
          get_left_mcard_text_matrix(profile_test_matrix_a);
          *out = profile_test_matrix_a;
          rows = 1;
@@ -8708,7 +8879,7 @@ index 6cdebcdd..b2e49155 100644
          break;
      case 0x300c:
          get_storage_device_name_list(create_profile_storage_location_name_list);
-@@ -5669,7 +5849,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5669,7 +5855,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          get_modeselect_portrait_list(pair);
          break;
      case 0x1fe2:
@@ -8717,7 +8888,7 @@ index 6cdebcdd..b2e49155 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5678,7 +5858,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5678,7 +5864,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          columnsOut = 1;
          break;
      case 0x1fe3:
@@ -8726,7 +8897,7 @@ index 6cdebcdd..b2e49155 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5812,7 +5992,11 @@ static float p_screen_engine_tick(void) {
+@@ -5812,7 +5998,11 @@ static float p_screen_engine_tick(void) {
      dt = kMsPerSec / rr;
  
      if (screen_manager.m_activeCount < 0) {
@@ -8738,7 +8909,7 @@ index 6cdebcdd..b2e49155 100644
          screen_manager.Dispose(1);
          fxbanks_unload_by_owner(8);
          return kSleepNegOne;
-@@ -5955,6 +6139,9 @@ void* get_screen_pdata(void) {
+@@ -5955,6 +6145,9 @@ void* get_screen_pdata(void) {
      return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
  }
  
@@ -8748,17 +8919,20 @@ index 6cdebcdd..b2e49155 100644
  void screen_engine_render(void) {
      int saved_x;
      int saved_y;
-@@ -5967,6 +6154,9 @@ void screen_engine_render(void) {
+@@ -5967,6 +6160,12 @@ void screen_engine_render(void) {
      get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
      pfxsystem_widescreen_offset(0, 0);
      current_render_state = 0;
 +#ifdef MKD_NATIVE
 +    native_menu_layer(1);
 +#endif
++#ifdef MKD_NATIVE
++    if (pause_options_drawn()) return;      /* the pause menu makes way for the page it opened */
++#endif
      screen_manager.Render();
  
      state = current_render_state;
-@@ -5980,6 +6170,9 @@ void screen_engine_render(void) {
+@@ -5980,6 +6179,9 @@ void screen_engine_render(void) {
  
      current_render_state = 0;
      pfxsystem_widescreen_offset(saved_x, saved_y);
@@ -8768,7 +8942,7 @@ index 6cdebcdd..b2e49155 100644
  }
  
  void screen_engine_cleanup(void) {
-@@ -6208,6 +6401,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
+@@ -6208,6 +6410,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
      check_stick_edge_event(port, plyr_idx + 1, 19, SE_EVT_CSTICK_LEFT);
  }
  
@@ -8779,7 +8953,7 @@ index 6cdebcdd..b2e49155 100644
  static float p_handle_screen_engine_controller(void) {
      ScreenCtrlPdata* ctrl;
      PlyrInfo* player;
-@@ -6235,6 +6432,9 @@ static float p_handle_screen_engine_controller(void) {
+@@ -6235,6 +6441,9 @@ static float p_handle_screen_engine_controller(void) {
              plyr_idx = player->plyr_num;
          }
          edge = g_game_info.pads[port].edge;
