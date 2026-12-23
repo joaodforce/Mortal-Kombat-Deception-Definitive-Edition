@@ -551,7 +551,7 @@ index 6959a5e..b3f2d34 100644
  int init_sounds(void);
  void setup_sound_banks(int load_mode);
 diff --git a/include/runtime/sound_data.h b/include/runtime/sound_data.h
-index 26a015c..c796d95 100644
+index 26a015c..3f266ef 100644
 --- a/include/runtime/sound_data.h
 +++ b/include/runtime/sound_data.h
 @@ -22,9 +22,15 @@ typedef struct RandomSoundRequest {
@@ -559,9 +559,9 @@ index 26a015c..c796d95 100644
  } RandomSoundRequest;
  
 +#ifdef MKD_PS2
-+extern SoundEntry mk_sound_table[7224];
++extern SoundEntry mk_sound_table[7476];
 +extern SoundSubgroupVolume subgroup_volume[12];
-+extern RandomSoundRequest random_sound_request[178];
++extern RandomSoundRequest random_sound_request[181];
 +#else
  extern SoundEntry mk_sound_table[7180];
  extern SoundSubgroupVolume subgroup_volume[12];
@@ -1779,60 +1779,20 @@ index aa13611..fd0a422 100644
          if (flight_sound != 0) {
              proj_pdata->flight_sound = flight_sound;
 diff --git a/src/game/pselect.c b/src/game/pselect.c
-index 5afc6cb..3ab64f5 100644
+index 5afc6cb..a18b490 100644
 --- a/src/game/pselect.c
 +++ b/src/game/pselect.c
-@@ -34,8 +34,21 @@
+@@ -34,6 +34,9 @@
  #include "game/minigames.h"
  #include "game/mk_chess.h"
  
 +#ifdef MKD_NATIVE
 +extern RwTexture* native_locked_head(int slot, const char* locked, const char* open);
 +#endif
-+#ifdef MKD_PS2      /* its grid: 3 rows of 8 */
-+#define PSELECT_CELLS 0x18
-+#define PSELECT_COLS 8
-+#define PSELECT_P2_START 5
-+#else
-+#define PSELECT_CELLS 0x1B
-+#define PSELECT_COLS 9
-+#define PSELECT_P2_START 6
-+#endif
-+
  #ifdef VERSION_GQNE5D
--#define PSELECT_HEAD_COUNT 0x1B
-+#define PSELECT_HEAD_COUNT PSELECT_CELLS
+ #define PSELECT_HEAD_COUNT 0x1B
  #define PSELECT_HEAD_COLORS(out) ((out).colors)
- #define PSELECT_HEAD_SET_ALPHA(out, i, tex) ((out).alphas[i] = (tex))
- #endif
-@@ -359,7 +372,7 @@ void pselect_random_select(int player) {
-     if (pselect_mode == 2) {
-         pdata->num_chars = 0xC;
-     } else {
--        pdata->num_chars = 0x1B;
-+        pdata->num_chars = PSELECT_CELLS;
-     }
- 
-     plyr = &(&g_game_info.plyr0)[player];
-@@ -1147,7 +1160,7 @@ void get_pselect_body_textures(PselectTexOut out) {
-         n = 0xC;
-         tbl = pselect_pz_char_tbl;
-     } else {
--        n = 0x1B;
-+        n = PSELECT_CELLS;
-         tbl = pselect_char_tbl;
-     }
- 
-@@ -1195,7 +1208,7 @@ int get_num_pselect_body_textures(void) {
- static RwTexture* find_bg_texture_by_pchr(int pchr, int alpha) {
-     int slot;
- 
--    for (slot = 0; slot < 0x1B; slot++) {
-+    for (slot = 0; slot < PSELECT_CELLS; slot++) {
-         if (pselect_char_tbl[slot].char_id == pchr) {
-             if (alpha != 0) {
-                 return load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT,
-@@ -1304,7 +1317,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
+@@ -1304,7 +1307,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
  
      for (i = 0; i < n; i++) {
          if (is_char_locked(get_char_from_tbl(i), 0)) {
@@ -1844,35 +1804,6 @@ index 5afc6cb..3ab64f5 100644
              PSELECT_HEAD_SET_ALPHA(out, i, load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT, tbl[i].head_lock));
          } else if (tbl[i].head_name != 0) {
              PSELECT_HEAD_COLORS(out)[i] = load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].head_name);
-@@ -1754,8 +1771,8 @@ void pselect_update_selbox_pos(int player, int new_pos) {
-         n_cells = 0xC;
-         break;
-     default:
--        cols = 9;
--        n_cells = 0x1B;
-+        cols = PSELECT_COLS;
-+        n_cells = PSELECT_CELLS;
-         break;
-     }
- 
-@@ -2298,7 +2315,7 @@ static void init_startup_selboxes(void) {
- 
-     mop = mode_of_play;
-     p1_selbox_start_pos = 2;
--    p2_selbox_start_pos = 6;
-+    p2_selbox_start_pos = PSELECT_P2_START;
-     if (mop == 6) {
-         p1_selbox_start_pos = 0;
-         p2_selbox_start_pos = 5;
-@@ -2309,7 +2326,7 @@ static void init_startup_selboxes(void) {
-         max_col = 6;
-         break;
-     default:
--        max_col = 9;
-+        max_col = PSELECT_COLS;
-         break;
-     }
- 
 diff --git a/src/game/reactions.c b/src/game/reactions.c
 index 8375705..8df3287 100644
 --- a/src/game/reactions.c
@@ -1888,7 +1819,7 @@ index 8375705..8df3287 100644
          source->mirror_a, 9, &bone_offset, &world_position);
      world_position.y = y_offset + g_game_info.ground_height;
 diff --git a/src/game/sound.c b/src/game/sound.c
-index 2a642cd..dcf5e41 100644
+index 2a642cd..c26cf63 100644
 --- a/src/game/sound.c
 +++ b/src/game/sound.c
 @@ -65,13 +65,23 @@ typedef struct SoundBankLoadMode {
@@ -1923,7 +1854,7 @@ index 2a642cd..dcf5e41 100644
 +/* 0x10000 marks a number that is the PS2's already. The C code's own numbers are the GameCube's. build.sh gives every file but this one and the scripts' functions these
 +   names; numbers that come from the PS2's scripts and tables go to disc_... and stay as they are. */
 +#define OF_SOURCE(id) ((id) & 0x10000 ? (id) & 0xFFFF : (unsigned int)(id) < sizeof sound_from_source / sizeof sound_from_source[0] ? sound_from_source[id] : -1)
-+static int group_of_source(int g) { return g < 29 ? g : g < 32 ? -1 : g - 3; }      /* three of Goro's are not on the PS2 */
++static int group_of_source(int g) { return g < 29 ? g : g < 32 ? 178 + g - 29 : g - 3; }      /* three of Goro's are not on the PS2, and follow at the end */
 +MslSoundHandle source_snd_req(int id) { return snd_req(OF_SOURCE(id)); }
 +MslSoundHandle source_snd_req_vol(int id, float volume) { return snd_req_vol(OF_SOURCE(id), volume); }
 +void source_snd_req_delay(int id, int delay) { snd_req_delay(OF_SOURCE(id), delay); }

@@ -6,7 +6,7 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 ## What works today
 
-This is an early version, not the whole game: one-on-one fights with all 24 fighters in all 22 arenas, against the computer or another person, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music. The original's character select, arena picker, pause menu and move list work.
+This is an early version, not the whole game: one-on-one fights with all 26 fighters in all 22 arenas, against the computer or another person, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music. The original's character select, arena picker, pause menu and move list work.
 
 There is no main menu, opponent tower or other game mode. It runs only on Macs with Apple silicon; Windows is planned.
 
@@ -17,7 +17,7 @@ There is no main menu, opponent tower or other game mode. It runs only on Macs w
 | GameCube | Required, and enough to play |
 | PS2 | Optional, for the best result: sharper textures and clearer music and voices |
 
-With both, everything you see and hear comes from the PS2 disc. Goro and Shao Kahn are only on the GameCube disc, and for now you can only play them when you set up with that disc alone. [More about the two discs](docs/DECISIONS.md#two-discs).
+With both, everything you see and hear comes from the PS2 disc, except Goro and Shao Kahn, who are only on the GameCube disc. You can play as them either way. [More about the two discs](docs/DECISIONS.md#two-discs).
 
 ## Setup
 

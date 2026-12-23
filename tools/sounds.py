@@ -17,39 +17,57 @@ banks = [(text(I(BANKS + 36 * i + 12, 1)[0]), elf[BANKS - BASE + 36 * i + 8]) fo
 sounds = [struct.unpack_from('<4if2i', elf, SOUNDS - BASE + 28 * i) for i in range(7224)]
 assert banks[0][0] == 'permanent' and banks[-1][0] == 'pf_fat_stomper' and sounds[0][:2] == (6, 0)
 
+# The source's own numbers (GameCube) to this disc's. The same bank and the same place in it is the same sound.
+src = open(R + 'game/src/game/sound_assets.c').read(); body = src[src.index('mk_sound_table['):]; body = body[:body.index('};')]
+gc = [[float(x.strip().rstrip('f')) for x in m.split(',')] for m in re.findall(r'\{([^{}]*)\}', body)]
+names = re.findall(r'"(\w+)"', open(R + 'geninclude/src/game/sound_bank_data.inc').read())[:136]
+place = {(banks[s[0]][0], s[1]): i for i, s in enumerate(sounds)}
+def same(bank, n):          # the end of fightfx1 is numbered 10 lower on the PS2; seen in the same functions of both programs
+    if bank == 'fightfx1' and n >= 195: return n - 10 if n >= 210 else None
+    if bank == 'announcr' and n >= 103: return n - 2 if 105 <= n < 136 else None       # two more names, and what they win with
+    return n
+to = [place.get((names[b], same(names[b], n)), -1) for b, n in ((int(g[0]), int(g[1])) for g in gc)]
+# Goro and Shao Kahn are on the GameCube only: tools/bosses.py brings them over, with four banks of their own and one for what
+# the announcer calls them. Their sounds are numbered after the PS2's.
+def bring(numbers, name, active, own=False):
+    for k, i in enumerate(numbers):
+        to[i] = len(sounds); sounds.append((len(banks), k if own else int(gc[i][1]), *map(int, gc[i][2:4]), gc[i][4], *map(int, gc[i][5:7])))
+    banks.append((name, active))
+for name, active in ('c_shao_kahn', 26), ('c_goro', 27), ('fighter_goro', 26), ('fighter_sk', 27):
+    bring([i for i, g in enumerate(gc) if names[int(g[0])] == name], name, active)
+    if name == 'fighter_goro': boss_voices = [len(sounds) - 92]
+boss_voices.append(len(sounds) - 92); bring((103, 104, 136, 137), 'announcr_bosses', 0, True)
+groups = open(R + 'game/src/game/sound_groups.c').read()
+roars = [[to[int(x, 16)] for x in re.findall(r'0x(\w+?)U?,', re.search(r'int rsr_vo_goro_%s_roar\[2\] = \{(.*?)\}' % n, groups, re.S)[1])] for n in ('short', 'medium', 'long')]
 out = ['/* Made by tools/sounds.py from the PS2 disc. */']
-def table(kind, name, at, n, step, last=''):
+out.append('static const short sound_from_source[%d] = {%s};' % (len(to), ','.join(map(str, to))))
+
+def table(kind, name, at, n, step, last='', more=()):
     rows = []
     for i in range(n):
         a, c = I(at + step * i, 2)
         if c: out.append('static int %s_%d[] = {%s};' % (name, i, ', '.join(map(str, I(a, c)))))
         rows.append('{%s, %d%s}' % ('%s_%d' % (name, i) if c else '0', c, last))
-    out.append('%s %s[%d] = {\n    %s\n};' % (kind, name, n, ',\n    '.join(rows)))
+    for i, a in enumerate(more):
+        out.append('static int %s_%d[] = {%s};' % (name, n + i, ', '.join(map(str, a)))); rows.append('{%s_%d, %d%s}' % (name, n + i, len(a), last))
+    out.append('%s %s[%d] = {\n    %s\n};' % (kind, name, len(rows), ',\n    '.join(rows)))
 table('static SoundCallTable', 'voice_call_table', VOICE, 23, 8); table('static SoundCallTable', 'hit_call_table', HIT, 19, 8)
 table('static SoundCallTable', 'pf_hit_call_table', PF_HIT, 19, 8); table('static SoundCallTable', 'foot_call_table', FOOT, 3, 8)
-table('RandomSoundRequest', 'random_sound_request', RANDOM, 178, 12, ', 0')
+table('RandomSoundRequest', 'random_sound_request', RANDOM, 178, 12, ', 0', roars)
 f = I(FEET, 28); out.append('int mk_foot_sound_table[7][4] = {%s};' % ', '.join('{%s}' % ', '.join(map(str, f[4*i:4*i+4])) for i in range(7)))
-out.append('int mk_plyr_sound_table[26] = {%s};' % ', '.join(map(str, I(PLAYERS, 26))))
+out.append('int mk_plyr_sound_table[28] = {%s};' % ', '.join(map(str, I(PLAYERS, 26) + boss_voices)))
 v = struct.unpack_from('<' + 'fi' * 12, elf, VOLUMES - BASE)
 out.append('SoundSubgroupVolume subgroup_volume[12] = {%s};' % ', '.join('{%.4ff, %d}' % (v[2*i], v[2*i+1]) for i in range(12)))
-out.append('SoundEntry mk_sound_table[7224] = {\n%s\n};' % '\n'.join('    {%d, %d, %d, %d, %.4ff, %d, %d},' % s for s in sounds))
-out.append('static SoundBankData sbank_data[163] = {\n%s\n};' % '\n'.join('    {0, 0, %d, {0, 0, 0}, "%s", {{0, 0, 0}, 0}, %d},' % (b[1], b[0], i) for i, b in enumerate(banks)))
-out.append('LoadedSoundBank loaded_sbank_data[28] = {%s};' % ', '.join(['{-1, 0}'] * 28))
+out.append('SoundEntry mk_sound_table[%d] = {\n%s\n};' % (len(sounds), '\n'.join('    {%d, %d, %d, %d, %.4ff, %d, %d},' % s for s in sounds)))
+out.append('static SoundBankData sbank_data[%d] = {\n%s\n};' % (len(banks), '\n'.join('    {0, 0, %d, {0, 0, 0}, "%s", {{0, 0, 0}, 0}, %d},' % (b[1], b[0], i) for i, b in enumerate(banks))))
+out.append('LoadedSoundBank loaded_sbank_data[29] = {%s};' % ', '.join(['{-1, 0}'] * 29))
 modes = []
 for i in range(15):
     a, n, how, keep, nm = I(MODES + 20 * i, 5); nm = text(nm)
-    out.append('static unsigned int %s[] = {%s};' % (nm, ', '.join('0x%X' % (x & 0xFFFFFFFF) for x in I(a, 2 * n)))); modes.append('{%s, %d, %d, %d, "%s"}' % (nm, n, how, keep, nm))
+    items = I(a, 2 * n)
+    if nm in ('shell_sounds_bank_list', 'in_game_sounds_bank_list'): items += [len(banks) - 1, 28]; n += 1      # and a place more
+    out.append('static unsigned int %s[] = {%s};' % (nm, ', '.join('0x%X' % (x & 0xFFFFFFFF) for x in items))); modes.append('{%s, %d, %d, %d, "%s"}' % (nm, n, how, keep, nm))
 out.append('static SoundBankLoadMode bank_load_table[15] = {\n    %s\n};' % ',\n    '.join(modes))
-# The source's own numbers (GameCube) to this disc's. The same bank and the same place in it is the same sound.
-src = open(R + 'game/src/game/sound_assets.c').read(); body = src[src.index('mk_sound_table['):]; body = body[:body.index('};')]
-gc = [[int(float(x.strip().rstrip('f'))) for x in m.split(',')][:2] for m in re.findall(r'\{([^{}]*)\}', body)]
-names = re.findall(r'"(\w+)"', open(R + 'geninclude/src/game/sound_bank_data.inc').read())[:136]
-place = {(banks[s[0]][0], s[1]): i for i, s in enumerate(sounds)}
-def same(bank, n):          # the end of fightfx1 is numbered 10 lower on the PS2; seen in the same functions of both programs
-    if bank == 'fightfx1' and n >= 195: return n - 10 if n >= 210 else None
-    return n
-to = [place.get((names[b], same(names[b], n)), -1) for b, n in gc]
-out.append('static const short sound_from_source[%d] = {%s};' % (len(to), ','.join(map(str, to))))
 open(R + 'geninclude/src/game/sound_ps2.inc', 'w').write('\n'.join(out) + '\n')
 print(len(to), 'source sounds,', to.count(-1), 'are not on this disc')
 

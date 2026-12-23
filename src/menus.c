@@ -41,28 +41,18 @@ static const char* const arenas[] = {
 };
 enum { ARENAS = sizeof arenas / sizeof *arenas };
 
-/* The PS2's 24 fighters in its own order (the source has the GameCube's 27), and the number of the voice that says each name. */
-#ifdef MKD_PS2
-static const struct { signed char number; unsigned char voice; } roster[] = {
-    {21, 142}, {12, 144}, {0, 153}, {4, 149}, {1, 135}, {3, 157}, {8, 155}, {14, 140},
-    {23, 152}, {9, 147}, {19, 143}, {6, 139}, {5, 150}, {10, 136}, {27, 160}, {15, 158},
-    {25, 154}, {11, 141}, {7, 134}, {22, 137}, {20, 146}, {24, 138}, {18, 145}, {16, 148}};
-#else       /* the GameCube has its own order in the source */
-static const struct { signed char number; } roster[] = {{12}, {21}, {0}, {4}, {30}, {1}, {3}, {14}, {8}, {23}, {11}, {19}, {6}, {5}, {10}, {27}, {15}, {25}, {9}, {7}, {22}, {31}, {20}, {24}, {18}, {16}};
-#endif
-enum { ROSTER = sizeof roster / sizeof *roster, SOURCE_ROSTER = 27 };
+/* The fighters to choose from, in the order of the source's own table, which ends with a random one's place. */
+static const signed char roster[] = {12, 21, 0, 4, 30, 1, 3, 14, 8, 23, 11, 19, 6, 5, 10, 27, 15, 25, 9, 7, 22, 31, 20, 24, 18, 16};
+enum { ROSTER = sizeof roster, SOURCE_ROSTER = 27 };
 typedef struct Entry { int number, voice; const char* texts[8]; } Entry;
 extern Entry pselect_char_tbl[SOURCE_ROSTER];
 
-static void order_roster(void) {
+/* The PS2 says the names from a bank of its own. */
+static void name_voices(void) {
 #ifdef MKD_PS2
-    Entry old[SOURCE_ROSTER];
-    memcpy(old, pselect_char_tbl, sizeof old);
-    if (old[0].number == roster[0].number) return;
-    for (int i = 0; i < ROSTER; i++) for (int k = 0; k < SOURCE_ROSTER; k++) if (old[k].number == roster[i].number) {
-        pselect_char_tbl[i] = old[k];
-        pselect_char_tbl[i].voice = 0x10000 | roster[i].voice;
-    }
+    static const unsigned char voices[] = {[0] = 153, [1] = 135, [3] = 157, [4] = 149, [5] = 150, [6] = 139, [7] = 134, [8] = 155, [9] = 147, [10] = 136, [11] = 141, [12] = 144,
+        [14] = 140, [15] = 158, [16] = 148, [18] = 145, [19] = 143, [20] = 146, [21] = 142, [22] = 137, [23] = 152, [24] = 138, [25] = 154, [27] = 160};
+    for (int i = 0; i < SOURCE_ROSTER; i++) { int n = pselect_char_tbl[i].number; if (n >= 0 && n < (int)sizeof voices && voices[n]) pselect_char_tbl[i].voice = 0x10000 | voices[n]; }
 #endif
 }
 
@@ -93,7 +83,7 @@ void menu_start(int against_computer) {
     reset_game_state();
     memset(&gp_data, 0, sizeof gp_data);
     default_char_bits.value = default_alt_char_bits.value = default_bgnd_bits.value = 0;
-    for (int i = 0; i < ROSTER; i++) default_char_bits.value |= 1ull << roster[i].number;     /* the console has some to be won in Konquest */
+    for (int i = 0; i < ROSTER; i++) default_char_bits.value |= 1ull << roster[i];     /* the console has some to be won in Konquest */
     default_alt_char_bits = default_char_bits;
     default_bgnd_bits.value = (1ull << ARENAS) - 1;
     mode_of_play = against_computer ? 0 : 1;
@@ -108,7 +98,7 @@ void menu_start(int against_computer) {
         g_game_info.pads[i].flag_bits.connected = 1;
         bind_player_to_port(p, i);
     }
-    order_roster();
+    name_voices();
     init_screen_engine();
     init_bet_info_struct();
     init_sounds();
@@ -117,7 +107,7 @@ void menu_start(int against_computer) {
 }
 
 /* The game leaves the select screen: note what was chosen. */
-static int another_fighter(int than) { int f; do f = roster[randu0(ROSTER) % ROSTER].number; while (f == than); return f; }
+static int another_fighter(int than) { int f; do f = roster[randu0(ROSTER) % ROSTER]; while (f == than); return f; }
 
 void menu_next_opponent(MenuChoice* now) {
     for (int i = 0; i < 2; i++) if (now->computer[i]) { now->fighter[i] = another_fighter(now->fighter[!i]); now->look[i] = 0; }

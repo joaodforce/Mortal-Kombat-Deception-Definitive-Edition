@@ -217,6 +217,7 @@ static void section(u8* s, uint32_t size) {
     uint32_t count = big(s + 16);
     if (28 + (size_t)count * 16 > size) { complain("has items outside of it", "a section"); return; }
     words(s, s + 28 + count * 16);
+    s[8] = 1;       /* always 0 on the disc: tells the game whose files these are */
     const char* names = (const char*)s + 28 + count * 16;
     for (uint32_t i = 0; i < count; i++) {
         uint32_t item[4]; memcpy(item, s + 28 + i * 16, 16);

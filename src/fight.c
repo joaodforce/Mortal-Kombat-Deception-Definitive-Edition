@@ -165,14 +165,15 @@ void fight_step(void) {
     stage_publish();
 }
 
-/* For tests: MKD_FINISH=who,kind has fighter who (0 or 1) win quickly and then do finish move kind (1, 2, or 3 on oneself; 0 leaves it to the buttons). */
+/* For tests: MKD_FINISH=who,kind[,wait] has fighter who (0 or 1) win quickly and then do finish move kind (1, 2, or 3 on oneself; 0 leaves it to the buttons), after so
+   many ticks: at 0 the camera may still be on its way round, and the move's own starts from there. */
 static void finish_for_tests(void) {
-    static int who = -1, kind;
+    static int who = -1, kind, wait, since;
     extern int f_fatality_available, f_fatality_was_done;
     extern float xz_distance_between_players(void);
     extern float start_fatality(void), start_2nd_fatality(void), start_suicide(void);
     PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
-    if (who == -1) { who = -2; if (getenv("MKD_FINISH")) sscanf(getenv("MKD_FINISH"), "%d,%d", &who, &kind); }
+    if (who == -1) { who = -2; if (getenv("MKD_FINISH")) sscanf(getenv("MKD_FINISH"), "%d,%d,%d", &who, &kind, &wait); }
     if (who < 0) return;
     if (p[!who]->life > 0.03f) p[!who]->life = 0.03f;
     if (p[who]->life < 0.5f) p[who]->life = 0.5f;
@@ -181,6 +182,8 @@ static void finish_for_tests(void) {
         printf("finish now: tick %d, %.2f apart\n", exec_tick_ctr, sqrtf(xz_distance_between_players())); return; }
     int by = kind == 3 ? !who : who;
     if (p[!who]->pdata->state != 0x4203) return;
+    if (since == 0) since = exec_tick_ctr;
+    if (exec_tick_ctr - since < wait) return;
     printf("finish move %d by %d\n", kind, by); finishing_since = exec_tick_ctr;
     f_fatality_was_done = 1;
     xfer_proc(p[by]->idle_proc, kind == 1 ? start_fatality : kind == 2 ? start_2nd_fatality : start_suicide);

@@ -3,7 +3,8 @@
 
     ./setup.py --gamecube GAME [--ps2 GAME]
 
-The GameCube disc is enough to play. With the PS2 disc too, models, pictures, sounds and scripts come from that one.
+The GameCube disc is enough to play. With the PS2 disc too, models, pictures, sounds and scripts come from that one,
+and only Goro and Shao Kahn, who are not on it, from the GameCube's.
 GAME is your own copy of the USA disc: a disc image (.iso, .gcm, .ciso, .rvz for the GameCube, .iso for the PS2) or an
 archive (.7z, .zip) with one inside. Nothing is changed in either file.
 
@@ -52,6 +53,10 @@ PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_pr
 GAMECUBE_FILES = [f for f in PS2_FILES if f != 'permanent_strings'] + ['goro', 'goro_alt', 'shaokahn', 'shaokahn_alt']
 GAMECUBE_SOUNDS = [f for f in PS2_SOUNDS if not re.fullmatch(r'music_tune_.*|music_boss_fight|konq_..\d_mission|announcr_names|fighter_(hotaru|jade|raiden)', f)] + [
     'c_goro', 'c_shao_kahn', 'fighter_goro', 'fighter_sk', 'shell_music']
+
+BOSS_FILES = '''goro goro_alt shaokahn shaokahn_alt misc_anims_list fatalityanims pselect screen_engine dairou dairou_alt kenshi
+    kenshi_alt subzero subzero_alt'''.split()        # all that tools/bosses.py looks into
+BOSS_SOUNDS = 'c_goro c_shao_kahn fighter_goro fighter_sk announcr'.split()
 
 def say(text): print('==', text, flush=True)
 def stop(text): sys.exit('setup: ' + text)
@@ -122,16 +127,18 @@ def empty_data():
         for f in os.listdir(path(folder)):
             if f.endswith(('.ssf', '.bank')) or f == 'gamecube': os.remove(path(folder, f))
 
-def files_from_gamecube(image, folder):
-    dtk = path('game/build/tools/dtk'); converter = os.path.join(folder, 'converter'); art = os.path.join(folder, 'art'); sounds = os.path.join(folder, 'sounds')
-    say('reading models, textures and scripts from the GameCube disc')
-    empty_data(); os.mkdir(art); os.mkdir(sounds)
+def convert_from_gamecube(image, folder, files, sounds, to):
+    dtk = path('game/build/tools/dtk'); converter = os.path.join(folder, 'converter'); art = os.path.join(folder, 'art'); banks = os.path.join(folder, 'banks')
+    os.mkdir(art); os.mkdir(banks); os.makedirs(os.path.join(to, 'sound'), exist_ok=True)
     run('clang', '-O2', '-Wno-four-char-constants', 'tools/gamecube.c', '-o', converter)
-    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/art/{f}.ssf' for f in GAMECUBE_FILES), art)
-    for f in GAMECUBE_FILES: run(converter, os.path.join(art, f + '.ssf'), path('data', f + '.ssf'))
-    say('reading sounds and music from the GameCube disc')
-    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/sndsgc/{f}.{end}' for f in GAMECUBE_SOUNDS for end in ('msg', 'mbg')), sounds)
-    run(sys.executable, 'tools/gamecube_sounds.py', sounds, path('data/sound'))
+    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/art/{f}.ssf' for f in files), art)
+    for f in files: run(converter, os.path.join(art, f + '.ssf'), os.path.join(to, f + '.ssf'))
+    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/sndsgc/{f}.{end}' for f in sounds for end in ('msg', 'mbg')), banks)
+    run(sys.executable, 'tools/gamecube_sounds.py', banks, os.path.join(to, 'sound'))
+
+def files_from_gamecube(image, folder):
+    say('reading models, textures, scripts, sounds and music from the GameCube disc')
+    empty_data(); convert_from_gamecube(image, folder, GAMECUBE_FILES, GAMECUBE_SOUNDS, path('data'))
     os.makedirs(path('geninclude/src/runtime'), exist_ok=True)      # the source has the disc's list of files; the port wants to go through it
     s = open(path('game/src/runtime/mk_fileinfo_data.inc')).read()
     tables = re.findall(r'^const MkFileEntry (\w+_file_table)\[', s, re.M)
@@ -167,7 +174,7 @@ class Iso:
         return at[0] * 2048, at[1]
     def read(self, start, size): self.f.seek(start); return self.f.read(size)
 
-def from_ps2(image, folder):
+def from_ps2(image, folder, bosses):
     iso = Iso(image); elf = iso.read(*iso.find('SLUS_208.81'))
     if sha1(elf) != PS2_ELF: stop('that is not the USA PS2 disc (SLUS-20881)')
     say('reading models, textures and scripts from the PS2 disc')
@@ -189,6 +196,8 @@ def from_ps2(image, folder):
     run(sys.executable, 'tools/file_tables.py', parts[0], 'game/include/runtime/mk_fileinfo.h',
         'geninclude/src/runtime/mk_fileinfo_data.inc', stdout=subprocess.DEVNULL)
     run(sys.executable, 'tools/sounds.py', *parts, *PS2_SOUNDS, stdout=subprocess.DEVNULL)
+    say('adding Goro and Shao Kahn')
+    run(sys.executable, 'tools/bosses.py', bosses, os.path.join(bosses, 'sound'), 'geninclude', 'data')
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -199,8 +208,10 @@ def main():
         image = disc_image(a.gamecube, ('.iso', '.gcm', '.ciso', '.rvz'), folder)
         program_from_gamecube(image); host_imports()
         if a.ps2:
-            for f in os.listdir(folder): os.remove(os.path.join(folder, f))     # a disc image is large; keep one at a time
-            from_ps2(disc_image(a.ps2, ('.iso',), folder), folder)
+            say('reading Goro and Shao Kahn from the GameCube disc')
+            bosses = os.path.join(folder, 'bosses'); convert_from_gamecube(image, folder, BOSS_FILES, BOSS_SOUNDS, bosses)
+            if os.path.dirname(image) == folder: os.remove(image)       # a disc image is large; keep one at a time
+            from_ps2(disc_image(a.ps2, ('.iso',), folder), folder, bosses)
         else: files_from_gamecube(image, folder)
     say('ready: now run ./build.sh')
 

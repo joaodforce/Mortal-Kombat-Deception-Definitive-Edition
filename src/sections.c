@@ -146,11 +146,7 @@ void load_art_section_by_name(int handle, const char* name) { MkFileInfo* i = fi
 void load_art_section_by_name_async(int handle, const char* name) { load_art_section_by_name(handle, name); }
 void add_art_section_by_name_async(int handle, const char* name) { MkFileInfo* i = find_section_by_name(name); if (i) add_art_section(handle, i); }
 
-#ifdef MKD_PS2
-enum { from_gamecube = 0 };
-#else
-enum { from_gamecube = 1 };
-#endif
+static int from_gamecube(Section* s) { return ((unsigned int*)s->data)[2]; }     /* tools/gamecube.c says so in there */
 
 int add_anim_section_async(int handle, MkFileInfo* info, AnimScript** table, int again, int clear) {
     int n = again ? 0 : is_section_loading_or_loaded(handle, info);
@@ -162,7 +158,7 @@ int add_anim_section_async(int handle, MkFileInfo* info, AnimScript** table, int
     if (s == 0 || table == 0) return 0;
     for (int i = 0, to = 0; i < s->count; i++) {
         AnimScript* a = s->members[i].size ? (AnimScript*)(s->data + s->members[i].offset) : 0;
-        if (faces < 0 && i == 48 && !strncmp(member_name(s->data, s->members, s->count, i), "FACE_REST", 9) && !from_gamecube) { faces = i; table[to++] = 0; }
+        if (faces < 0 && i == 48 && !strncmp(member_name(s->data, s->members, s->count, i), "FACE_REST", 9) && !from_gamecube(s)) { faces = i; table[to++] = 0; }
         if (a) a->palette_index = to;
         table[to++] = a;
     }
@@ -284,6 +280,13 @@ void load_art_section_language(int handle, MkFileInfo* info) { load_art_section(
 void add_art_section_by_name_async_language(int handle, const char* name) { add_art_section_by_name_async(handle, name); }
 
 /* The game's own effects are not drawn yet; the picture tables are kept so its code can go through the motions. */
+/* The GameCube's lightning in the portal's sky is on plain blue, without any alpha: only what is not blue is lightning. */
+static void clear_blue(RwTexture* t) {
+    unsigned char* p = t->raster ? t->raster->unk04 : 0; int count = p ? t->raster->unk0C * t->raster->unk10 : 0, blue = 0;
+    for (int i = 0; i < count; i++) { if (p[i * 4 + 3] != 255) return; blue += p[i * 4] < 40 && p[i * 4 + 1] < 40 && p[i * 4 + 2] > 190; }
+    if (blue * 3 < count || count == 0) return;
+    for (int i = 0; i < count; i++) { int light = p[i * 4] > p[i * 4 + 1] ? p[i * 4] : p[i * 4 + 1]; p[i * 4 + 3] = light < 24 ? 0 : (light - 24) * 255 / 231; }
+}
 static AniTextureControl* wiff(Section* s, int i) {
     AniTextureControl* c;
     int *head, first = 0;
@@ -295,7 +298,11 @@ static AniTextureControl* wiff(Section* s, int i) {
     first += head[1];
     set_ani_texture_framerate(c, 1.0f);
     for (int f = 0; f < head[0]; f++) {
-        RwTexture* t = first < s->count ? s->textures[first] ? s->textures[first] : (s->textures[first] = read_texture_and_alpha(s->data, s->members, first, from_gamecube && head[2])) : 0;
+        RwTexture* t = first < s->count ? s->textures[first] : 0;
+        if (t == 0 && first < s->count) {
+            t = s->textures[first] = read_texture_and_alpha(s->data, s->members, first, from_gamecube(s) && head[2]);
+            if (t && from_gamecube(s) && !head[2]) clear_blue(t);
+        }
         first++;
         if (t == 0) { destroy_ani_texture_control(c); return 0; }
         set_ani_texture_numframes(c, f + 1);

@@ -77,10 +77,12 @@ void number_functions_as_ps2(void) {
     return;      /* the GameCube's own scripts use the source's numbers */
 #endif
     if (done++) return;
+    ScriptEntryFn others[16]; int count = 0;        /* the PS2 lacks these; Goro's and Shao Kahn's scripts have them at the end (tools/bosses.py) */
     for (int n = 1; n + by <= number_of_script_functions; n++) {
-        while (s < 10 && steps[s][0] <= n) by = steps[s++][1];
+        while (s < 10 && steps[s][0] <= n) for (int to = steps[s++][1]; by < to; by++) others[count++] = script_callable_function_table[n + by - 1];
         if (n + by <= number_of_script_functions) script_callable_function_table[n - 1] = script_callable_function_table[n + by - 1];
     }
+    for (int i = 0; i < count; i++) script_callable_function_table[number_of_script_functions - count + i] = others[i];
 }
 
 void native_script_trace(ScriptSlot* slot, const char* function, unsigned int id, ScriptRawArgs* args) {

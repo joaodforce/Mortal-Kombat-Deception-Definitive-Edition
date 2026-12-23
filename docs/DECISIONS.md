@@ -53,9 +53,10 @@ The GameCube disc is enough to play. If you add the PS2 disc, its files take ove
 | Data tables inside the program (moves, reactions, text) | GameCube | GameCube |
 | Models, textures, animations, scripts, menus | GameCube | PS2 |
 | Sound and music, and their tables | GameCube | PS2 |
-| Fighters | 24, and Goro and Shao Kahn | 24 |
+| Goro and Shao Kahn | GameCube | GameCube |
+| Character select | GameCube | GameCube layout, PS2 pictures |
 
-`setup.py` leaves a marker in `data/`, and `build.sh` then builds for that disc. The two discs number their files, sounds and script functions differently, so one program cannot take files from both.
+`setup.py` leaves a marker in `data/`, and `build.sh` then builds for that disc. The two discs number their files, sounds and script functions differently, so one program cannot simply take files from both.
 
 `tools/gamecube.c` turns the numbers in the GameCube's files around once, at setup, because that console stores them the other way round. Textures and model corners keep the GameCube's layout and are unpacked while loading (`src/gctexture.c`, `src/gcmesh.c`). `tools/gamecube_sounds.py` rearranges the sound banks; the sounds stay in the GameCube's own compression.
 
@@ -66,6 +67,15 @@ We compared the two sets of files. Of about 23,000 animations, 21,935 are exactl
 - The rubble on Falling Cliffs is orange, where the PS2 has grey.
 
 The GameCube's code reads one row past a table when Goro strikes while turned around. We added the row the console found there.
+
+### Goro and Shao Kahn beside the PS2's fighters
+
+The PS2 disc does not have them. We compared every script that both discs have, word by word, and that showed which numbers differ: script functions, sounds, sound banks and one column of the move lists. `tools/bosses.py` changes those numbers once, at setup, and adds the two to the PS2's files. The game itself has no special case for them.
+
+- Their models, animations and voices are the GameCube's, so their textures are a little softer than the others'.
+- The announcer's lines for them come from the GameCube too.
+- Character select uses the GameCube's layout, because the PS2's has 24 places and this one has 27: the two of them and a random fighter. Pictures come from the PS2 wherever it has the same one. The fighters are in the GameCube's order.
+- Three finishing moves have another version for when Goro is the loser: one each of Dairou's, Kenshi's and Sub-Zero's. Those come from the GameCube. Its other small changes to scripts stay out, so the PS2's 24 fighters play as they do on the PS2.
 
 ## How setup works
 
@@ -147,12 +157,12 @@ In the Beetle Lair, the corridor behind the closed door runs behind the windows 
 
 ## Menus and the computer opponent
 
-Both are the game's own code. The menu engine reads the disc's screen files, so layout, letters, pictures and sounds are the disc's. The PS2 and GameCube versions order the fighters differently, and each build uses its own disc's order.
+Both are the game's own code. The menu engine reads the disc's screen files, so layout, letters, pictures and sounds are the disc's. Character select is the exception: it has [the GameCube's layout](#goro-and-shao-kahn-beside-the-ps2s-fighters) with either disc.
 
 - Menus were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Over a fight, the dimming covers the full width.
 - The PS2 shows its opponent tower between fights. Until that is ported, a win leads straight to the next opponent, in a random arena, and the computer gets harder as it would up the tower.
 - We compared one fight with an idle player against the PS2 version at the default difficulty. The computer took health at about the same pace: a quarter to a half in 40 seconds.
-- All 24 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
+- All 26 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
 - Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
 
 ## Controls
@@ -161,11 +171,10 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
 ## What is missing
 
-- **Goro and Shao Kahn** when the PS2 files are used.
 - **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
 - **Game:** the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
 - **Player profiles:** "main menu" in the pause menu goes back to character select for now.
-- **Compared with the PS2 version:** all 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
+- **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
 
 ## Working on it
 
