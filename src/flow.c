@@ -83,7 +83,11 @@ extern int screen_width, screen_height;
 static OUTLIVES float wide;     /* the window's shape */
 
 int flow_is_puzzle(void) { return puzzle; }
-float flow_shape(void) { return wide_screen ? 0 : (float)screen_width / screen_height; }
+/* The game's own code asks how wide the picture is, and not only to draw: in Chess and in Puzzle's fatalities things wait until they are off
+   it. Two players' windows can differ, a MacBook's from a television's, so online both get a 16:9 picture. */
+static OUTLIVES int together;       /* two computers play this */
+static float shape_now(void) { return together ? 16 / 9.0f : wide; }
+float flow_shape(void) { return wide_screen && !together ? 0 : (float)screen_width / screen_height; }
 int menu_running(void) { return !only_fights && !in_3d; }
 int flow_place(void) {
     return running == p_attract_mode ? PLACE_TITLE : running == p_krypt_mode ? PLACE_KRYPT : running == p_mk_chess || running == p_mk_chess_continue ? PLACE_CHESS
@@ -91,7 +95,7 @@ int flow_place(void) {
 }
 int flow_changed(void) { int c = changed; changed = 0; return c; }
 
-void native_wide_screen(int on) { wide_screen = on; screen_shape(on ? wide : 4 / 3.0f); }
+void native_wide_screen(int on) { wide_screen = on; screen_shape(on ? shape_now() : 4 / 3.0f); }
 
 static float p_wait(void) { return 1000.0f; }
 void gamelogic_jump(int mode, MainProcEntryFn entry) {
@@ -124,7 +128,7 @@ static void begin(MainProcEntryFn entry) {
     wide_screen = in_3d || entry == p_champion_screen || entry == p_konquest_ending;
     if (renderer_height()) wide = (float)renderer_width() / renderer_height();      /* the window may have changed */
     int fills = fills_screen(entry);
-    screen_shape(wide_screen ? wide : fills ? fminf(wide, 16 / 9.0f) : 4 / 3.0f);      /* before anything is placed on it */
+    screen_shape(wide_screen ? shape_now() : fills ? fminf(shape_now(), 16 / 9.0f) : 4 / 3.0f);      /* before anything is placed on it */
     menus_fill(fills);
     online_page_wanted(entry == p_online_page);
     init_screen_engine();
@@ -147,7 +151,6 @@ void filter_turn(void) {
 }
 
 /* ---- online ---- */
-static OUTLIVES int together;       /* two computers play this */
 static OUTLIVES int left;
 
 void flow_rules(OnlineRules* r) {

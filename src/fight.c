@@ -188,7 +188,7 @@ int picture_shows(const RwSphere* s, float margin) {
     return x - z * w <= (s->radius + margin) * sqrtf(1 + w * w) && y - z * h <= s->radius * sqrtf(1 + h * h);
 }
 
-extern void particles_tick(void), flow_step(void), sprites_behind(void);
+extern void arena_tick(void), particles_tick(void), flow_step(void), sprites_behind(void);
 
 /* The game's lists keep an entry for a thing that is gone until somebody walks along them. Its main loop did that for the list
    of everything, and its drawing for the particles. There are 16384 entries, and a long arcade run used them all up. */
@@ -233,6 +233,7 @@ void fight_step(void) {
     if (ck_mcard_msg()) mcard_msg_handler();     /* a question that stops everything else */
     if (!g_game_info.flag_bits.controller_disable_guard) unstack_switches();
     mkproc_dispatch();
+    arena_tick();
     if (getenv("MKD_WHERE")) tour_where();
     if (camera_mat && Camera) RwFrameUpdateObjects(Camera->object.object.parent);       /* moves with a camera of their own write its place straight in; particles look it up to face it */
     _rwFrameSyncDirty();
