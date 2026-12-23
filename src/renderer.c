@@ -281,8 +281,9 @@ static int start_picture(void) {
     p.fragment_shader = shader("floor_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
     if (!p.vertex_shader || !p.fragment_shader) return fail("shaders");
     floor_pipelines[hdr] = SDL_CreateGPUGraphicsPipeline(gpu, &p);
+    p.vertex_shader = shader("marks_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
     p.fragment_shader = shader("marks_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
-    if (!p.fragment_shader) return fail("shaders");
+    if (!p.vertex_shader || !p.fragment_shader) return fail("shaders");
     ground_pipelines[hdr] = SDL_CreateGPUGraphicsPipeline(gpu, &p);
     return floor_pipelines[hdr] && ground_pipelines[hdr] ? 1 : fail("shadows");
 }

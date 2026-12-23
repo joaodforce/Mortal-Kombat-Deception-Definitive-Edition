@@ -1006,6 +1006,57 @@ static const char marks_fragment_text[] =
 "}\n";
 #endif
 #ifdef _WIN32
+static const unsigned int marks_vertex_spirv[] = {119734787,65536,524299,42,0,131089,1,393227,1,1280527431,1685353262,808793134,0,196622,0,1,458767,0,4,1852399981,0,13,27,196611,2,450,262149,4,1852399981,0,393221,11,1348430951,1700164197,2019914866,0,393222,11,0,1348430951,1953067887,7237481,458758,11,1,1348430951,1953393007,1702521171,0,458758,11,2,1130327143,1148217708,1635021673,6644590,458758,11,3,1130327143,1147956341,1635021673,6644590,196613,13,0,262149,19,1869573190,114,262150,19,0,28790,327686,19,1,1852993379,29285,196613,21,102,393221,27,1449094247,1702130277,1684949368,30821,196679,11,2,327752,11,0,11,0,327752,11,1,11,1,327752,11,2,11,3,327752,11,3,11,4,262215,18,6,16,196679,19,2,262216,19,0,5,327752,19,0,7,16,327752,19,0,35,0,327752,19,1,35,64,262215,21,33,0,262215,21,34,1,262215,27,11,42,131091,2,196641,3,2,196630,6,32,262167,7,6,4,262165,8,32,0,262187,8,9,1,262172,10,6,9,393246,11,7,6,10,10,262176,12,3,11,262203,12,13,3,262165,14,32,1,262187,14,15,0,262168,16,7,4,262187,8,17,4,262172,18,7,17,262174,19,16,18,262176,20,2,19,262203,20,21,2,262176,22,2,16,262187,14,25,1,262176,26,1,14,262203,26,27,1,262176,30,2,7,262187,6,34,1065353216,262176,40,3,7,327734,2,4,0,3,131320,5,327745,22,23,21,15,262205,16,24,23,262205,14,28,27,393281,30,31,21,25,28,262205,7,32,31,327761,6,35,32,0,327761,6,36,32,1,327761,6,37,32,2,458832,7,38,35,36,37,34,327825,7,39,24,38,327745,40,41,13,15,196670,41,39,65789,65592};
+static const char marks_vertex_text[] =
+"cbuffer Floor : register(b0, space1)\n"
+"{\n"
+"    row_major float4x4 f_vp : packoffset(c0);\n"
+"    float4 f_corner[4] : packoffset(c4);\n"
+"};\n"
+"static float4 gl_Position;\n"
+"static int gl_VertexIndex;\n"
+"struct SPIRV_Cross_Input\n"
+"{\n"
+"    uint gl_VertexIndex : SV_VertexID;\n"
+"};\n"
+"struct SPIRV_Cross_Output\n"
+"{\n"
+"    float4 gl_Position : SV_Position;\n"
+"};\n"
+"void vert_main()\n"
+"{\n"
+"    gl_Position = mul(float4(f_corner[gl_VertexIndex].xyz, 1.0f), f_vp);\n"
+"}\n"
+"SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)\n"
+"{\n"
+"    gl_VertexIndex = int(stage_input.gl_VertexIndex);\n"
+"    vert_main();\n"
+"    SPIRV_Cross_Output stage_output;\n"
+"    stage_output.gl_Position = gl_Position;\n"
+"    return stage_output;\n"
+"}\n";
+#else
+static const char marks_vertex_text[] =
+"#include <metal_stdlib>\n"
+"#include <simd/simd.h>\n"
+"using namespace metal;\n"
+"struct Floor\n"
+"{\n"
+"    float4x4 vp;\n"
+"    float4 corner[4];\n"
+"};\n"
+"struct main0_out\n"
+"{\n"
+"    float4 gl_Position [[position]];\n"
+"};\n"
+"vertex main0_out main0(constant Floor& f [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])\n"
+"{\n"
+"    main0_out out = {};\n"
+"    out.gl_Position = f.vp * float4(f.corner[int(gl_VertexIndex)].xyz, 1.0);\n"
+"    return out;\n"
+"}\n";
+#endif
+#ifdef _WIN32
 static const unsigned int outline_fragment_spirv[] = {119734787,65536,524299,12,0,131089,1,393227,1,1280527431,1685353262,808793134,0,196622,0,1,393231,4,4,1852399981,0,9,196624,4,7,196611,2,450,262149,4,1852399981,0,262149,9,1970496882,29804,262215,9,30,0,131091,2,196641,3,2,196630,6,32,262167,7,6,4,262176,8,3,7,262203,8,9,3,262187,6,10,1065353216,458796,7,11,10,10,10,10,327734,2,4,0,3,131320,5,196670,9,11,65789,65592};
 static const char outline_fragment_text[] =
 "static float4 result;\n"
@@ -3334,6 +3385,11 @@ static const struct { const char *name, *text; size_t text_size; const unsigned 
     {"marks_fragment", marks_fragment_text, sizeof marks_fragment_text,
 #ifdef _WIN32
      marks_fragment_spirv, sizeof marks_fragment_spirv
+#endif
+    },
+    {"marks_vertex", marks_vertex_text, sizeof marks_vertex_text,
+#ifdef _WIN32
+     marks_vertex_spirv, sizeof marks_vertex_spirv
 #endif
     },
     {"outline_fragment", outline_fragment_text, sizeof outline_fragment_text,
