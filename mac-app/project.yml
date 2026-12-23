@@ -10,6 +10,7 @@ targets:
       - path: empty.c
       - {path: ../data, type: folder, buildPhase: resources}
       - {path: ../icons/mkd.icns, buildPhase: resources}
+      - {path: ../mkdnet, optional: true, buildPhase: {copyFiles: {destination: wrapper, subpath: Contents/Helpers}}, attributes: [CodeSignOnCopy]}
     info:
       path: Info.plist
       properties:

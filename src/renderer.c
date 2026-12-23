@@ -281,8 +281,9 @@ static int start_picture(void) {
     p.fragment_shader = shader("floor_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
     if (!p.vertex_shader || !p.fragment_shader) return fail("shaders");
     floor_pipelines[hdr] = SDL_CreateGPUGraphicsPipeline(gpu, &p);
+    p.vertex_shader = shader("marks_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
     p.fragment_shader = shader("marks_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
-    if (!p.fragment_shader) return fail("shaders");
+    if (!p.vertex_shader || !p.fragment_shader) return fail("shaders");
     ground_pipelines[hdr] = SDL_CreateGPUGraphicsPipeline(gpu, &p);
     return floor_pipelines[hdr] && ground_pipelines[hdr] ? 1 : fail("shadows");
 }
@@ -1102,16 +1103,30 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
 static float level[4] = {122 / 128.0f, 14 / 255.0f};
 void renderer_deep_blacks(int on) { level[0] = on ? 1 : 122 / 128.0f; level[1] = on ? 0 : 14 / 255.0f; }
 
+#ifdef SDL_PLATFORM_TVOS
+enum { ASK_ROOM = 1 };
+#else
+enum { ASK_ROOM = 0 };
+#endif
 /* HDR: how strong the light brighter than white is, 0 for none. It is there only while the screen has room for it. */
 static float hdr_strength, screen_room = 1;
 static int film_on;
+static float square;
 void renderer_hdr(float strength) { hdr_strength = strength; }
+void renderer_hdr_square(float level) { square = level; }
+int renderer_bright(void) { return hdr; }
+int renderer_knows_room(void) { return !ASK_ROOM && !getenv("MKD_ASK_ROOM"); }
 static void follow_screen(void) {
     static float asked = -1;
     if (asked < 0) asked = getenv("MKD_ROOM") ? atof(getenv("MKD_ROOM")) : 0;      /* for tests without such a screen */
     int now = asked > 1 && !window && hdr_strength > 0;
     if (window && hdr_strength > 0) {
+#ifdef SDL_PLATFORM_TVOS
+        extern int tv_has_hdr(void);        /* topshelf.m; how bright the television gets, only the player can say */
+        screen_room = tv_has_hdr() ? hdr_room() : 1;
+#else
         screen_room = SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1);
+#endif
         now = screen_room > 1 && SDL_WindowSupportsGPUSwapchainComposition(gpu, window, SDL_GPU_SWAPCHAINCOMPOSITION_HDR_EXTENDED_LINEAR);
     }
     if (asked > 1) screen_room = asked;
@@ -1155,7 +1170,8 @@ static void finish(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFo
     SDL_SetGPUViewport(pass, &view);
     SDL_BindGPUGraphicsPipeline(pass, made[which]);
     SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
-    float how[8] = {level[0], level[1], 0, 0, film_on ? 0 : hdr_strength, screen_room, window ? SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1) : 1, format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM};
+    float how[12] = {level[0], level[1], 0, 0, film_on ? 0 : hdr_strength, screen_room, window ? SDL_GetFloatProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1) : 1, format == SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
+        view.x + view.w * 0.5f, view.y + view.h * 0.48f, view.h * 0.15f, square};
     SDL_PushGPUFragmentUniformData(c, 0, how, sizeof how);
     SDL_DrawGPUPrimitives(pass, 3, 1, 0, 0);
     SDL_EndGPURenderPass(pass);

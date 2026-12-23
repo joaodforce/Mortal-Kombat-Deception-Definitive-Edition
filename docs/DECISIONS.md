@@ -233,13 +233,14 @@ We also tried Real-ESRGAN, an AI model, on the 3,541 textures of fighters, arena
 
 ## HDR
 
-On a screen with room above white, HDR in Game Options, Video lets fire, sparks, sword trails, magic and the brightest highlights shine brighter than white. It is off by default; Stronger HDR makes them brighter still. Everything else keeps its brightness and colour.
+On a screen with room above white, HDR in Game Options, Video lets fire, sparks, sword trails, magic and the brightest highlights shine brighter than white. It is off by default. Turning it on opens a setup with seven strengths and an example of each. Everything else keeps its brightness and colour.
 
 - The original never went beyond white, so the port has to choose what shines. Nearly all its light effects are added to the picture instead of drawn over it, and what adds is light. The same rule covers all arenas and finishing moves, with no list to keep.
 - The picture is still mixed exactly as without HDR, in the same steps up to white. Its fourth channel, unused before, collects how much light was added at each dot, and what is drawn in front takes that away again. Letting the colours themselves go beyond white would be simpler, but smoke in front of a fire would then come out brighter than without HDR.
 - Only at the end does each dot get brighter, by that amount and by how bright it already is. So thin haze stays as it is, and the brightest dots approach the screen's limit without reaching it.
 - Videos stay as they are. With HDR off, or on a screen without room above white, the port draws as before.
-- It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. On an Apple TV, SDL has no HDR yet.
+- It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. 
+- SDL does not tell an Apple TV's HDR, and tvOS gives no usable brightness for the television. The port asks tvOS whether the television has HDR, and the setup asks the player to raise a square until it no longer stands out from the brightest white. The picture itself goes out the same way as on a Mac.
 
 ## One fix to the original picture
 
@@ -293,7 +294,7 @@ Game Options, Gameplay ends with four lines the original does not have, and a fi
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
 
-The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds four lines: [HDR](#hdr) with Stronger HDR, Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
+The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds three lines: [HDR](#hdr), Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
 
 ### The arcade tower
 
@@ -428,6 +429,17 @@ The GameCube version never went online. Its code has a few traces of the PS2's o
 - **Whose rules.** The host's: rounds, time, damage, blood, death traps, Skip Loading and Dark Fatalities. Volume and picture options stay your own, and so does your button configuration. Every fighter, outfit and arena is open to both. Nothing is saved, and no profile is used.
 - **Pausing and leaving** work as with two players on one computer. The pause menu's Main Menu ends the match for both.
 
+### Built-in Tailscale
+
+Many routers do not open a port, and some providers put many homes behind one address, where no setting helps. [Tailscale](https://tailscale.com) gets through both, and it is built in, so nobody has to install it.
+
+- It is a program of its own next to the game, `mkdnet` (`tailnet/main.go`, in Go), made with Tailscale's own library. It adds no network to the computer. The other machines on the player's Tailscale network reach one UDP port of it, and what arrives there goes only to the game, still encrypted by the game as well.
+- It runs only while the MK ONLINE page or a match is up, and ends with the game.
+- Signing in happens in the player's browser, on Tailscale's page. The game never sees a password. The computer's key for the network is kept in the `tailscale` folder next to the saves, and TAILSCALE SIGN OUT deletes it.
+- If you also have the Tailscale app, the game uses the built-in one once you are signed in there.
+- `tailnet/test.sh` and `tools/pair_tailnet.sh` test it on a made-up Tailscale network, without an account.
+- The Apple TV does not let an app start another program, so it is not there yet.
+
 ### Safety
 
 The code is public, so attackers can read it too. What we did about it:
@@ -440,12 +452,12 @@ The code is public, so attackers can read it too. What we did about it:
 
 None of this stops somebody from cheating with their own buttons, and the other player learns your internet address. There is no anti-cheat, on purpose: play with people you trust.
 
-If the router does not open the port, the game asks a public STUN server (Google's, else Cloudflare's) for the home's internet address, so that the invite is right for players who open the port by hand. Nothing else ever contacts a third party.
+If the router does not open the port, the game asks a public STUN server (Google's, else Cloudflare's) for the home's internet address, so that the invite is right for players who open the port by hand. The built-in Tailscale talks to Tailscale's servers, but only after you chose to sign in, and its reports to them (telemetry logs) are off. Nothing else ever contacts a third party.
 
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router. Both players need files from the same discs.
+- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router, and the built-in Tailscale has only met a made-up Tailscale network. Both players need files from the same discs.
 - **Konquest:** compared with the PS2 version side by side in one or two spots of each realm, by day. Nights, the insides of houses and the rest of the realms were not.
 - **Apple TV remote:** tested only with a made-up one, not yet by hand.
 - **Options:** screen brightness can be changed but does nothing.

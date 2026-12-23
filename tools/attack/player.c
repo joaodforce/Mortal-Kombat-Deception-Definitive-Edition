@@ -7,6 +7,7 @@ int net_invite(const char a[NET_WAYS][16], char c[NET_CODE]) { return 0; }
 int net_found(int i, char n[NET_NAME]) { return 0; } int net_join_found(int i) { return 0; } void net_close(void) {} int net_state(void) { return NET_TOGETHER; }
 void net_greeting(const uint8_t m[NET_HELLO]) {} uint64_t net_heard(void) { return 0; } uint64_t net_ns(void) { return SDL_GetTicksNS() * 50; } uint64_t net_ms(void) { return net_ns() / 1000000; }
 int net_own_address(char o[16]) { return 0; } int net_tailscale_address(char o[16]) { return 0; }
+int tailnet_state(void) { return 0; } int tailnet_address(char o[16]) { return 0; } void tailnet_end(void) {}
 void door_open(int p) {} void door_close(void) {} void door_wait(void) {} int door_state(void) { return 0; } int door_address(char o[16]) { return 0; }
 void agree(unsigned int a[3]) { a[0] = (unsigned)now * 3; a[1] = a[2] = 0; }
 void online_tick(const unsigned int b[2]) { if (b[0] > 65535 || b[1] > 65535) { puts("no buttons"); exit(1); } ticks++; }

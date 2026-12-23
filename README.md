@@ -10,7 +10,7 @@ Arcade mode, from the main menu up the opponent tower to the ending and credits,
 
 Konquest can be played from the first lesson to the ending, with its realms, quests, training, chests and krypt keys. It is new and has mostly been played by an automatic test, so expect rough edges. It needs a player profile: the first start offers to create one. Press Change style in the main menu to choose another, and set the one to start with under Profiles, View Profile.
 
-MK ONLINE in the main menu lets two players fight, or play Chess Kombat or Puzzle Kombat, straight from one computer to the other. There is no server. Whoever hosts gets an invite to send to the other player; on the same network, the host simply appears in the list. Both need the same version of the game, made from the same discs. Over the internet, the host's router has to let the game in. The game asks it to, and if that fails, forward UDP port 26004 to the host's computer. Only play with people you trust. [How it works](docs/DECISIONS.md#playing-online).
+MK ONLINE in the main menu lets two players fight, or play Chess Kombat or Puzzle Kombat, straight from one computer to the other. There is no server. Whoever hosts gets an invite to send to the other player; on the same network, the host simply appears in the list. Both need the same version of the game, made from the same discs. Over the internet, the host's router has to let the game in. The game asks it to, and if that fails, either forward UDP port 26004 to the host's computer, or choose TAILSCALE SIGN IN on both computers. For that you need a free [Tailscale](https://tailscale.com) account, and the other player has to be on your Tailscale network. You don't need to install Tailscale. Only play with people you trust. [How it works](docs/DECISIONS.md#playing-online).
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 
@@ -31,14 +31,16 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
 
    ```sh
    xcode-select --install
-   brew install sdl3 pkg-config
+   brew install sdl3 pkg-config go
    ```
 
    On Windows, install [MSYS2](https://www.msys2.org), open **MSYS2 CLANG64** from the Start menu, and do this and all later steps in that window:
 
    ```sh
-   pacman -S --needed git zsh mingw-w64-clang-x86_64-{clang,python,pkgconf,sdl3}
+   pacman -S --needed git zsh mingw-w64-clang-x86_64-{clang,python,pkgconf,sdl3,go}
    ```
+
+   Go is only for the built-in Tailscale, which helps two players find each other over the internet. The first build fetches Tailscale's code.
 
 2. Get this repository.
 
@@ -84,7 +86,7 @@ The textures are shown twice as fine, with smooth edges in place of jagged ones.
 
 ## HDR
 
-On an HDR screen, HDR in Game Options, Video makes fire, sparks and magic brighter than white. It is off at first. Stronger HDR makes them brighter still. The Apple TV does not have it yet.
+On an HDR screen, HDR in Game Options, Video makes fire, sparks and magic brighter than white. It is off at first. Turning it on opens a short setup, where you choose how bright they get. On an Apple TV it first asks how bright your television gets. To see the setup again, turn HDR off and on.
 
 ## Apple TV
 

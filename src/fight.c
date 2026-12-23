@@ -211,6 +211,7 @@ void fight_step(void) {
     exec_tick_ctr++;
     extern int flow_together(void); if (!flow_together()) held[0] |= shortcut_buttons();
     if (getenv("MKD_TOUR")) { unsigned int now = tour_buttons(); if (now != ~0u) held[0] = now; }
+    if (hdr_setup(held[0] | held[1]) == 0) held[0] = held[1] = 0;      /* its pages took them */
     if (!g_game_info.flag_bits.controller_disable_guard) game_tick_ctr++;       /* not while paused */
     if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */
     for (int i = 0; i < 2; i++) {
