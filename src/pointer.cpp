@@ -480,6 +480,7 @@ unsigned int remote_step(const Remote* r) {
     float to[2] = {r->x, r->y}, by[2] = {to[0] - last[0], to[1] - last[1]};
     bool up = to[0] == 0 && to[1] == 0, down_now = last[0] == 0 && last[1] == 0;
     memcpy(last, to, sizeof last);
+    if (!pointer_wanted()) { way[0] = way[1] = 0; pressed_last = false; still = 0; return 0; }      /* only where the finger is, so that a menu does not start with a jump */
     if (r->click) { b |= flow_place() == PLACE_TITLE ? PAD_START : PAD_3; still = STILL; }
     if (r->back) b |= pointer_back();
     if (r->start) b |= PAD_START;
