@@ -392,6 +392,13 @@ void native_button(int x, int y, int w, int h, int id) {
     part.sign[part.signs++].bit = 1u << id;
 }
 void native_board(int button) { part.board = button; part.board_left = 3; part.signs = 0; }
+static struct { int moved, click, back; } on_page;
+int pointer_page(float* x, float* y, int* click, int* back) {
+    int moved = on_page.moved;
+    *x = mouse_x; *y = mouse_y; *click = on_page.click; *back = on_page.back;
+    on_page.moved = on_page.click = on_page.back = 0;
+    return moved;
+}
 int pointer_at(float* x, float* y) { *x = mouse.x; *y = mouse.y; int m = nudged; nudged = false; return m; }
 
 static unsigned int part_click(void) {
@@ -468,6 +475,18 @@ unsigned int pointer_back(void) {
     return w ? w : BACK_BUTTON;
 }
 
+unsigned int pointer_usual_back(void) { return BACK_BUTTON; }
+
+unsigned int pointer_main(void) {
+    if (flow_place() == PLACE_TITLE) return PAD_START;
+    if (!screen_open()) return PAD_3;
+    Chain c;
+    bool takes = false, starts = false;
+    chosen_now(&c);
+    for (int i = 0; i < c.count; i++) { takes |= does_something(c.part[i], SE_EVT_CONFIRM); starts |= does_something(c.part[i], SE_EVT_START); }
+    return !takes && starts ? PAD_START : PAD_3;
+}
+
 /* The Apple TV's remote in the menus, as in Apple's own: a finger that moves on its touch surface takes the choice along, line by
    line, and stops at the ends of a list. The surface tells how far the finger is from where it came down, and 0 when it is up. */
 unsigned int remote_step(const Remote* r) {
@@ -520,6 +539,11 @@ unsigned int pointer_step(const Pointer* p) {
     if (part.left) part.left--;
     if (part.board_left) part.board_left--;
     if (p->moved || p->choose & 2) nudged = true;
+    if (controls_shown()) {
+        on_page.moved |= p->moved; on_page.click |= p->choose >> 1 & 1; on_page.back |= p->back >> 1 & 1;
+        moved = pressed = fresh = false; hold = 0; wheel_left = 0;
+        return 0;
+    }
     if (!pointer_wanted()) { moved = pressed = fresh = false; hold = 0; wheel_left = 0; return 0; }
     if (p->moved) moved = true;
     if (p->choose & 2) { pressed = true; moved = true; }

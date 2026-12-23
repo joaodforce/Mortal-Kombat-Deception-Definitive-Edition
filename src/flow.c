@@ -166,7 +166,7 @@ extern OUTLIVES int p1_use_temp_switch_map, p2_use_temp_switch_map;
 extern SwitchMapEntry p2_temp_switch_map[];
 void flow_keys(unsigned char keys[ONLINE_KEYS]) {
     for (int i = 0; i < ONLINE_KEYS; i++) {
-        unsigned int bit = p1_use_temp_switch_map ? p1_temp_switch_map[i].mask : p1_profile_status == 1 ? (unsigned int)p1_profile.common.switch_map[i] : default_switch_map[i].mask;
+        unsigned int bit = default_switch_map[i].mask;      /* src/input.c has already turned them into the original controller's */
         keys[i] = 0; for (int k = 0; k < 16; k++) if (bit & 1u << k) { keys[i] = (unsigned char)(k + 1); break; }
     }
 }
@@ -294,3 +294,18 @@ void flow_start(int with) {
     }
     begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with == 12 ? p_konquest_mode : with == 13 ? p_controller_config : with >= 9 ? p_pz_pselect : p_pselect);
 }
+
+extern int ok_to_join_in(void), pause_player;
+int flow_second(void) {
+    const PlyrInfo* two = &g_game_info.players[1];
+    if (together || g_game_info.feature_flags.powerbars_locked) return SECOND_NONE;
+    if (two->player_state == 1 || two->player_state == 2) return g_game_info.pads[1].player ? SECOND_HERE : SECOND_WAITS;
+    if (two->player_state == 0 && flow_place() == PLACE_FIGHT && !fight_paused() && ok_to_join_in()) return SECOND_MAY;
+    return g_game_info.pads[1].player && flow_place() == PLACE_FIGHT ? SECOND_HERE : SECOND_NONE;
+}
+/* The original shook only if the game's own page said so. A match online plays some ticks again, and those are not felt twice. */
+void native_rumble(int player, int strength, int ticks) {
+    extern void input_rumble(int player, int strength, int ticks);
+    if (together ? player == online_me() && !online_replays() : 1) input_rumble(together ? 0 : player, strength, ticks);
+}
+int flow_signs_for(void) { return !together && fight_paused() && pause_player == 1; }

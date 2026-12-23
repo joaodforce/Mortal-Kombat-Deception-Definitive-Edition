@@ -243,7 +243,11 @@ void* load_named_binary_block_from_file(int handle, int file, const char* name, 
 
 static RwTexture* picture(Section* s, int i) {
     if (s == 0 || (s->members[i].type & 0x3FFFFFFF) - 2 > 1) return 0;      /* 2 a picture, 3 a model's texture */
-    if (s->textures[i] == 0) s->textures[i] = read_texture(s->data, s->members, i);
+    if (s->textures[i] == 0) {
+        RwTexture* t = s->textures[i] = read_texture(s->data, s->members, i);
+        const char* name = member_name(s->data, s->members, s->count, i);
+        if (t && name && t->name[0] == 0) snprintf(t->name, sizeof t->name, "%s", name);       /* sprites.c knows the pictures of buttons by it */
+    }
     return s->textures[i];
 }
 /* A picture's id starts with its file's number on the disc, counted over all picture files. A slot rarely holds more than

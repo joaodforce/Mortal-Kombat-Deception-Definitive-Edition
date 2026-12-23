@@ -205,13 +205,18 @@ static void one_tick(void) {
     sound_ticked(); agree(a); sums[t] = a[0] ^ a[1] * 31;
     now++;
 }
+static int replaying;
+int online_replays(void) { return replaying; }
+int online_me(void) { return on ? me : 0; }
 static void go_back(void) {
     int from = wrong, to = now;
     if (from < 0) return;
     wrong = -1;
     if (!marking || !rewind_back(to - from)) { over("The two games no longer matched"); return; }
     sound_back(); renderer_went_back();
+    replaying = 1;
     for (now = from; now < to;) { if (now > from) rewind_mark(); one_tick(); }
+    replaying = 0;
     sound_settled();
     count.backs++; count.ticks += to - from; count.furthest = SDL_max(count.furthest, to - from);
 }

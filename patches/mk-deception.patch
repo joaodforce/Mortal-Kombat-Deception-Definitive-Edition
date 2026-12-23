@@ -385,6 +385,20 @@ index 028980a6..8349e6f7 100644
  extern PfxFieldDefinition parametric_fields[4];
  extern const int _num_render_fields;
  
+diff --git a/include/libmkparticle/gc_font.h b/include/libmkparticle/gc_font.h
+index c4ea0d74..0ad07370 100644
+--- a/include/libmkparticle/gc_font.h
++++ b/include/libmkparticle/gc_font.h
+@@ -12,6 +12,9 @@ typedef struct NativeFontQuad {
+     float v0;
+     float u1;
+     float v1;
++#ifdef MKD_NATIVE
++    int letter;
++#endif
+ } NativeFontQuad;
+ 
+ int nativefont_system_init(void);
 diff --git a/include/libmkparticle/pfx2d.h b/include/libmkparticle/pfx2d.h
 index 30ea9dc6..cc61198c 100644
 --- a/include/libmkparticle/pfx2d.h
@@ -987,7 +1001,7 @@ index 26a015c7..3f266ef7 100644
  
  #endif
 diff --git a/src/game/acb.c b/src/game/acb.c
-index e0c8d4de..3b64e80e 100644
+index e0c8d4de..124f2ccd 100644
 --- a/src/game/acb.c
 +++ b/src/game/acb.c
 @@ -26,7 +26,18 @@
@@ -1010,7 +1024,7 @@ index e0c8d4de..3b64e80e 100644
  static const char movelist_charmap[] = "lrRLYBAX...../.:.";
  #endif
  
-@@ -235,6 +246,44 @@ static void add_move_desc(int style_index, const char* name, const char* button_
+@@ -235,6 +246,48 @@ static void add_move_desc(int style_index, const char* name, const char* button_
      style->max_move++;
  }
  
@@ -1020,7 +1034,11 @@ index e0c8d4de..3b64e80e 100644
 +static void add_finishers(MovelistPdata* list) {
 +    extern int finisher_inputs(PlyrPdata* pdata, int which, int* directions, int* button, float* from, float* to);
 +    static const char* const names[2][3] = {{"FATALITY 1", "FATALITY 2", "HARA-KIRI"}, {"FATALITY AS NOOB", "FATALITY AS SMOKE", "HARA-KIRI"}};
-+    static const int attack_keys[] = {7, 4, 6, 5};      /* the four attacks' places in movelist_charmap */
++#ifdef MKD_PS2
++    static const char attack_letters[] = "YAXB";
++#else
++    static const char attack_letters[] = "BYAX";
++#endif
 +    static char inputs[3][32];
 +    int directions[12], button, half_screen_w;
 +    float from, to;
@@ -1033,7 +1051,7 @@ index e0c8d4de..3b64e80e 100644
 +            if (i > 0) *at++ = ',';
 +            *at++ = " /:({"[directions[i]];
 +        }
-+        *at++ = '+'; *at++ = movelist_charmap[attack_keys[button]];
++        *at++ = '+'; *at++ = attack_letters[button];
 +        *at = 0;
 +        /* every fatality has one of three: 0 to 2, 2 to 4 or 5 to 9 */
 +        add_move_desc(FINISHERS, names[list->plyr->pdata->character_id == 27][which],
@@ -1055,7 +1073,7 @@ index e0c8d4de..3b64e80e 100644
  static void init_movelist(MovelistPdata* movelist_pdata) {
      int row_count;
      int style_slot;
-@@ -262,6 +311,16 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
+@@ -262,6 +315,16 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
      move_table = table_container->move_table;
      if (move_table != 0) {
          row_count = get_row_count_for_table_by_pointer(cmo, move_table);
@@ -1072,7 +1090,7 @@ index e0c8d4de..3b64e80e 100644
          for (row_index = 0; row_index < row_count; row_index++) {
  #ifdef VERSION_GQNE5D
              row_rewrite_src = move_table[row_index].rewrite_src;
-@@ -316,6 +375,9 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
+@@ -316,6 +379,9 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
              named_pfx->y = screen_height - 0x188;
          }
      }
@@ -1629,7 +1647,7 @@ index 1b4d642f..18e1d55f 100644
  static const int forearm_l[] = {0x14, 0x16, 0x18, 0};
  static const int forearm_r[] = {0x15, 0x17, 0x19, 0};
 diff --git a/src/game/controller.c b/src/game/controller.c
-index dcd8311d..228bf0ac 100644
+index dcd8311d..a15166b0 100644
 --- a/src/game/controller.c
 +++ b/src/game/controller.c
 @@ -1,3 +1,4 @@
@@ -1672,6 +1690,38 @@ index dcd8311d..228bf0ac 100644
  
  void init_port_info_struct(void) {
      unsigned int i;
+@@ -275,7 +276,11 @@ void set_game_switch_map(PlyrInfo* player) {
+         if (*use_temp_map != 0) {
+             set_switch_map(player, temp_map);
+         } else {
++#ifdef MKD_NATIVE       /* the controls page has its own, see src/input.c */
++            set_default_switch_map(player);
++#else
+             set_profile_switch_map(player);
++#endif
+         }
+     } else if (*use_temp_map != 0) {
+         set_switch_map(player, temp_map);
+@@ -737,12 +742,19 @@ static void print_controller_message(int screen_oid, int player_x, int port_numb
+     string_center_xy(screen_oid, 0, get_string(0x23), player_x + 0xA0 + CONTROLLER_SCREEN_CENTER, 0xBE, 0);
+ }
+ 
++#ifdef MKD_NATIVE
++extern void native_rumble(int player, int strength, int ticks);      /* src/flow.c */
++#endif
+ void ck_rumble_controller(int player, int strength, int ticks) {
+     int game_state;
+     int port;
+     struct RumblePdata* pdata;
+ 
+     game_state = get_game_state();
++#ifdef MKD_NATIVE       /* whether a gamepad shakes is its owner's choice, and nothing the game keeps */
++    if ((player == 0 ? &g_game_info.plyr0 : &g_game_info.plyr1)->player_state == 2) native_rumble(player, strength, ticks);
++    return;
++#endif
+     if (player == 0) {
+         if (p1_rumble_on == 0) {
+             return;
 diff --git a/src/game/ejb.c b/src/game/ejb.c
 index b822ab90..3b827da4 100644
 --- a/src/game/ejb.c
@@ -5418,7 +5468,7 @@ index dcf701a0..c8b08579 100644
 +OUTLIVES StorageDevice storage_status[STORAGE_MAX_DEVICES];
 +OUTLIVES ProfileUnlockSummary gp_data;
 diff --git a/src/game/menu.c b/src/game/menu.c
-index c3c33b3b..44f8e4b5 100644
+index c3c33b3b..3deeb5bb 100644
 --- a/src/game/menu.c
 +++ b/src/game/menu.c
 @@ -1,3 +1,4 @@
@@ -5459,11 +5509,14 @@ index c3c33b3b..44f8e4b5 100644
  
  static ModeSelectPortrait portrait_list[] = {
      { "msel_goro.sec", 0x1E },
-@@ -606,7 +618,10 @@ static void cconfig_set_default(int player) {
+@@ -606,7 +618,13 @@ static void cconfig_set_default(int player) {
      }
  }
  
 -static float p_controller_config(void) {
++#ifdef MKD_NATIVE
++extern void controls_open(int in_game), controls_gone(void);
++#endif
 +#ifndef MKD_NATIVE
 +static
 +#endif
@@ -5471,7 +5524,27 @@ index c3c33b3b..44f8e4b5 100644
      PlyrInfo* p1;
      PlyrInfo* p2;
      struct ControllerConfigPdata* pdata;
-@@ -707,7 +722,10 @@ static float p_version_code(void) {
+@@ -636,6 +654,9 @@ static float p_controller_config(void) {
+     turn_controllers_on();
+     push_game_state(0xE);
+     target_game_mode = MENU_TARGET_IDLE;
++#ifdef MKD_NATIVE
++    controls_open(0);           /* a page of our own on this one's background, src/controls.c */
++#endif
+ 
+     while (target_game_mode == MENU_TARGET_IDLE) {
+         for (player = 0; player < 2; player++) {
+@@ -665,6 +686,9 @@ static float p_controller_config(void) {
+     }
+ 
+     wait_for_screen_close();
++#ifdef MKD_NATIVE
++    controls_gone();
++#endif
+     if (pdata->p1_save != 0) {
+         save_profile(0, 1);
+     }
+@@ -707,7 +731,10 @@ static float p_version_code(void) {
      return -1.0f;
  }
  
@@ -5483,7 +5556,7 @@ index c3c33b3b..44f8e4b5 100644
      GameSettings saved_settings;
      struct VersionCodePdata* version_pdata;
      struct OptionsSoundPdata* sound_pdata;
-@@ -1032,7 +1050,10 @@ static void pick_random_modesel_portrait(void) {
+@@ -1032,7 +1059,10 @@ static void pick_random_modesel_portrait(void) {
      add_art_section_by_name_async(0x90046, portrait_list[portrait].sec_name);
  }
  
@@ -5495,7 +5568,7 @@ index c3c33b3b..44f8e4b5 100644
      pick_random_modesel_portrait();
  
      start_controller_watcher();
-@@ -1071,6 +1092,10 @@ float p_main_menu(void) {
+@@ -1071,6 +1101,10 @@ float p_main_menu(void) {
      }
  
      check_for_2_profile_in_main();
@@ -5506,7 +5579,7 @@ index c3c33b3b..44f8e4b5 100644
  
      set_mode_of_play(0xD);
      push_game_state(9);
-@@ -1087,6 +1112,9 @@ float p_main_menu(void) {
+@@ -1087,6 +1121,9 @@ float p_main_menu(void) {
      init_plyr_info_struct(p2);
      init_bet_info_struct();
  
@@ -5516,7 +5589,7 @@ index c3c33b3b..44f8e4b5 100644
      setup_sound_banks(1);
      wait_for_sound_banks_to_load();
      unload_section_slot(0x90046);
-@@ -1098,8 +1126,14 @@ float p_main_menu(void) {
+@@ -1098,8 +1135,14 @@ float p_main_menu(void) {
  
      enable_main_menu_timeout();
      target_game_mode = MENU_TARGET_IDLE;
@@ -5531,7 +5604,7 @@ index c3c33b3b..44f8e4b5 100644
          mode = target_game_mode;
          if (mode != MENU_TARGET_IDLE) {
              pop_game_state();
-@@ -1178,6 +1212,14 @@ float p_main_menu(void) {
+@@ -1178,6 +1221,14 @@ float p_main_menu(void) {
              case 5:
                  gamelogic_jump(6, p_main_menu);
                  break;
@@ -8134,6 +8207,20 @@ index 3bace0f7..1faf7e11 100644
  };
  
  PfxFieldDefinition parametric_fields[4] = {
+diff --git a/src/libmkparticle/pfxfont.c b/src/libmkparticle/pfxfont.c
+index c17057fc..ef1d2cf6 100644
+--- a/src/libmkparticle/pfxfont.c
++++ b/src/libmkparticle/pfxfont.c
+@@ -309,6 +309,9 @@ void pfxfont_string_set(PfxFontString* ctx, PfxFontSlot* font, const char* text,
+                     quad.v0 = g->v0;
+                     quad.u1 = g->u1;
+                     quad.v1 = g->v1;
++#ifdef MKD_NATIVE
++                    quad.letter = ch;
++#endif
+                     nativefont_instance_addglyph(ctx, cur, &quad);
+                     pen_x += g->advance;
+                     pen_x += font->metrics->letter_spacing;
 diff --git a/src/libmkparticle/vm_update.c b/src/libmkparticle/vm_update.c
 index 93d2453b..d2b1297a 100644
 --- a/src/libmkparticle/vm_update.c
