@@ -351,8 +351,8 @@ unsigned int click(const Chain* c, int user) {
     if (sideways) {             /* pictures or pages to go through: the sides of the screen turn them */
         float at = mouse.x;
         if (!takes) return at < 0.5f ? PAD_LEFT : PAD_RIGHT;
-        if (at < 0.3f) return PAD_LEFT;
-        if (at > 0.7f) return PAD_RIGHT;
+        if (at < 0.35f) return PAD_LEFT;
+        if (at > 0.65f) return PAD_RIGHT;
         return PAD_3;
     }
     if (choice) return 0;

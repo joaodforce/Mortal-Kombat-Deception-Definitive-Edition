@@ -587,7 +587,7 @@ int main(int argc, char** argv) {
             if (fighting) {
                 static float owed;
                 for (owed += step; owed >= 0.999f && !quitting; owed -= 1) {
-                    unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons(), remote_now = remote_buttons();
+                    unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons(), remote_now = made_remote ? scripted_remote(made_remote, ticks) : remote_buttons();
                     for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | keyboard(i) | controller(i) | (i == pointer_pad() ? remote_now : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
