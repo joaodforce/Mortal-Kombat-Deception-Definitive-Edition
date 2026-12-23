@@ -41,8 +41,8 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
 2. Get this repository.
 
    ```sh
-   git clone https://github.com/joaodforce/Mortal-Kombat-Deception-Definitive-Edition.git
-   cd Mortal-Kombat-Deception-Definitive-Edition
+   git clone https://github.com/joaodforce/mk-deception-definitive-edition.git
+   cd mk-deception-definitive-edition
    ```
 
 3. Point setup at your game: a disc image, or a `.7z` or `.zip` archive with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB.
