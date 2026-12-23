@@ -120,7 +120,7 @@ const char* fighter_name(int number);
 /* flow.c: the game's screens */
 void filter_turn(void);             /* the texture filter on or off */
 void flow_start(int with);          /* 0 from the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits */
-float flow_shape(void);         /* a menu's width for its height; 0: it fills the window */
+int flow_together(void); float flow_shape(void);         /* a menu's width for its height; 0: it fills the window */
 enum { PLACE_MENU, PLACE_TITLE, PLACE_KRYPT, PLACE_CHESS, PLACE_KONQUEST, PLACE_FIGHT };
 int flow_place(void);
 int flow_changed(void);             /* true once after a new screen, or a rematch, began */
@@ -175,7 +175,7 @@ void renderer_say(const char* words);
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);
-void renderer_narrow(float widest);     /* a wider window shows the picture in its middle, this wide for its height; 0: all of it */
+void renderer_narrow(float widest, int exact);     /* exact: a narrower window shows it with bars above and below; a wider window shows the picture in its middle, this wide for its height; 0: all of it */
 float renderer_shape(void);
 void renderer_point(float* x, float* y);     /* from a place in the window to one in the picture, both 0 to 1 */
 int renderer_height(void);

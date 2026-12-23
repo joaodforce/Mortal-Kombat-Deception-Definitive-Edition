@@ -420,7 +420,7 @@ void native_quit(void) { quitting = 1; }       /* the main menu's QUIT GAME; the
 
 static int moved_on(void) {
     if (!flow_changed()) return 0;
-    if (menus) renderer_narrow(flow_shape());
+    if (menus) renderer_narrow(flow_shape(), flow_together());
     return 1;
 }
 

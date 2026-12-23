@@ -43,6 +43,7 @@ typedef struct ArenaLevel {
 typedef struct Light { int type; Ref callback; int flags; float color[4], angles[3]; } Light;
 _Static_assert(sizeof(ArenaTable) == 0xAC && sizeof(ArenaLevel) == 0x6C, "arena tables");
 
+void* game_alloc_in(int pool, size_t size);
 static int level_count, in_konquest;
 void arena_none(SceneLights* lights, float light);
 extern RwMatrix* camera_mat;
@@ -771,6 +772,23 @@ static void update_objects(void) {
     for (int i = 0; i < count; i++) if ((i == 0 || owners[i] != owners[i - 1]) && !in_game_list(owners[i])) update_mkobj(owners[i]);
 }
 
+/* What moves an arena's own parts, such as the pieces of a broken column. It belongs to the tick and not to the picture: online, both players'
+   games must do it equally often, also when ticks are played again. It used to run once per picture. */
+static void face_camera(const float at[3]) {        /* flames turn to the camera, but stay upright */
+    float l = sqrtf(at[0] * at[0] + at[2] * at[2]);
+    RwMatrix* m = &camera_facing_matrix_ay;
+    if (l <= 0) return;
+    RwMatrixSetIdentityMacro(m);
+    m->at.x = at[0] / l; m->at.y = 0; m->at.z = at[2] / l;
+    m->right.x = m->at.z; m->right.y = 0; m->right.z = -m->at.x;
+}
+void arena_tick(void) {
+    if (count == 0) return;
+    if (camera_mat) face_camera(&camera_mat->at.x);
+    forget_dead();
+    update_objects();
+}
+
 /* Tells the game's code where the camera is. */
 void arena_camera(const float eye[4][4]) {
     MkObj* camera = camera_item.obj;
@@ -801,21 +819,11 @@ void arena_update(const float eye[4][4]) {
     static int listed, hide_from = -1, hide_to;
     if (count == 0) return;
     if (getenv("MKD_HIDE")) sscanf(getenv("MKD_HIDE"), "%d,%d", &hide_from, &hide_to);      /* for tests: which part draws that? */
-    if (eye) {      /* flames turn to the camera, but stay upright */
-        float l = sqrtf(eye[2][0] * eye[2][0] + eye[2][2] * eye[2][2]);
-        if (l > 0) {
-            RwMatrix* m = &camera_facing_matrix_ay;
-            RwMatrixSetIdentityMacro(m);
-            m->at.x = eye[2][0] / l; m->at.y = 0; m->at.z = eye[2][2] / l;
-            m->right.x = m->at.z; m->right.y = 0; m->right.z = -m->at.x;
-        }
-    }
+    if (!objects_update_themselves) { if (eye) face_camera(eye[2]); forget_dead(); update_objects(); }       /* only an arena to look at: nothing ticks */
     scene_lights->back[0] = background_color.red / 255.0f; scene_lights->back[1] = background_color.green / 255.0f; scene_lights->back[2] = background_color.blue / 255.0f;
     /* full fog at the end of the camera's view, which fatalities pull in to 10 units */
     for (int c = 0; c < 3; c++) scene_lights->fog[c] = fog_color_real[c];
     scene_lights->fog[3] = fog_on != 0 && Camera != 0; scene_lights->fog_from = fog_distance; if (Camera) scene_lights->fog_to = Camera->farPlane;
-    forget_dead();
-    update_objects();
     turn_lamps();
     if (in_konquest) konquest_lights(); else memcpy(scene_lights->shine_dir, scene_lights->dir[0], sizeof scene_lights->shine_dir);
     for (int i = 0; i < count; i++) {
@@ -832,7 +840,7 @@ void arena_update(const float eye[4][4]) {
             PebbleData* p = MK_HDR_LIVE((PebbleData*)s->bound_hdr, s->bound_instance);
             if (p == 0 || p->pebbles == 0 || p->count == 0) m->hidden = 1;
             else if (!m->hidden) {
-                m->copies = realloc(m->copies, p->capacity * sizeof *m->copies);
+                free(m->copies); m->copies = game_alloc_in(15, p->capacity * sizeof *m->copies);        /* a pool of its own: how often this is drawn must not decide where the game's things go */
                 for (int k = 0; k < p->count; k++) {
                     RwMatrix at;
                     if (s->flags.bit09_3 && !p->flags[k].bits.visible) continue;        /* the game has put this one away; without that bit it only notes there which are in view */

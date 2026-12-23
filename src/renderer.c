@@ -1009,23 +1009,25 @@ static int by_order(const void* a, const void* b) {
     return x->at - y->at;
 }
 
-/* Menus are made for one shape: they stand in the middle of a wider window. */
-static float narrow;
-void renderer_narrow(float widest) { narrow = widest; }
+/* Menus are made for one shape: they stand in the middle of a wider window. Online, both players see the same picture whatever their
+   windows are (exact), so there can also be bars above and below. */
+static float narrow; static int narrow_exact;
+void renderer_narrow(float widest, int exact) { narrow = widest; narrow_exact = exact; }
 static float shape_width(void) { return narrow && width > height * narrow ? height * narrow : width; }
+static float shape_height(void) { return narrow && narrow_exact && height > width / narrow ? width / narrow : height; }
 static void middle(SDL_GPURenderPass* pass) {
-    float wide = shape_width();
-    int side = (int)((width - wide) / 2);
-    SDL_SetGPUViewport(pass, &(SDL_GPUViewport){side, 0, wide, height, 0, 1});
-    SDL_SetGPUScissor(pass, &(SDL_Rect){side, 0, (int)wide, height});
+    float wide = shape_width(), high = shape_height();
+    int side = (int)((width - wide) / 2), above = (int)((height - high) / 2);
+    SDL_SetGPUViewport(pass, &(SDL_GPUViewport){side, above, wide, high, 0, 1});
+    SDL_SetGPUScissor(pass, &(SDL_Rect){side, above, (int)wide, (int)high});
 }
-float renderer_shape(void) { return shape_width() / height; }
+float renderer_shape(void) { return shape_width() / shape_height(); }
 void renderer_point(float* x, float* y) {
     int w = width, h = height;
     if (window) SDL_GetWindowSizeInPixels(window, &w, &h);
     float k = SDL_min((float)w / width, (float)h / height);
     *x = ((*x * w - w / 2.0f) / k) / shape_width() + 0.5f;
-    *y = ((*y * h - h / 2.0f) / k) / height + 0.5f;
+    *y = ((*y * h - h / 2.0f) / k) / shape_height() + 0.5f;
 }
 
 /* The game's order: by priority, and see-through parts from far to near. */
