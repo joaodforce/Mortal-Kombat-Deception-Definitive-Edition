@@ -672,15 +672,15 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
 
 /* ---- flat pictures ---- */
 
-static SDL_GPUBuffer *sprite_vertices[2], *sprite_indices;
-static SDL_GPUTransferBuffer* sprite_upload[2];
-static int sprite_room[2], sprite_index_room;
+static SDL_GPUBuffer *sprite_vertices[3], *sprite_indices;
+static SDL_GPUTransferBuffer* sprite_upload[3];
+static int sprite_room[3], sprite_index_room;
 
-static SDL_GPUGraphicsPipeline* sprite_pipeline(int on_top, int from, int to) {
+static SDL_GPUGraphicsPipeline* sprite_pipeline(int which, int from, int to) {
     static struct { int key; SDL_GPUGraphicsPipeline* pipeline; } made[32];
     static SDL_GPUShader *vertex, *fragment;
     static int count;
-    int key = on_top | from << 1 | to << 5;
+    int key = which | from << 2 | to << 6, on_top = which == 1;
     SDL_GPUGraphicsPipelineCreateInfo p = {0};
     SDL_GPUColorTargetDescription color = {0};
     SDL_GPUVertexBufferDescription buffer = {0, sizeof(SpriteVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
@@ -701,7 +701,7 @@ static SDL_GPUGraphicsPipeline* sprite_pipeline(int on_top, int from, int to) {
     p.vertex_input_state.vertex_attributes = attributes; p.vertex_input_state.num_vertex_attributes = 4;
     p.multisample_state.sample_count = on_top ? SDL_GPU_SAMPLECOUNT_1 : SDL_GPU_SAMPLECOUNT_4;
     p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
-    p.depth_stencil_state.enable_depth_test = !on_top;
+    p.depth_stencil_state.enable_depth_test = which == 0;
     p.rasterizer_state.enable_depth_clip = !on_top;
     color.format = FINE;
     color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
@@ -793,7 +793,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     if (count > room) sorted = realloc(sorted, (room = count) * sizeof *sorted);
     for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]); else follow_pictures(models[i]);
 
-    send_sprites(c, 0); send_sprites(c, 1);
+    for (int i = 0; i < 3; i++) send_sprites(c, i);
     SceneModel* casters[STAGE_FIGHTERS];
     int shadows = 0, laid = 0;
     if (lights->shadow_strength > 0 && fabsf(lights->shadow_axes[2][1]) > 0.05f)
@@ -819,6 +819,8 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
         sorted[n++] = (Sorted){m, d, i};
     }
     qsort(sorted, n, sizeof *sorted, by_order);
+    static const float flat[4][4] = {{2, 0, 0, 0}, {0, -2, 0, 0}, {0, 0, 1, 0}, {-1, 1, 0, 1}};
+    draw_sprites(c, pass, 2, flat);
     int marked = 0;
     for (int i = 0; i <= n; i++) {
         if (!marked && (i == n || sorted[i].model->order >= 0x12 && !sorted[i].model->sky)) {
@@ -833,7 +835,6 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     draw_sprites(c, pass, 0, vp);
     SDL_EndGPURenderPass(pass);
     if (sprites(1)->quad_count) {
-        static const float flat[4][4] = {{2, 0, 0, 0}, {0, -2, 0, 0}, {0, 0, 1, 0}, {-1, 1, 0, 1}};
         color = (SDL_GPUColorTargetInfo){0};
         color.texture = resolved; color.load_op = SDL_GPU_LOADOP_LOAD; color.store_op = SDL_GPU_STOREOP_STORE;
         pass = SDL_BeginGPURenderPass(c, &color, 1, 0);
@@ -909,7 +910,7 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
     SceneLights dark;
     if (display_off) {
         dark = *lights; memset(dark.back, 0, sizeof dark.back); lights = &dark;
-        count = 0; sprites_clear(0); sprites_clear(1);
+        count = 0; for (int i = 0; i < 3; i++) sprites_clear(i);
     }
     if (!draw_film(c)) draw_scene(c, models, count, lights, vp);
     if (window) {

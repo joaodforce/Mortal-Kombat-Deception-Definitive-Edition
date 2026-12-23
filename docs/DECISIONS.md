@@ -112,6 +112,7 @@ The same source builds for both systems. What differs is small:
 - **Alignment.** Intel processors stop on some 16-byte values that do not start at a multiple of 16, where a Mac does not mind. All of the game's memory now starts at one.
 - **`long`** is 32 bits on Windows, so a structure that holds an address must not use it.
 - **`longjmp`** in Windows walks back through every call and does not know the game's own stacks, so `src/windows_host.c` has a plain one.
+- **The stack** is there in full from the start. Windows adds to it one page at a time, and a function with 64 KB on it stepped over the next page. The menus' videos crashed that way.
 
 ### Shaders
 
@@ -264,6 +265,18 @@ The rules, the computer's play, the spells and the camera are the game's own cod
 - Goro and Shao Kahn can be pieces with either disc. `tools/bosses.py` adds them to the PS2's list of pieces.
 - The console keeps parts of the board's files in memory during a fight. Here every change of screen starts from a clean state, so those parts are loaded again, and `OUTLIVES` marks what the match has to remember.
 
+### Puzzle Kombat
+
+It is the game's own code, with the PS2's numbers for pictures and sounds where the two discs differ.
+
+- **Shape.** The board is laid out for 480 lines as on the GameCube, with the PS2's pictures, so its pieces are square. The PS2 has 448 lines, which makes everything about 7% taller on a TV.
+- **Wide windows.** The boards stay in the middle, and the place behind them grows evenly to fill the width, so a little of its top and bottom is cut. The Puzzle Champion picture shows its full width, a part of which the console cut, with black at the sides. Filling the width would have cut the logo.
+- **Order of drawing.** The boards lie behind the fighters, so there is a third list of flat pictures, drawn before the scene.
+- **All twelve fighters** are open from the start, like the fighters of the other modes.
+- **Idle players.** When nobody presses a button for a whole round, the match ends and the title loop starts. The original does this too.
+- **The GameCube's weights** in the Beetle Lair are blank. "1 TON" is written only on the PS2's.
+- Two mistakes in the original's code read or wrote outside of their memory without harm on a console: counting the pieces of an empty column, and a message that outlived its match. Both are fixed.
+
 ### Saving
 
 Profiles and options are saved when the original saves them: every five fights, when you quit to the menu, after an ending, and when you confirm options or a controller layout.
@@ -288,7 +301,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Game:** Konquest, Puzzle Kombat, the Krypt and what it unlocks under Kontent, and playing online.
+- **Game:** Konquest, the Krypt and what it unlocks under Kontent, and playing online.
 - **Options:** screen brightness can be changed but does nothing.
 - **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
@@ -307,9 +320,9 @@ Moves and their timing are the original's. A fatality has to be entered within 5
   ```
 
   `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
-- `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits.
+- `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits, 9 and 10 Puzzle Kombat's character select for one or two players.
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
-- `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower.
+- `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower, also Puzzle Kombat's. `MKD_PUZZLE=place,super` picks one of its six places (-1 for any) and gives the first player that super move.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
 - `MKD_AT=x,z` keeps the second fighter at that place with the first beside them, until the arena takes over; `x,z,a,b` puts the first on the side a,b. After a space, a second place is for a lower level. `MKD_TRAP=n,obstacle` then sets off function n of the arena's script as if they had touched that obstacle. `MKD_AFTER=tick` leaves both alone until then. The piranhas of Yin Yang Island in the dark are `MKD_AT=-14,0`. The statue in Golden Desert is `MKD_AT="20.3,23 26,-4.5,0,1" MKD_TRAP=231,76`.

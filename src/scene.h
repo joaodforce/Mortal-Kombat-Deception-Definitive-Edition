@@ -68,9 +68,10 @@ typedef struct SpriteBatch {
     int width, height, sampling, blend_from, blend_to;
 } SpriteBatch;
 typedef struct SpriteList { SpriteVertex* corners; int quad_count, quad_room; SpriteBatch* batches; int batch_count, batch_room; } SpriteList;
-SpriteList* sprites(int on_top);    /* 0: in the scene, in its own space; 1: over the picture, 0 to 1 from the top left */
-void sprites_clear(int on_top);
+SpriteList* sprites(int which);    /* 0: in the scene, in its own space; 1: over the picture, 0 to 1 from the top left; 2: the same, behind the scene */
+void sprites_clear(int which);
 void sprites_gather(void);
+void sprites_behind(void);
 void screen_shape(float wide_over_high);
 
 /* game side (stage.c) */

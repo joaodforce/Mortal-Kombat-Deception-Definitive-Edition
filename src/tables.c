@@ -107,6 +107,17 @@ BloodSurface* native_blood_file(const void* file, BloodPath** paths) {
     return s;
 }
 
+/* Puzzle Kombat's orders of pieces: pairs of a list's address and a number, up to an empty one. */
+struct PuzzleNetworkArrayEntry* native_piece_sequences(const void* table) {
+    const uint32_t* from = table;
+    struct { void* sequence; int64_t number; }* to;
+    int n = 1;
+    while (from[2 * n - 2]) n++;
+    to = game_alloc(n * sizeof *to);
+    for (int i = 0; i < n; i++) { to[i].sequence = WIDE(from[2 * i]); to[i].number = from[2 * i + 1]; }
+    return (void*)to;
+}
+
 /* Checks that the lists above agree with the structures. */
 int native_tables_agree(void) {
     uint32_t t[110];

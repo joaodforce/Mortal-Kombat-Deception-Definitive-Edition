@@ -27,7 +27,7 @@ PS2_FILES = '''ashrah ashrah_alt attract baraka baraka_alt beetlelair bio_text b
     jade_alt kabal kabal_alt kangtomb katakombs kenshi kenshi_alt kira kira_alt kobra kobra_alt kuatanpalace ladder
     limei limei_alt liukang liukang_alt livingforest loading_images lostwarriors lower_mines mileena mileena_alt
     misc_anims_list mk_chess mkchess_ingame_art msel_art netherbelly nexus_arena nightwolf nightwolf_alt noob noob_alt noobsmoke
-    noobsmoke_alt permanent_strings pfx_debug portal pselect raiden raiden_alt reddragon scorpion scorpion_alt
+    noobsmoke_alt permanent_strings pfx_debug portal pselect puzzlefighter pz_ladder raiden raiden_alt reddragon scorpion scorpion_alt
     screen_engine shujinko shujinko_alt sindel sindel_alt skab skab_alt skytemple slaughterhouse smoke smoke_alt
     subzero subzero_alt tanya tanya_alt thepit yinyang'''.split()
 PS2_SOUNDS = '''announcr announcr_names bg_beetle_lair bg_dark_prison bg_dark_prison_vo bg_dking_temple bg_dragon_mountain

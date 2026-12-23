@@ -13,17 +13,17 @@
 
 /* ---- the lists ---- */
 
-static SpriteList lists[2];         /* 0 stands in the scene, 1 lies on top of the picture */
+static SpriteList lists[3];         /* 0 stands in the scene, 1 lies on top of the picture, 2 behind the scene */
+static int layer = 1;               /* where the flat pictures go */
 
-SpriteList* sprites(int on_top) { return &lists[on_top != 0]; }
-void sprites_clear(int on_top) { lists[on_top != 0].quad_count = lists[on_top != 0].batch_count = 0; }
+SpriteList* sprites(int which) { return &lists[which]; }
+void sprites_clear(int which) { lists[which].quad_count = lists[which].batch_count = 0; }
 
 static const float whole[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
 static float box[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
 
-void sprite_add(int on_top, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]) {
-
-    SpriteList* l = &lists[on_top != 0];
+void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]) {
+    SpriteList* l = &lists[which];
     const RwRaster* r = texture ? texture->raster : 0;
     SpriteBatch* b = l->batch_count ? &l->batches[l->batch_count - 1] : 0;
     if (texture && (r == 0 || r->unk04 == 0)) return;
@@ -39,8 +39,10 @@ void sprite_add(int on_top, const RwTexture* texture, int from, int to, const Sp
 }
 
 /* The game's screen is 480 high, measured here from the top; the renderer wants 0 to 1. */
-static int menu_side;       /* the game's menus are laid out for 640: over a wider fight they go in the middle */
-void native_menu_layer(int on) { menu_side = on ? (screen_width - 640) / 2 : 0; }
+static int menu_side;       /* the game's menus and Puzzle Kombat are laid out for 640: on a wider screen they go in the middle */
+extern int flow_is_puzzle(void);
+int puzzle_side(void) { return flow_is_puzzle() ? (screen_width - 640) / 2 : 0; }
+void native_menu_layer(int on) { menu_side = on ? (screen_width - 640) / 2 : puzzle_side(); }
 
 static void on_screen(SpriteVertex* v, float x, float y) {
     v->pos[0] = (x + menu_side) / screen_width; v->pos[1] = y / screen_height; v->pos[2] = 0;
@@ -112,11 +114,11 @@ void native2d_draw(Pfx2dObj* o) {
             a[(first + 2) % 4 + i].uv[0] = b[first + i].uv[0] = u;
         }
         for (int i = 0; i < 4; i++) if (o->native_keep == (int)w - 1) b[i].uv[0] = (w - 0.5f) / w;       /* the last column alone, not a blend with the one before */
-        sprite_add(1, o->texture, blend_from, blend_to, a);
-        sprite_add(1, o->texture, blend_from, blend_to, b);
+        sprite_add(layer, o->texture, blend_from, blend_to, a);
+        sprite_add(layer, o->texture, blend_from, blend_to, b);
         return;
     }
-    sprite_add(1, o->texture, blend_from, blend_to, v);
+    sprite_add(layer, o->texture, blend_from, blend_to, v);
 }
 
 /* ---- text: each run of letters keeps its quads in the space the font code gives it ---- */
@@ -154,7 +156,7 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
                 v[c].uv[0] = us[c]; v[c].uv[1] = vs[c];
                 memcpy(v[c].color, i->rgba, 4);
             }
-            sprite_add(1, s->face, blend_from, blend_to, v);
+            sprite_add(layer, s->face, blend_from, blend_to, v);
             memcpy(box, whole, sizeof box);
         }
     }
@@ -164,7 +166,21 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
 void sprites_gather(void) {
     extern void render_2d_objs(int layer), particles_gather(void);
     sprites_clear(1);
+    native_menu_layer(0);
     particles_gather();
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
+}
+
+/* Puzzle Kombat's boards, with the little fighters in front of them. Once every tick, because drawing them also moves them along. */
+void sprites_behind(void) {
+    extern void render_2d_objs(int layer), render_minigame_list(void);
+    extern int __mini_game_display_ctrl;
+    sprites_clear(2);
+    if (!__mini_game_display_ctrl) return;
+    native_menu_layer(0);
+    layer = 2; blend_from = 5; blend_to = 6;
+    render_2d_objs(1);
+    render_minigame_list();
+    layer = 1;
 }

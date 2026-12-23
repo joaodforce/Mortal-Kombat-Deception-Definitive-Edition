@@ -228,7 +228,7 @@ static void section(u8* s, uint32_t size) {
         case 4: model(p, n, name); break;
         case 5: animation(p, n, name); break;
         case 1: case 6: case 8: words(p, p + n); break;
-        case 7: if (!strcmp(name + (strlen(name) > 4 ? strlen(name) - 4 : 0), "_MET")) words(p + 32, p + n);
+        case 7: if (strstr(name, "_MET")) words(p + 32, p + n);
             else if (!strcmp(name, "SCREEN")) screens(p, n, name); else if (strcmp(name, "STRINGS")) complain("is not converted yet", name); break;
         default: complain("is of an unknown kind", name);
         }

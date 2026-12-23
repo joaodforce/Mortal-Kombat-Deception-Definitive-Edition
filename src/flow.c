@@ -68,13 +68,16 @@ static void give_back(const Kept* k) {
 }
 
 static MainProcEntryFn next;
-static int in_3d, wide_screen, changed, rematch, only_fights = 1;
+static int in_3d, puzzle, wide_screen, changed, rematch, only_fights = 1;
 extern int screen_width, screen_height;
 static OUTLIVES float wide;     /* the window's shape */
 
+int flow_is_puzzle(void) { return puzzle; }
 int flow_is_wide(void) { return wide_screen; }
 int menu_running(void) { return !only_fights && !in_3d; }
 int flow_changed(void) { int c = changed; changed = 0; return c; }
+
+void native_wide_screen(int on) { wide_screen = on; screen_shape(on ? wide : 4 / 3.0f); }
 
 static float p_wait(void) { return 1000.0f; }
 void gamelogic_jump(int mode, MainProcEntryFn entry) {
@@ -85,7 +88,7 @@ void gamelogic_jump(int mode, MainProcEntryFn entry) {
 /* The parts the port does not have yet lead back to the main menu. */
 static MainProcEntryFn there_is(MainProcEntryFn entry) {
     static const struct { MainProcEntryFn entry; const char* name; } missing[] = {
-        {p_konquest_mode, "Konquest"}, {p_krypt_mode, "the Krypt"}, {p_kontent, "what the Krypt unlocks"}, {p_puzzle_fighter, "Puzzle Kombat"}, {p_pz_pselect, "Puzzle Kombat"}};
+        {p_konquest_mode, "Konquest"}, {p_krypt_mode, "the Krypt"}, {p_kontent, "what the Krypt unlocks"}};
     for (size_t i = 0; i < sizeof missing / sizeof *missing; i++) if (missing[i].entry == entry) {
         printf("not ported yet: %s\n", missing[i].name);
         return g_game_info.feature_flags.powerbars_locked ? p_atm_loop : p_main_menu;       /* that flag: the game is showing itself off */
@@ -94,7 +97,8 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 }
 
 static void begin(MainProcEntryFn entry) {
-    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue;
+    puzzle = entry == p_puzzle_fighter;
+    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || puzzle;
     wide_screen = in_3d || entry == p_champion_screen;
     screen_shape(wide_screen ? wide : 4 / 3.0f);      /* before anything is placed on it */
     init_screen_engine();
@@ -125,7 +129,7 @@ void flow_step(void) {
 extern void native_chess_match(int computer_0, int computer_1);
 /* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits,
    5 a chess match of two players, 6 of player 1 against the computer, 7 of the computer against itself as the game shows itself off,
-   8 the same but to the end. */
+   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players. */
 void flow_start(int with) {
     native_fill_move_tables();
     number_functions_as_ps2();
@@ -152,12 +156,13 @@ void flow_start(int with) {
     update_storage_status(0);
     load_game_settings();
     summarize_unlocked_items();
-    if (with == 2 || with == 3) {
-        mode_of_play = with - 2;
-        for (int i = 0; i < with - 1; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
+    if (with == 2 || with == 3 || with == 9 || with == 10) {
+        int people = with < 4 ? with - 1 : with - 8;
+        mode_of_play = with < 4 ? with - 2 : 6;
+        for (int i = 0; i < people; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
         one_player_ladder_init();
     }
-    if (with >= 5) {
+    if (with >= 5 && with <= 8) {
         mode_of_play = 9;
         for (int i = 0; i < 7 - with; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
         g_game_info.feature_flags.powerbars_locked = with == 7;
@@ -165,5 +170,5 @@ void flow_start(int with) {
         begin(p_mk_chess);
         return;
     }
-    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : p_pselect);
+    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with >= 9 ? p_pz_pselect : p_pselect);
 }

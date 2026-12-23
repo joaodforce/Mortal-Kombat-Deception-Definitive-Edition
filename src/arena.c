@@ -585,6 +585,36 @@ void arena_none(SceneLights* lights, float light) {
     start_uv_scroll_proc();
 }
 
+/* Lamps, fog, shadows and how far one sees, from the script's tables. */
+static void light_place(SceneLights* lights) {
+    scene_lights = lights;
+    read_lights(level->lights_bgnd, lights->scenery_ambient, lights->scenery_dir, lights->scenery_color);
+    /* get_bgnd_specular_light: the first lamp of the arena's own list, or a standard one */
+    static const struct { float color[4], dir[4]; } standard = {{0.75f, 0.75f, 0.75f}, {0.2654f, -0.0998f, 0.959f}};
+    float none[4], dirs[2][4], colors[2][4];
+    read_lights(level->lights_spec, none, dirs, colors);
+    for (int i = 0; i < 8; i++) if (turning[i].to == dirs[0]) turning[i].to = lights->scenery_shine_dir; else if (turning[i].to == dirs[1]) turning[i].to = 0;
+    int given = dirs[0][0] != 0 || dirs[0][1] != 0 || dirs[0][2] != 0;
+    memcpy(lights->scenery_shine_dir, given ? dirs[0] : standard.dir, 16); memcpy(lights->scenery_shine_color, given ? colors[0] : standard.color, 16);
+    read_lights(level->lights_plyr, lights->ambient, lights->dir, lights->color);
+    memcpy(lights->shine_dir, lights->dir[0], sizeof lights->shine_dir);
+    memcpy(lights->shine_color, lights->color[0], sizeof lights->shine_color);
+    if (getenv("MKD_WALLS")) for (int i = 0; i < level_count; i++) { const ArenaLevel* l = (ArenaLevel*)WIDE(table->levels) + i; printf("level %d scripts: enter %u fatality %u set up %u\n", i, l->enter_script, l->fatality_script, l->script); }
+    if (getenv("MKD_WALLS")) printf("walls listed under %s\n", table->obstacles ? (char*)WIDE(table->obstacles) : "nothing");
+    if (table->flags70 & 1) {
+        UpdateShadowCameraLightSource(level->shadow_light);
+        ShadowStrength = level->shadow_strength;
+        lights->shadow_floor = level->ground;
+    }
+    set_background_color(table->back[0], table->back[1], table->back[2], table->back[3]);
+    for (int c = 0; c < 4; c++) fog_color_real[c] = table->fog[c] / 255.0f;
+    fog_density = table->fog_density; fog_distance = table->fog_distance;
+    if (table->fog_on) turn_fog_on(); else turn_fog_off();
+    if (Camera) Camera->farPlane = table->far_clip;
+    if (getenv("MKD_LIGHTS")) printf("fog table: %g %g %g on %d from %g; camera sees %g to %g, sky %g\n", table->fog[0], table->fog[1], table->fog[2], table->fog_on, table->fog_distance, table->near_clip, table->far_clip, table->far_clip2);
+    lights->near_clip = table->near_clip; lights->far_clip = table->far_clip2 > table->far_clip ? table->far_clip2 : table->far_clip;    /* the sky is further */
+}
+
 int arena_load(const char* path, SceneLights* lights) {
     unsigned char *keep = asset_file, *data = 0;
     unsigned int* head;
@@ -615,32 +645,7 @@ int arena_load(const char* path, SceneLights* lights) {
     back->light_flags = level->lights_bgnd ? 0x1009 : 0x1000;      /* as load_bgnd does: without them no lamp and no fog reaches the arena */
     if (table->sky_name && *(char*)WIDE(table->sky_name)) g_game_info.sky = load_object(WIDE(table->sky_name), 0x201F);
 
-    scene_lights = lights;
-    read_lights(level->lights_bgnd, lights->scenery_ambient, lights->scenery_dir, lights->scenery_color);
-    /* get_bgnd_specular_light: the first lamp of the arena's own list, or a standard one */
-    static const struct { float color[4], dir[4]; } standard = {{0.75f, 0.75f, 0.75f}, {0.2654f, -0.0998f, 0.959f}};
-    float none[4], dirs[2][4], colors[2][4];
-    read_lights(level->lights_spec, none, dirs, colors);
-    for (int i = 0; i < 8; i++) if (turning[i].to == dirs[0]) turning[i].to = lights->scenery_shine_dir; else if (turning[i].to == dirs[1]) turning[i].to = 0;
-    int given = dirs[0][0] != 0 || dirs[0][1] != 0 || dirs[0][2] != 0;
-    memcpy(lights->scenery_shine_dir, given ? dirs[0] : standard.dir, 16); memcpy(lights->scenery_shine_color, given ? colors[0] : standard.color, 16);
-    read_lights(level->lights_plyr, lights->ambient, lights->dir, lights->color);
-    memcpy(lights->shine_dir, lights->dir[0], sizeof lights->shine_dir);
-    memcpy(lights->shine_color, lights->color[0], sizeof lights->shine_color);
-    if (getenv("MKD_WALLS")) for (int i = 0; i < level_count; i++) { const ArenaLevel* l = (ArenaLevel*)WIDE(table->levels) + i; printf("level %d scripts: enter %u fatality %u set up %u\n", i, l->enter_script, l->fatality_script, l->script); }
-    if (getenv("MKD_WALLS")) printf("walls listed under %s\n", table->obstacles ? (char*)WIDE(table->obstacles) : "nothing");
-    if (table->flags70 & 1) {
-        UpdateShadowCameraLightSource(level->shadow_light);
-        ShadowStrength = level->shadow_strength;
-        lights->shadow_floor = level->ground;
-    }
-    set_background_color(table->back[0], table->back[1], table->back[2], table->back[3]);
-    for (int c = 0; c < 4; c++) fog_color_real[c] = table->fog[c] / 255.0f;
-    fog_density = table->fog_density; fog_distance = table->fog_distance;
-    if (table->fog_on) turn_fog_on(); else turn_fog_off();
-    if (Camera) Camera->farPlane = table->far_clip;
-    if (getenv("MKD_LIGHTS")) printf("fog table: %g %g %g on %d from %g; camera sees %g to %g, sky %g\n", table->fog[0], table->fog[1], table->fog[2], table->fog_on, table->fog_distance, table->near_clip, table->far_clip, table->far_clip2);
-    lights->near_clip = table->near_clip; lights->far_clip = table->far_clip2 > table->far_clip ? table->far_clip2 : table->far_clip;    /* the sky is further */
+    light_place(lights);
 
     native_missing_ok = 1;
     initialize_bgnd_collisions(g_game_info.section);        /* the walls; the scripts add more */
@@ -654,6 +659,15 @@ int arena_load(const char* path, SceneLights* lights) {
     return 1;
 }
 
+
+/* Puzzle Kombat's place: a script with everything an arena has, but nothing to see. */
+void native_place_without_scenery(void) {
+    table = get_data_table(g_game_info.cmdscript, g_game_info.cmdscript->table_count);
+    level = WIDE(table->levels);
+    publish_levels();
+    start_uv_scroll_proc();
+    light_place(stage_lights());
+}
 
 /* The game's load_background: its own code asks for a place, by its number, from a screen's process. */
 int native_load_background(const char* file, int number) {

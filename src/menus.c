@@ -25,7 +25,7 @@ extern void init_screen_engine(void), number_functions_as_ps2(void), scripts_sta
     reset_game_state(void), push_game_state(int state), init_bet_info_struct(void), init_sounds(void), native_fill_move_tables(void), init_2d_obj_lists(void);
 extern float p_pselect(void);
 extern int mode_of_play, native_missing_ok, menu_player, force_bgnd_num, display_off;
-extern ProfileUnlockBits64 default_char_bits, default_alt_char_bits, default_bgnd_bits;
+extern ProfileUnlockBits64 default_char_bits, default_alt_char_bits, default_bgnd_bits, default_pz_char_bits;
 extern void set_process_as_scriptable(MkProc* p), set_game_speed(float speed);
 
 /* ---- what the port has so far ---- */
@@ -36,7 +36,7 @@ enum { ARENAS = 22 };
 static const signed char roster[] = {12, 21, 0, 4, 30, 1, 3, 14, 8, 23, 11, 19, 6, 5, 10, 27, 15, 25, 9, 7, 22, 31, 20, 24, 18, 16};
 enum { ROSTER = sizeof roster, SOURCE_ROSTER = 27 };
 typedef struct Entry { int number, voice; const char* texts[8]; } Entry;
-extern Entry pselect_char_tbl[SOURCE_ROSTER];
+extern Entry pselect_char_tbl[SOURCE_ROSTER], pselect_pz_char_tbl[12];
 
 /* The console has some of them to be won in Konquest and the Krypt, which the port lacks so far. */
 void open_everything(void) {
@@ -44,6 +44,7 @@ void open_everything(void) {
     for (int i = 0; i < ROSTER; i++) default_char_bits.value |= 1ull << roster[i];
     default_alt_char_bits = default_char_bits;
     default_bgnd_bits.value = (1ull << ARENAS) - 1;
+    for (int i = 0; i < 12; i++) default_pz_char_bits.value |= 1ull << pselect_pz_char_tbl[i].number;
 }
 
 /* The PS2 says the names from a bank of its own. */
@@ -51,7 +52,10 @@ void name_voices(void) {
 #ifdef MKD_PS2
     static const unsigned char voices[] = {[0] = 153, [1] = 135, [3] = 157, [4] = 149, [5] = 150, [6] = 139, [7] = 134, [8] = 155, [9] = 147, [10] = 136, [11] = 141, [12] = 144,
         [14] = 140, [15] = 158, [16] = 148, [18] = 145, [19] = 143, [20] = 146, [21] = 142, [22] = 137, [23] = 152, [24] = 138, [25] = 154, [27] = 160};
-    for (int i = 0; i < SOURCE_ROSTER; i++) { int n = pselect_char_tbl[i].number; if (n >= 0 && n < (int)sizeof voices && voices[n]) pselect_char_tbl[i].voice = 0x10000 | voices[n]; }
+    for (int i = 0; i < SOURCE_ROSTER + 12; i++) {
+        Entry* e = i < SOURCE_ROSTER ? &pselect_char_tbl[i] : &pselect_pz_char_tbl[i - SOURCE_ROSTER];
+        if (e->number >= 0 && e->number < (int)sizeof voices && voices[e->number]) e->voice = 0x10000 | voices[e->number];
+    }
 #endif
 }
 

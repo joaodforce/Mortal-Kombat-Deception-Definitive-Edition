@@ -143,7 +143,7 @@ void fight_camera(float eye[4][4], float window[2]) {
     window[0] = Camera->viewWindow.x; window[1] = Camera->viewWindow.y;
 }
 
-extern void particles_tick(void), flow_step(void);
+extern void particles_tick(void), flow_step(void), sprites_behind(void);
 
 /* The game's lists keep an entry for a thing that is gone until somebody walks along them. Its main loop did that for the list
    of everything, and its drawing for the particles. There are 16384 entries, and a long arcade run used them all up. */
@@ -185,6 +185,7 @@ void fight_step(void) {
     if (camera_mat && Camera) RwFrameUpdateObjects(Camera->object.object.parent);       /* moves with a camera of their own write its place straight in; particles look it up to face it */
     _rwFrameSyncDirty();
     stage_publish();
+    sprites_behind();
     drop_gone_entries();
 }
 
@@ -260,6 +261,12 @@ static void win_for_tests(void) {
     fighting = g_game_info.flag_bits.controllers_disabled || !g_game_info.flag_bits.lens_flare_enabled || p[0]->mirror_a == 0 || p[1]->mirror_a == 0 ? 0 : fighting + 1;
     if (fighting == 60) p[!atoi(getenv("MKD_WIN"))]->life = 0;
 }
+
+/* The same in Puzzle Kombat. MKD_PUZZLE=arena,super picks one of the six places, or -1 for any, and gives the first player that super move. */
+static int puzzle_test(int which) { int v[2] = {-1, -1}; if (getenv("MKD_PUZZLE")) sscanf(getenv("MKD_PUZZLE"), "%d,%d", &v[0], &v[1]); return v[which]; }
+int native_puzzle_arena(void) { return puzzle_test(0); }
+int native_puzzle_super(void) { return puzzle_test(1); }
+int native_puzzle_winner(int tick) { return getenv("MKD_WIN") && tick == 60 ? atoi(getenv("MKD_WIN")) : -1; }
 
 /* For tests: MKD_PUSH=degrees moves the second fighter that way until the arena's walls stop them. */
 static void push_for_tests(void) {

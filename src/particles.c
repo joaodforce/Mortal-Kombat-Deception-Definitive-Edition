@@ -17,7 +17,8 @@
 #include <math.h>
 
 extern RwCamera* Camera;
-extern void sprite_add(int on_top, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
+extern int puzzle_side(void);
+extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 
 static PfxVec3 plus(PfxVec3 a, PfxVec3 b, float k) { return (PfxVec3){a.x + b.x * k, a.y + b.y * k, a.z + b.z * k}; }
 
@@ -70,7 +71,7 @@ void particle_render(PfxVm* vm) {
         if (flat) { p.y = 480 - p.y; p.x += s.x; p.y += 2 * a.y; p.z = 0; }
         at[0] = p; at[1] = plus(p, a, -1); at[2] = plus(at[1], s, 1); at[3] = plus(p, s, 1);
         for (int k = 0; k < 4; k++) {
-            PfxVec3 w = flat ? (PfxVec3){at[k].x / screen_width, at[k].y / screen_height, 0} : placed(m, at[k]);
+            PfxVec3 w = flat ? (PfxVec3){(at[k].x + puzzle_side()) / screen_width, at[k].y / screen_height, 0} : placed(m, at[k]);
             q[k].pos[0] = w.x; q[k].pos[1] = w.y; q[k].pos[2] = w.z;
             q[k].uv[0] = k < 2 ? u : u + wide; q[k].uv[1] = k == 0 || k == 3 ? v : v + high;
             q[k].color[0] = c->r; q[k].color[1] = c->g; q[k].color[2] = c->b; q[k].color[3] = c->a;
