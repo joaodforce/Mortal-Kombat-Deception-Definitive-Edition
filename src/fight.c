@@ -178,6 +178,7 @@ int finishing_since;     /* the tick a finishing move began, for tests */
 
 void service_game_timers(void);
 unsigned int tour_buttons(void);
+void tour_where(void);
 void fight_step(void) {
     flow_step();
     exec_tick_ctr++;
@@ -203,6 +204,7 @@ void fight_step(void) {
     if (ck_mcard_msg()) mcard_msg_handler();     /* a question that stops everything else */
     if (!g_game_info.flag_bits.controller_disable_guard) unstack_switches();
     mkproc_dispatch();
+    if (getenv("MKD_WHERE")) tour_where();
     if (camera_mat && Camera) RwFrameUpdateObjects(Camera->object.object.parent);       /* moves with a camera of their own write its place straight in; particles look it up to face it */
     _rwFrameSyncDirty();
     stage_publish();

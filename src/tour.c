@@ -9,6 +9,7 @@
 #include "game/konquest_trigger.h"
 #include "platform/io.h"
 #include "runtime/outlive.h"
+#include "runtime/cam.h"
 #include "runtime/mk_obj.h"
 #include "scene.h"
 #include <math.h>
@@ -102,6 +103,28 @@ static KonquestNpc* somebody(const Vec* hero, const Vec* beam) {
     return best;
 }
 
+/* MKD_FIGHT=n: proper fights are fought with random buttons, and only count as won after n losses. */
+static OUTLIVES unsigned char lost[1024];
+static int fighting_now;
+int tour_fights(int mission, int proper) {
+    const char* n = getenv("MKD_FIGHT");
+    return fighting_now = n && proper && (mission & 1023) < 1024 && lost[mission & 1023] < atoi(n);
+}
+void tour_lost(int mission) {
+    if (!getenv("MKD_TOUR")) return;
+    lost[mission & 1023]++; fighting_now = 0;
+    printf("tour %d: lost mission %d, %d times\n", exec_tick_ctr, mission, lost[mission & 1023]); fflush(stdout);
+}
+static unsigned int random_buttons(void) {
+    static unsigned int seed = 12345, held;
+    if (exec_tick_ctr % 7 == 0) {
+        seed = seed * 1103515245u + 12345u;
+        unsigned int r = seed >> 8;
+        held = (r & 3 ? 0x1000u << (r >> 2 & 3) : 0) | (r >> 4 & 1 ? 1u << (r >> 5 & 7) : 0);
+    }
+    return held;
+}
+
 unsigned int tour_buttons(void) {
     static int beat, stuck, last[6] = {-1, -1, -1, -1, -1, -1};
     static char script[64];
@@ -112,6 +135,7 @@ unsigned int tour_buttons(void) {
             strlcpy(script, konquest_save_data.script_name, sizeof script);
             printf("tour %d: mode %d, mission %s\n", exec_tick_ctr, last[0] = mode_of_play, script); stuck = 0;
         }
+        if (fighting_now && mode_of_play == 8) return random_buttons();
         return beat % 40 < 4 ? PAD_3 : 0;
     }
     struct KonquestPdata* k = konquest_pdata;
@@ -176,4 +200,18 @@ unsigned int tour_buttons(void) {
         if (stuck % 10 == 0) printf("tour %d: stuck %d times at region %d objective %d\n", exec_tick_ctr, stuck, now[1], now[2]);
     }
     return step >= 50 && step < 54 ? PAD_3 : 0;
+}
+
+/* MKD_WHERE=from-to: where the camera and Shujinko are, tick by tick. */
+void tour_where(void) {
+MkObj* cam = camera_item.obj; if (!cam) return;
+    const float* eye = &cam->pos.value.x;
+    static int from = -1, to; const char* w = getenv("MKD_WHERE");
+    if (from < 0) { from = 0; if (w) sscanf(w, "%d-%d", &from, &to); }
+    if (exec_tick_ctr < from || exec_tick_ctr >= to || mode_of_play != 7 || !konquest_pdata) return;
+    MkObj* hero = konquest_hero(); KonquestNpc* n = (KonquestNpc*)konquest_pdata->movement_npc;
+    MkObj* h = n && n->animation ? n->animation->object : 0;
+    printf("where %d: camera %.2f %.2f %.2f, hero %.2f %.2f(%.2f) %.2f", exec_tick_ctr, eye[0], eye[1], eye[2], hero ? hero->pos.value.x : 0, hero ? hero->pos.value.y : 0, hero ? hero->ground_colls_y : 0, hero ? hero->pos.value.z : 0);
+    if (h) printf(", npc %.2f %.2f(%.2f) %.2f", h->pos.value.x, h->pos.value.y, h->ground_colls_y, h->pos.value.z);
+    printf("\n");
 }

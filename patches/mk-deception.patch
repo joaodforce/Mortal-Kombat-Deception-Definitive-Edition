@@ -3721,7 +3721,7 @@ index 6179fb63..ef632888 100644
      return result;
  }
 diff --git a/src/game/konquest_missions.c b/src/game/konquest_missions.c
-index e5af6c5e..23e0297e 100644
+index e5af6c5e..ed642de6 100644
 --- a/src/game/konquest_missions.c
 +++ b/src/game/konquest_missions.c
 @@ -4,6 +4,7 @@
@@ -3858,12 +3858,22 @@ index e5af6c5e..23e0297e 100644
      post_sound_delay = 0.0f;
  
      set_ani_speed(1.0f);
-@@ -1734,6 +1751,9 @@ int trial_check_state(void) {
+@@ -1364,6 +1381,9 @@ int trial_end_round(void) {
+ 
+     if (drone_rounds >= drone_round_limit) {
+         turn_controllers_on();
++#ifdef MKD_NATIVE
++        { extern void tour_lost(int); tour_lost(mission_state->mission_index); }        /* for tests */
++#endif
+         retry = trial_do_failure();
+         turn_controllers_off();
+         if (retry != 0) {
+@@ -1734,6 +1754,9 @@ int trial_check_state(void) {
          complete = state->combo.complete;
          break;
      }
 +#ifdef MKD_NATIVE
-+    { extern int native_pass_trials(void); if (native_pass_trials()) complete = 1; }        /* for tests */
++    { extern int native_pass_trials(void), tour_fights(int, int); if (native_pass_trials() && !tour_fights(mission_state->mission_index, mission_state->display_flags & 1)) complete = 1; }        /* for tests */
 +#endif
      if (mission_state->field_2E8 != 2) {
          if (complete) {

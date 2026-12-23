@@ -117,6 +117,7 @@ int native_pass_trials(void) {
     static const char* from; if (from == 0) from = getenv("MKD_PASS") ? getenv("MKD_PASS") : "";
     return *from && exec_tick_ctr >= atoi(from);
 }
+/* The buttons of a list for this tick; see below. */
 static unsigned int scripted(const char* list, int tick) {
     if (list && !strncmp(list, "any", 3)) {              /* "any7": random buttons, always the same ones for the same number */
         static unsigned int seed[4], held[4];
