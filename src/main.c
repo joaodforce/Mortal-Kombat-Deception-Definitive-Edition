@@ -111,6 +111,12 @@ static SceneModel** scene(int* count) {
 static int fighting;
 
 /* For tests: "30:r,90:-,100:1" holds right from tick 30, lets go at 90, presses attack 1 at 100. */
+/* MKD_PASS=n: every lesson and fight in Konquest counts as won from game tick n of the program on */
+int native_pass_trials(void) {
+    extern int exec_tick_ctr;
+    static const char* from; if (from == 0) from = getenv("MKD_PASS") ? getenv("MKD_PASS") : "";
+    return *from && exec_tick_ctr >= atoi(from);
+}
 static unsigned int scripted(const char* list, int tick) {
     if (list && !strncmp(list, "any", 3)) {              /* "any7": random buttons, always the same ones for the same number */
         static unsigned int seed[4], held[4];

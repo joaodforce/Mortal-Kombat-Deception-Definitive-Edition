@@ -3300,6 +3300,154 @@ index 6179fb63..ef632888 100644
      }
      return result;
  }
+diff --git a/src/game/konquest_missions.c b/src/game/konquest_missions.c
+index e5af6c5e..23e0297e 100644
+--- a/src/game/konquest_missions.c
++++ b/src/game/konquest_missions.c
+@@ -4,6 +4,7 @@
+ #include "runtime/anim_api.h"
+ #include "game/pfxscript_api.h"
+ #include "game/konquest_missions.h"
++#include "game/konquest_ref.h"
+ #include "game/anim_tables.h"
+ #include "game/konquest_pdata.h"
+ #include "game/konquest_region.h"
+@@ -69,6 +70,7 @@
+ #define SND_TEXT_WINDOW_SELECT 0x15ED
+ #define SND_MONK_TRANSFORM 0x15EF
+ #define TRIAL_PROC_PRIORITY 0x1F
++#ifndef MKD_PS2
+ #define MOVE_PARAM_Y 0x16C
+ #define MOVE_PARAM_BOX_Y 0x166
+ #define MOVE_MESSAGE_STRING(message) \
+@@ -81,6 +83,7 @@
+ #define PROGRESS_BOX_Y 0x144
+ #define PROGRESS_BOX_H 0x1C
+ #endif
++#endif
+ 
+ #ifdef VERSION_SLUS_208_81
+ #define SND_TRIAL_ROUND_WON 0x163C
+@@ -89,6 +92,8 @@
+ #define SND_TEXT_WINDOW_SELECT 0x1641
+ #define SND_MONK_TRANSFORM 0x1643
+ #define TRIAL_PROC_PRIORITY 0x1E
++#endif
++#if defined VERSION_SLUS_208_81 || defined MKD_PS2
+ #define MOVE_PARAM_Y 0x156
+ #define MOVE_PARAM_BOX_Y 0x152
+ #define MOVE_MESSAGE_STRING(message) \
+@@ -158,7 +163,11 @@ struct KonquestComboRequirement {
+ 
+ struct KonquestMissionState {
+     MkHdr hdr;
++#ifdef MKD_NATIVE
++    struct {        /* one lesson fills in two of them, which happened not to touch each other with 32-bit pointers */
++#else
+     union {
++#endif
+         struct KonquestComboRequirement combo;
+         struct KonquestSuccessCondition success_conditions[35];
+         struct KonquestRequiredSequenceList required_sequences;
+@@ -239,16 +248,16 @@ struct KonquestTrialScriptAttrs {
+ 
+ struct TrialWrapupEntry {
+     int sound_id;
+-    LipSyncKeyframe* lip_sync;
++    REF(LipSyncKeyframe) lip_sync;
+     float post_sound_delay;
+     int animation_id;
+ };
+ 
+ struct TrialWrapupData {
+-    struct TrialWrapupEntry* selected_success;
+-    struct TrialWrapupEntry* success_table;
+-    struct TrialWrapupEntry* selected_failure;
+-    struct TrialWrapupEntry* failure_table;
++    REF(struct TrialWrapupEntry) selected_success;
++    REF(struct TrialWrapupEntry) success_table;
++    REF(struct TrialWrapupEntry) selected_failure;
++    REF(struct TrialWrapupEntry) failure_table;
+ };
+ 
+ static struct KonquestMissionState* mission_state;
+@@ -266,9 +275,13 @@ struct TrialWrapupEntry generic_char_failure_table[5] = {
+     {0x40, 0, 10.0f, 0x10}, {0x41, 0, 10.0f, 0x11},
+     {0x42, 0, 0.0f, 0x12}
+ };
++#ifdef MKD_NATIVE
++struct TrialWrapupData generic_char_wrapup_data;      /* only ever written to */
++#else
+ struct TrialWrapupData generic_char_wrapup_data = {
+     0, generic_char_success_table, 0, generic_char_failure_table
+ };
++#endif
+ int text_window_state;
+ 
+ static void enable_lip_synch_anim(void);
+@@ -967,6 +980,10 @@ void trial_round_init(void) {
+     if (mission_state->display_flags & 4) {
+         turn_controllers_on();
+         mission_state->display_flags &= ~4;
++#ifdef MKD_NATIVE
++        memset(&mission_state->combo, 0, sizeof mission_state->combo);
++        memset(mission_state->success_conditions, 0, sizeof mission_state->success_conditions);
++#endif
+         memset(
+             &mission_state->required_sequences, 0,
+             sizeof(mission_state->required_sequences));
+@@ -1073,16 +1090,16 @@ static float successful_trial_drone_wrapup(void) {
+     float animation_duration;
+ 
+     if (wrapup != 0) {
+-        entry = get_wrapup_entry_to_use(wrapup->success_table);
+-        wrapup->selected_success = entry;
++        entry = get_wrapup_entry_to_use(AT(wrapup->success_table));
++        POINT(wrapup->selected_success, entry);
+         generic = 0;
+     } else {
+         entry = wrapup_select_entry(generic_char_success_table, randu0(5));
+-        generic_char_wrapup_data.selected_success = entry;
++        POINT(generic_char_wrapup_data.selected_success, entry);
+         generic = 1;
+     }
+     sound_id = entry->sound_id;
+-    lip_sync = entry->lip_sync;
++    lip_sync = AT(entry->lip_sync);
+     post_sound_delay = entry->post_sound_delay;
+ 
+     set_ani_speed(1.0f);
+@@ -1152,16 +1169,16 @@ static float failed_trial_drone_wrapup(void) {
+     float animation_duration;
+ 
+     if (wrapup != 0) {
+-        entry = get_wrapup_entry_to_use(wrapup->failure_table);
+-        wrapup->selected_failure = entry;
++        entry = get_wrapup_entry_to_use(AT(wrapup->failure_table));
++        POINT(wrapup->selected_failure, entry);
+         generic = 0;
+     } else {
+         entry = wrapup_select_entry(generic_char_failure_table, randu0(5));
+-        generic_char_wrapup_data.selected_failure = entry;
++        POINT(generic_char_wrapup_data.selected_failure, entry);
+         generic = 1;
+     }
+     sound_id = entry->sound_id;
+-    lip_sync = entry->lip_sync;
++    lip_sync = AT(entry->lip_sync);
+     post_sound_delay = 0.0f;
+ 
+     set_ani_speed(1.0f);
+@@ -1734,6 +1751,9 @@ int trial_check_state(void) {
+         complete = state->combo.complete;
+         break;
+     }
++#ifdef MKD_NATIVE
++    { extern int native_pass_trials(void); if (native_pass_trials()) complete = 1; }        /* for tests */
++#endif
+     if (mission_state->field_2E8 != 2) {
+         if (complete) {
+             result = 2;
 diff --git a/src/game/konquest_nav.c b/src/game/konquest_nav.c
 index 600e0ba5..5bf01a4b 100644
 --- a/src/game/konquest_nav.c

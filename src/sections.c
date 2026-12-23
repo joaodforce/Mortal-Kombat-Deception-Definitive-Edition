@@ -330,3 +330,4 @@ MkObj* load_model_from_slot(int handle, unsigned int id, int type) {
 }
 MkObj* load_model_from_slot_transl(int handle, unsigned int id, int type) { return load_model_from_slot(handle, id, type); }
 void* get_nav_data(int handle, unsigned int id) { return load_binary_block(handle, id, 0); }
+void* get_cdf_data(int handle, unsigned int id) { return load_binary_block(handle, id, 0); }
