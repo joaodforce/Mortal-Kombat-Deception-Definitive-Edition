@@ -78,6 +78,7 @@ enum { SPRITE_LISTS = 5 };
 SpriteList* sprites(int which);    /* 0: in the scene, in its own space; 1: over the picture, 0 to 1 from the top left; the same for Puzzle Kombat: 2: its place, behind the scene, 3: its boards, 4: its pieces */
 int boards_in_front(void);         /* 3 and 4 go over the scene and not behind it */
 void sprites_clear(int which);
+void sprite_pixels(int which, const unsigned char* pixels, int width, int height, int sampling, int from, int to, const SpriteVertex corners[4]);     /* from the bottom left round to the bottom right; pixels 0: plain */
 void sprites_gather(void);
 void sprites_behind(void);
 void screen_shape(float wide_over_high);
@@ -138,6 +139,9 @@ int shortcut_take(const char* name);         /* "chess" or "mkdeception://chess"
 int shortcut_step(int place, int at_menu);
 unsigned int shortcut_buttons(void);
 int menu_running(void);             /* one of the game's flat screens and not a fight or the tower */
+enum { SECOND_NONE, SECOND_MAY, SECOND_WAITS, SECOND_HERE };
+int flow_second(void);              /* the second player: cannot join, may by pressing Start, is waited for, or plays */
+int flow_signs_for(void);           /* whose buttons the screen shows */
 int fight_paused(void);             /* the pause menu is open */
 int fight_person(void);             /* the first side that a person plays, or -1 */
 
@@ -151,9 +155,12 @@ typedef struct Pointer {
 typedef struct Remote { float x, y; int click, back, start; unsigned int ring; } Remote;     /* the finger's place, -1 to 1 with down positive */
 unsigned int remote_step(const Remote* r);      /* the same for the Apple TV's remote, in the menus */
 unsigned int pointer_back(void);
+unsigned int pointer_usual_back(void);          /* the same on most screens; it differs by the disc */
+unsigned int pointer_main(void);                /* the button that goes on from here: Start where nothing else does */
 unsigned int pointer_step(const Pointer* p);     /* before each fight_step: what to press on the controller of the person in the menus */
 int pointer_pad(void);              /* whose controller that is */
 int pointer_wanted(void);           /* there is something to point at now */
+int pointer_page(float* x, float* y, int* click, int* back);     /* for a page of our own, in the menus' 640 by 480: whether it moved, and a click or a step back since this was last asked */
 int pointer_at(float* x, float* y); /* its place in the picture; whether it moved or was clicked since this was last asked */
 void native_asks(int how);          /* each step by a part of the game that waits for a button: 0 any click is the main button, 1 walking in the Krypt, 2 only its signs */
 void native_button(int x, int y, int w, int h, int id);     /* and where its signs are, from the bottom of the screen, with the button's number */
@@ -186,6 +193,12 @@ void renderer_hdr_square(float level);      /* the setup's square of this bright
 float hdr_room(void), hdr_glow(void);       /* hdrsetup.c */
 void hdr_setup_open(void), hdr_setup_draw(void), native_menu_layer(int on);
 unsigned int hdr_setup(unsigned int held);
+void controls_open(int in_game), controls_gone(void), controls_draw(void);      /* controls.c: the page that says what each button does */
+int controls_shown(void), controls_hides(const char* picture);
+unsigned int controls_step(unsigned int held);
+void pause_options(unsigned int held[2]), pause_options_draw(void);         /* pauseoptions.c */
+int pause_options_up(void);
+unsigned int pause_options_point(const Pointer* p);
 void renderer_hdr(float strength);     /* light brighter than white where the screen has room for it; 0: none */
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 void renderer_crt(float strength);     /* the shades, colours and glow of a television with a tube: 0 for none, 1 for all of it */

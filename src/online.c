@@ -18,7 +18,7 @@
 #include "rewind.h"
 #include "scene.h"
 
-enum { VERSION = 2 /* higher whenever a tick can come out differently */, DELAY = 2, FURTHEST = 7, RING = 256, SENT_MOST = 24, SILENCE = 10000, CHECK_EVERY = 8 };
+enum { VERSION = 3 /* higher whenever a tick can come out differently */, DELAY = 2, FURTHEST = 7, RING = 256, SENT_MOST = 24, SILENCE = 10000, CHECK_EVERY = 8 };
 enum { PLAY = 1, LEFT, DRIFTED };
 enum { FINE, OTHER_VERSION, OTHER_FILES };
 
@@ -205,13 +205,17 @@ static void one_tick(void) {
     sound_ticked(); agree(a); sums[t] = a[0] ^ a[1] * 31;
     now++;
 }
+static int replaying;
+int online_replays(void) { return replaying; }
 static void go_back(void) {
     int from = wrong, to = now;
     if (from < 0) return;
     wrong = -1;
     if (!marking || !rewind_back(to - from)) { over("The two games no longer matched"); return; }
     sound_back(); renderer_went_back();
+    replaying = 1;
     for (now = from; now < to;) { if (now > from) rewind_mark(); one_tick(); }
+    replaying = 0;
     sound_settled();
     count.backs++; count.ticks += to - from; count.furthest = SDL_max(count.furthest, to - from);
 }
@@ -261,6 +265,7 @@ int online_step(unsigned int buttons) {
     return 1;
 }
 
+int online_me(void) { return me; }
 void online_leave(void) {
     if (on) for (int i = 0; i < 5; i++) tell(LEFT);
     if (online_busy()) over("The match was left");

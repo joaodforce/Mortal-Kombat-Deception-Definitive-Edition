@@ -7,6 +7,9 @@
 #include "rw/rwcore_types.h"
 #include "game/settings.h"
 #include "places.h"
+#include "input.h"
+#include "runtime/fonts.h"
+#include <strings.h>
 #include "scene.h"
 #include <math.h>
 #include <stdio.h>
@@ -24,20 +27,23 @@ void sprites_clear(int which) { lists[which].quad_count = lists[which].batch_cou
 static const float whole[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
 static float box[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
 
-void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]) {
+void sprite_pixels(int which, const unsigned char* pixels, int width, int height, int sampling, int from, int to, const SpriteVertex corners[4]) {
     SpriteList* l = &lists[which];
-    const RwRaster* r = texture ? texture->raster : 0;
     SpriteBatch* b = l->batch_count ? &l->batches[l->batch_count - 1] : 0;
-    if (texture && (r == 0 || r->unk04 == 0)) return;
     if (l->quad_count == l->quad_room) l->corners = realloc(l->corners, (l->quad_room = l->quad_room * 2 + 256) * 4 * sizeof *l->corners);
-    if (b == 0 || b->pixels != (r ? r->unk04 : 0) || b->blend_from != from || b->blend_to != to) {
+    if (b == 0 || b->pixels != pixels || b->blend_from != from || b->blend_to != to) {
         if (l->batch_count == l->batch_room) l->batches = realloc(l->batches, (l->batch_room = l->batch_room * 2 + 32) * sizeof *l->batches);
         b = &l->batches[l->batch_count++];
-        *b = (SpriteBatch){l->quad_count, 0, r ? r->unk04 : 0, r ? r->unk0C : 0, r ? r->unk10 : 0, texture ? texture->filter_flags : 0x3300, from, to};
+        *b = (SpriteBatch){l->quad_count, 0, pixels, width, height, sampling, from, to};
     }
     memcpy(&l->corners[l->quad_count * 4], corners, 4 * sizeof *corners);
     for (int i = 0; i < 4; i++) memcpy(l->corners[l->quad_count * 4 + i].box, box, sizeof box);
     l->quad_count++; b->quads++;
+}
+void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]) {
+    const RwRaster* r = texture ? texture->raster : 0;
+    if (texture && (r == 0 || r->unk04 == 0)) return;
+    sprite_pixels(which, r ? r->unk04 : 0, r ? r->unk0C : 0, r ? r->unk10 : 0, texture ? texture->filter_flags : 0x3300, from, to, corners);
 }
 
 /* The game's screen is 480 high, measured here from the top; the renderer wants 0 to 1. */
@@ -56,6 +62,10 @@ void native_widen(Pfx2dObj* o) {
     Pfx2dVert* v = o->verts;
     float start = -fill - 1 - native_aside(), end = 641 + fill - native_aside(), l = v[0].x, r = v[0].x, low = v[0].y, high = v[0].y, u[2] = {0, 0};
     o->native_more = 0;
+    if (native_place & (PLACE_LEADS | PLACE_FOLLOWS)) {      /* the menu's courtyard ends just below the PS2's 448 lines: it goes on in a mirror there too */
+        for (int i = 0; i < 4; i++) low = fminf(low, v[i].y);
+        if (low > 0 && low < 40) o->native_more = 4;
+    }
     if (fill == 0) return;
     static Pfx2dVert first;
     if (native_place & PLACE_LEADS) first = v[0];
@@ -89,7 +99,7 @@ void native_widen(Pfx2dObj* o) {
         v[i].u += each * (right ? to_r - r : to_l - l);
         v[i].x += native_aside();
     }
-    if (native_place & PLACE_MIRROR) o->native_more = (l > start && l <= 45 && !(native_place & PLACE_NOT_LEFT)) | (r < end && r >= 600 && !(native_place & PLACE_NOT_RIGHT)) << 1;
+    if (native_place & PLACE_MIRROR) o->native_more |= (l > start && l <= 45 && !(native_place & PLACE_NOT_LEFT)) | (r < end && r >= 600 && !(native_place & PLACE_NOT_RIGHT)) << 1;
 }
 
 static void on_screen(SpriteVertex* v, float x, float y) {
@@ -149,7 +159,65 @@ void native2d_reset_renderstate(void) {}
 void native2d_instance_geometry(Pfx2dObj* o) {}         /* native2d_draw works it out */
 void native2d_init_object(Pfx2dObj* o) { memset(o->gpu, 0, sizeof o->gpu); o->alpha_texture = 0; o->native_keep = o->native_more = 0; }
 
+static const unsigned char* sign_for(unsigned int bit, int playing);
+static unsigned int sign_named(const char* name);
+static void sign_corners(SpriteVertex v[4], float x, float y, float half);
+static int sign_time;           /* one more with every picture of the whole screen */
+/* The Krypt's and Konquest's pictures of a button with a word beside it: the word stays, the button is drawn over. All are made alike. */
+static int draw_word_and_sign(const Pfx2dObj* o) {
+    static const char *const go_on[] = {"OK_BUTTON", "YES_BUTTON", "OPEN_BUTTON", "TRY_AGAIN_BUTTON"}, *const go_back[] = {"NO_BUTTON", "EXIT_BUTTON", "BUTTONCANCEL", "RETURN_BUTTON"};
+    enum { MIDDLE = 12, ROOM = 24 };        /* the button's, from the end where it is */
+    int found = -1;
+    for (int i = 0; i < 4 && found < 0; i++) found = !strncasecmp(o->texture->name, go_on[i], 32) ? 1 : !strncasecmp(o->texture->name, go_back[i], 32) ? 0 : -1;
+    const unsigned char* p = found < 0 ? 0 : sign_for(found ? PAD_3 : pointer_usual_back(), 0);
+    if (p == 0) return 0;
+    float l = 1e6f, r = -1e6f, t = 1e6f, b = -1e6f, wide = o->texture->raster->unk0C;
+    for (int i = 0; i < 4; i++) {
+        float x = o->x + o->scale_x * o->verts[i].x, y = screen_height - (o->y + o->scale_y * o->verts[i].y);
+        l = fminf(l, x); r = fmaxf(r, x); t = fminf(t, y); b = fmaxf(b, y);
+    }
+    float each = (r - l) / wide, from = found ? 0 : ROOM, to = found ? wide - ROOM : wide;
+    SpriteVertex v[4];
+    for (int i = 0; i < 4; i++) {
+        float x = i < 2 ? from : to; int low = i == 0 || i == 3;
+        on_screen(&v[i], l + x * each, low ? b : t); v[i].uv[0] = x / wide; v[i].uv[1] = low;
+        v[i].color[0] = o->verts[0].r; v[i].color[1] = o->verts[0].g; v[i].color[2] = o->verts[0].b; v[i].color[3] = o->verts[0].a;
+    }
+    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    sign_corners(v, found ? r - MIDDLE * each : l + MIDDLE * each, (t + b) / 2, MIDDLE * each);
+    sprite_pixels(layer, p, BUTTON_SIDE, BUTTON_SIDE, 0x3300, blend_from, blend_to, v);
+    return 1;
+}
+/* the menus' picture of a button */
+static int draw_sign(const Pfx2dObj* o) {
+    if (draw_word_and_sign(o)) return 1;
+    unsigned int bit = sign_named(o->texture->name);
+    const unsigned char* p = bit ? sign_for(bit, !pointer_wanted()) : 0;
+    if (p == 0) return 0;
+    float l = 1e6f, r = -1e6f, t = 1e6f, b = -1e6f;
+    SpriteVertex v[4];
+    for (int i = 0; i < 4; i++) {
+        float x = o->x + o->scale_x * o->verts[i].x, y = screen_height - (o->y + o->scale_y * o->verts[i].y);
+        l = fminf(l, x); r = fmaxf(r, x); t = fminf(t, y); b = fmaxf(b, y);
+    }
+    sign_corners(v, (l + r) / 2, (t + b) / 2, fmaxf(r - l, b - t) * 0.46f);
+    for (int i = 0; i < 4; i++) { v[i].color[0] = o->verts[0].r; v[i].color[1] = o->verts[0].g; v[i].color[2] = o->verts[0].b; v[i].color[3] = o->verts[0].a; }
+    sprite_pixels(layer, p, BUTTON_SIDE, BUTTON_SIDE, 0x3300, blend_from, blend_to, v);
+    return 1;
+}
+
+static void add_with_floor(Pfx2dObj* o, const SpriteVertex v[4]) {
+    SpriteVertex b[4];
+    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    if (!(o->native_more & 4)) return;
+    float end = fmaxf(fmaxf(v[0].pos[1], v[1].pos[1]), v[2].pos[1]);
+    memcpy(b, v, sizeof b);
+    for (int i = 0; i < 4; i++) b[i].pos[1] = 2 * end - v[i].pos[1];
+    sprite_add(layer, o->texture, blend_from, blend_to, b);
+}
+
 void native2d_draw(Pfx2dObj* o) {
+    if (controls_hides(o->texture->name) || draw_sign(o)) return;
     const RwRaster* r = o->texture->raster;
     float w = r->unk28, h = r->unk2C;
     SpriteVertex v[4];
@@ -178,7 +246,7 @@ void native2d_draw(Pfx2dObj* o) {
         for (int n = 0; n < 8 && (side ? at < 1 : at > 0); n++) {       /* each corner stays where the last picture ended, or goes to its other side */
             memcpy(b, a, sizeof b);
             for (int i = 0; i < 4; i++) b[i].pos[0] = 2 * at - a[i].pos[0];
-            sprite_add(layer, o->texture, blend_from, blend_to, b);
+            add_with_floor(o, b);
             memcpy(a, b, sizeof a); at += side ? r - l : l - r;
         }
     }
@@ -198,7 +266,43 @@ void native2d_draw(Pfx2dObj* o) {
         sprite_add(layer, o->texture, blend_from, blend_to, b);
         return;
     }
-    sprite_add(layer, o->texture, blend_from, blend_to, v);
+    add_with_floor(o, v);
+}
+
+/* ---- the pictures of buttons in menus and texts: what this player presses, on what they hold ---- */
+
+typedef struct Sign { const char* name; unsigned int bit; } Sign;
+static unsigned int sign_named(const char* name) {
+    static const Sign all[] = {
+        {"PS2_X_BTN", PAD_3}, {"PS2_CIRCLE_BTN", PAD_4}, {"PS2_SQUARE_BTN", PAD_1}, {"PS2_TRIANGLE_BTN", PAD_2}, {"PS2_L1_BTN", PAD_STYLE}, {"PS2_R1_BTN", PAD_THROW},
+        {"PS2_BUTTONS_X", PAD_3}, {"PS2_BUTTONS_CIRC", PAD_4}, {"PS2_BUTTONS_SQR", PAD_1}, {"PS2_BUTTONS_TRI", PAD_2}, {"PS2_BUTTONS_L1", PAD_STYLE}, {"PS2_BUTTONS_R1", PAD_THROW},
+        {"PS2_BUTTONS_L2", PAD_ITEM}, {"PS2_BUTTONS_R2", PAD_BLOCK},
+        {"GC_A_BTN", PAD_3}, {"GC_B_BTN", PAD_1}, {"GC_X_BTN", PAD_4}, {"GC_Y_BTN", PAD_2}, {"GC_L_BTN", PAD_STYLE}, {"GC_R_BTN", PAD_THROW}};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strncasecmp(name, all[i].name, 32)) return all[i].bit;
+    return 0;
+}
+/* In these fonts some letters are pictures of buttons. Each place in the list is one of the PAD_ buttons from the lowest on. */
+#ifdef MKD_PS2
+static const char fight_letters[] = "LRlrABXY", talk_letters[] = "]<[|+={}";
+#else
+static const char fight_letters[] = "LRlrYXAB", talk_letters[] = "<][|}{+=";
+#endif
+static const char menu_letters[] = "]>[<+={}";
+static const char* letters_of(const FontFace* face) {
+    if (face == font_table[7].slot.face) return fight_letters;
+    if (face == font_table[6].slot.face) return talk_letters;
+    return !strcasecmp(face->name, "MINIONCOND_14") || !strcasecmp(face->name, "GC_MINIONCOND_14") ? menu_letters : 0;
+}
+static const unsigned char* sign_for(unsigned int bit, int playing) {
+    static unsigned int last_bit; static int last_playing; static const unsigned char* last;       /* one text after the other asks for the same */
+    static int picture_of;
+    if (picture_of == sign_time && bit == last_bit && playing == last_playing) return last;
+    picture_of = sign_time; last_bit = bit; last_playing = playing;
+    return last = input_sign(flow_signs_for(), bit, playing);
+}
+static void sign_corners(SpriteVertex v[4], float x, float y, float half) {
+    static const float to[4][2] = {{0, 1}, {0, 0}, {1, 0}, {1, 1}};
+    for (int i = 0; i < 4; i++) { on_screen(&v[i], x + (to[i][0] * 2 - 1) * half, y + (to[i][1] * 2 - 1) * half); v[i].uv[0] = to[i][0]; v[i].uv[1] = to[i][1]; }
 }
 
 /* ---- text: each run of letters keeps its quads in the space the font code gives it ---- */
@@ -220,6 +324,9 @@ void pfxfont_release_delayed_vertex_buffers(void) {}
 void nativefont_string_render(PfxFontString* s, float x, float y) {
     const float (*m)[4] = (const float (*)[4])s->transform->elements;
     float left = floorf(0.5f + m[3][0] + x), top = floorf(0.5f + m[3][1] + screen_height - y);
+    if (controls_hides("")) return;
+    const char* letters = s->face ? letters_of(s->face) : 0;
+    int playing = letters == fight_letters || !pointer_wanted();        /* a list of moves is about the fight, wherever it is shown */
     for (PfxFontInstance* i = &s->instance0; i; i = i->next) {
         const NativeFontQuad* q = i->dl;
         for (unsigned int k = 0; q && k < i->dl_size; k++, q++) {
@@ -237,6 +344,16 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
                 v[c].uv[0] = us[c]; v[c].uv[1] = vs[c];
                 memcpy(v[c].color, i->rgba, 4);
             }
+            const char* sign = letters && q->letter ? strchr(letters, q->letter) : 0;
+            const unsigned char* p = sign ? sign_for(1u << (sign - letters), playing) : 0;
+            if (p) {
+                float x = (q->x0 + q->x1) / 2, y = (q->y0 + q->y1) / 2, half = fminf(fmaxf(fabsf(q->x1 - q->x0), fabsf(q->y1 - q->y0)), s->face == font_table[7].slot.face ? 29 : 25) * 0.56f * hypotf(m[0][0], m[0][1]);
+                sign_corners(v, left + m[0][0] * x + m[0][1] * y, top + m[1][0] * x + m[1][1] * y, half);
+                memcpy(box, whole, sizeof box);
+                for (int c = 0; c < 4; c++) memcpy(v[c].color, i->rgba, 4);
+                sprite_pixels(layer, p, BUTTON_SIDE, BUTTON_SIDE, 0x3300, blend_from, blend_to, v);
+                continue;
+            }
             sprite_add(layer, s->face, blend_from, blend_to, v);
             memcpy(box, whole, sizeof box);
         }
@@ -247,11 +364,14 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
 void sprites_gather(void) {
     extern void render_2d_objs(int layer), particles_gather(void);
     extern void pointer_picture(void);
+    sign_time++;
     sprites_clear(1); sprites_clear(4); pointer_picture();
     native_menu_layer(0);
     particles_gather();
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
+    controls_draw();
+    pause_options_draw();
     hdr_setup_draw();
 }
 

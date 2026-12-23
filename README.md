@@ -118,18 +118,24 @@ Play with that app from then on. It contains files from your discs, so do not sh
 
 ## Controls
 
-| | Player 1 | Player 2 | Controller |
-|---|---|---|---|
-| Move | W A S D | Arrows | D-pad or left stick |
-| Attacks 1, 2, 3, 4 | J, I, K, L | Keypad 4, 8, 5, 6 | Square, triangle, cross, circle |
-| Block | Space | Keypad 0 | R2 |
-| Change style | U | Keypad 7 | L1 |
-| Throw | O | Keypad 9 | R1 |
-| Pick up | Y | Keypad 1 | L2 |
-| Start, pause | Return | Keypad Enter | Start |
-| [Texture filter](#texture-filter) on or off | T | | Press the right stick |
+The game shows the buttons of the controller you hold: PlayStation, Xbox or Nintendo, or the keys of the keyboard. It changes over when you pick up another one.
 
-In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. With only the GameCube disc, square (J, or keypad 4) goes back, and the move list shows the GameCube's buttons. On the select screen, throw opens the arena picker. Quit Game at the end of the main menu, or Escape at any time, closes the game.
+| | Keyboard | PlayStation | Xbox |
+|---|---|---|---|
+| Move | W A S D or arrows | D-pad or left stick | D-pad or left stick |
+| Attacks 1, 2, 3, 4 | J, I, K, L | Square, triangle, cross, circle | X, Y, A, B |
+| Block | Space | R2 | RT |
+| Change style | U | L1 | LB |
+| Throw | O | R1 | RB |
+| Pick up a weapon | Y | L2 | LT |
+| Start, pause | Return or Esc | Options | Menu |
+| [Texture filter](#texture-filter) on or off | T | Press the right stick | Press the right stick |
+
+To change the buttons, open the controls page in the options of the main menu, or Controls in the pause menu's options. Each player's controller and the keyboard have their own buttons there, and vibration can be turned off. Menus always use the same buttons: Return, cross or A chooses, and Esc or the button shown beside Back goes back.
+
+**Two players.** Every controller and the keyboard belong to player 1 until a second player joins from another one: press Start on it during a fight against the computer, or any button on a two-player select screen. The keyboard is for one player. If a player's controller is lost during a fight, the game pauses.
+
+On the select screen, throw opens the arena picker. Quit Game at the end of the main menu closes the game.
 
 The mouse works in the menus too: point at something to select it and click to choose it. Right-click goes back, and the wheel moves up and down. In the Krypt, click the gravestone in front of you to open it, and beside it to walk that way. On the chess board, click a piece and then a square.
 
@@ -137,7 +143,7 @@ In Puzzle Kombat, down speeds the pieces up, up drops them at once, attacks 3 an
 
 In Konquest, you walk with the left stick or the movement keys, and turn the camera with the right stick or Q, E, R and F.
 
-| | Player 1 | Controller |
+| | Keyboard | PlayStation |
 |---|---|---|
 | Talk, open, go in | K | Cross |
 | Run | Space | R2 |
@@ -145,8 +151,6 @@ In Konquest, you walk with the left stick or the movement keys, and turn the cam
 | Punch | J | Square |
 | Map | O | R1 |
 | Inventory | I | Triangle |
-
-Controllers go to player 1 first, then player 2. Esc quits.
 
 Fatalities work as in the original: when the opponent is dizzy, enter the whole sequence within 0.83 seconds, from the right distance. Every fighter's fatalities and hara-kiri are on the last page of the move list in the pause menu; from the first page, press left.
 

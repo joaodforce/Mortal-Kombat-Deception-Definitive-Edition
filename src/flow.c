@@ -150,8 +150,22 @@ void filter_turn(void) {
     if (save_read(AT, &saved, sizeof saved)) { saved = (saved & ~EXTRA_FILTER) | (game_settings.extras & EXTRA_FILTER); save_write(AT, &saved, sizeof saved); }
 }
 
+/* How this player's picture looks changes nothing in the game. */
+enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_CRT | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_SETUP | EXTRA_NO_SHELF };
+void look_save(int rules) {
+    int extras;
+    if (!save_read(offsetof(GameSettings, extras), &extras, sizeof extras)) return;
+    extras = (extras & ~OWN_LOOK) | (game_settings.extras & OWN_LOOK);
+    if (rules) {
+        save_write(offsetof(GameSettings, blood_level), &game_settings.blood_level, sizeof(int));
+        save_write(offsetof(GameSettings, lit_finishers), &game_settings.lit_finishers, sizeof(int));
+    }
+    save_write(offsetof(GameSettings, volume), game_settings.volume, sizeof game_settings.volume);
+    save_write(offsetof(GameSettings, extras), &extras, sizeof extras);
+}
+
 /* ---- online ---- */
-static OUTLIVES int left;
+static OUTLIVES int left, look_unsaved;
 
 void flow_rules(OnlineRules* r) {
     const GameSettings* s = &game_settings;
@@ -166,7 +180,7 @@ extern OUTLIVES int p1_use_temp_switch_map, p2_use_temp_switch_map;
 extern SwitchMapEntry p2_temp_switch_map[];
 void flow_keys(unsigned char keys[ONLINE_KEYS]) {
     for (int i = 0; i < ONLINE_KEYS; i++) {
-        unsigned int bit = p1_use_temp_switch_map ? p1_temp_switch_map[i].mask : p1_profile_status == 1 ? (unsigned int)p1_profile.common.switch_map[i] : default_switch_map[i].mask;
+        unsigned int bit = default_switch_map[i].mask;      /* src/input.c has already turned them into the original controller's */
         keys[i] = 0; for (int k = 0; k < 16; k++) if (bit & 1u << k) { keys[i] = (unsigned char)(k + 1); break; }
     }
 }
@@ -174,7 +188,6 @@ static void give_keys(SwitchMapEntry* map, const unsigned char keys[ONLINE_KEYS]
     for (int i = 0; i < ONLINE_KEYS; i++) { map[i] = default_switch_map[i]; map[i].mask = keys[i] ? 1u << (keys[i] - 1) : 0; }
 }
 void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsigned char keys[2][ONLINE_KEYS]) {
-    enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_CRT | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_SETUP | EXTRA_NO_SHELF };      /* how this player's picture looks changes nothing in the game */
     GameSettings own = game_settings;
     keep_aside(KEEP_OWN); keep_back(KEEP_FRESH);
     snapshot_restore(SNAPSHOT_CLEAN);
@@ -195,10 +208,12 @@ void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsign
     begin(mode == ONLINE_PUZZLE ? p_pz_pselect : mode == ONLINE_CHESS ? p_bg_pselect : p_pselect);
 }
 void flow_online_over(void) {
-    int look = game_settings.extras & EXTRA_FILTER;       /* can be turned on and off while playing */
+    GameSettings now = game_settings;       /* the look and the volumes can change while playing */
     if (!together) return;
     keep_back(KEEP_OWN);
-    game_settings.extras = (game_settings.extras & ~EXTRA_FILTER) | look;
+    int look = (game_settings.extras & ~OWN_LOOK) | (now.extras & OWN_LOOK);
+    look_unsaved = look != game_settings.extras || memcmp(now.volume, game_settings.volume, sizeof now.volume);
+    game_settings.extras = look; memcpy(game_settings.volume, now.volume, sizeof now.volume);
     snapshot_restore(SNAPSHOT_CLEAN);
     sgenrand((unsigned int)time(0)); reload_rnd_tbl();
     only_fights = 0; together = 0;
@@ -224,6 +239,7 @@ void flow_step(void) {
     if (crt_asked < 0) renderer_crt(get_crt_look() / 10.0f);
     renderer_hdr(hdr_asked > 0 ? hdr_asked : hdr_glow());
     if (!filter_asked) renderer_filter(get_texture_filter());
+    if (look_unsaved && !together) { look_unsaved = 0; look_save(0); }
     if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0 && running && !together && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
@@ -247,7 +263,7 @@ void flow_step(void) {
 extern void native_chess_match(int computer_0, int computer_1);
 /* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits,
    5 a chess match of two players, 6 of player 1 against the computer, 7 of the computer against itself as the game shows itself off,
-   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest. */
+   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest, 13 the controls. */
 void flow_start(int with) {
     native_fill_move_tables();
     number_functions_as_ps2();
@@ -296,5 +312,20 @@ void flow_start(int with) {
         begin(p_mk_chess);
         return;
     }
-    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with == 12 ? p_konquest_mode : with >= 9 ? p_pz_pselect : p_pselect);
+    begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : with == 11 ? p_krypt_mode : with == 12 ? p_konquest_mode : with == 13 ? p_controller_config : with >= 9 ? p_pz_pselect : p_pselect);
 }
+
+extern int ok_to_join_in(void), pause_player;
+int flow_second(void) {
+    const PlyrInfo* two = &g_game_info.players[1];
+    if (together || g_game_info.feature_flags.powerbars_locked) return SECOND_NONE;
+    if (two->player_state == 1 || two->player_state == 2) return g_game_info.pads[1].player ? SECOND_HERE : SECOND_WAITS;
+    if (two->player_state == 0 && flow_place() == PLACE_FIGHT && !fight_paused() && ok_to_join_in()) return SECOND_MAY;
+    return g_game_info.pads[1].player && flow_place() == PLACE_FIGHT ? SECOND_HERE : SECOND_NONE;
+}
+/* The original shook only if the game's own page said so. A match online plays some ticks again, and those are not felt twice. */
+void native_rumble(int player, int strength, int ticks) {
+    extern void input_rumble(int player, int strength, int ticks);
+    if (together ? player == online_me() && !online_replays() : 1) input_rumble(together ? 0 : player, strength, ticks);
+}
+int flow_signs_for(void) { return !together && fight_paused() && pause_player == 1; }

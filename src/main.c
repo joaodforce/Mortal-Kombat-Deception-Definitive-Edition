@@ -18,9 +18,9 @@ enum { ON_TV = 1 };
 enum { ON_TV = 0 };
 #endif
 #ifdef SDL_PLATFORM_IOS
-enum { ON_PHONE = 1 };       /* an iPhone or iPad */
+enum { ON_PHONE = 1, SIMULATED = TARGET_OS_SIMULATOR };       /* an iPhone or iPad; the simulator always has a gamepad, whether there is one or not */
 #else
-enum { ON_PHONE = 0 };
+enum { ON_PHONE = 0, SIMULATED = 0 };
 #endif
 enum { IN_APP = ON_TV || ON_PHONE };      /* always the whole screen, and files only where the system lets an app write */
 #ifdef MKD_ICLOUD
@@ -34,6 +34,8 @@ enum { IN_APP = ON_TV || ON_PHONE };      /* always the whole screen, and files 
 #include "touch.h"
 #include "online.h"
 #include "rewind.h"
+#include "input.h"
+#include "input_host.h"
 #include "savefile.h"
 #include "scene.h"
 #include "snapshot.h"
@@ -163,58 +165,11 @@ static unsigned int scripted(const char* list, int tick) {
     return now;
 }
 
-static bool key_down[SDL_SCANCODE_COUNT], key_tapped[SDL_SCANCODE_COUNT];     /* tapped: pressed since the last step, however briefly */
-
-static unsigned int keyboard(int player) {
-    static const struct { SDL_Scancode key[2]; unsigned int bit; } keys[] = {
-        {{SDL_SCANCODE_W, SDL_SCANCODE_UP}, PAD_UP}, {{SDL_SCANCODE_S, SDL_SCANCODE_DOWN}, PAD_DOWN},
-        {{SDL_SCANCODE_A, SDL_SCANCODE_LEFT}, PAD_LEFT}, {{SDL_SCANCODE_D, SDL_SCANCODE_RIGHT}, PAD_RIGHT},
-        {{SDL_SCANCODE_J, SDL_SCANCODE_KP_4}, PAD_1}, {{SDL_SCANCODE_I, SDL_SCANCODE_KP_8}, PAD_2},
-        {{SDL_SCANCODE_K, SDL_SCANCODE_KP_5}, PAD_3}, {{SDL_SCANCODE_L, SDL_SCANCODE_KP_6}, PAD_4},
-        {{SDL_SCANCODE_SPACE, SDL_SCANCODE_KP_0}, PAD_BLOCK}, {{SDL_SCANCODE_U, SDL_SCANCODE_KP_7}, PAD_STYLE},
-        {{SDL_SCANCODE_O, SDL_SCANCODE_KP_9}, PAD_THROW}, {{SDL_SCANCODE_Y, SDL_SCANCODE_KP_1}, PAD_ITEM},
-        {{SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER}, PAD_START}, {{SDL_SCANCODE_Q, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_LEFT}, {{SDL_SCANCODE_E, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_RIGHT},
-        {{SDL_SCANCODE_R, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_UP}, {{SDL_SCANCODE_F, SDL_SCANCODE_UNKNOWN}, PAD_LOOK_DOWN}};
-    unsigned int b = 0;
-    for (size_t i = 0; i < SDL_arraysize(keys); i++) {
-        SDL_Scancode k = keys[i].key[player];
-        if (key_down[k] || key_tapped[k]) b |= keys[i].bit;
-        key_tapped[k] = false;
-    }
-    return b;
-}
-
-static SDL_Gamepad* gamepads[2];
-
-/* Buttons by place, as on the PlayStation 2 pad; the shoulders are L1 style, R1 throw, R2 block, L2 pick up. */
-static unsigned int controller(int player) {
-    static const struct { SDL_GamepadButton button; unsigned int bit; } buttons[] = {
-        {SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP}, {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT},
-        {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT}, {SDL_GAMEPAD_BUTTON_WEST, PAD_1}, {SDL_GAMEPAD_BUTTON_NORTH, PAD_2},
-        {SDL_GAMEPAD_BUTTON_SOUTH, PAD_3}, {SDL_GAMEPAD_BUTTON_EAST, PAD_4}, {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, PAD_STYLE},
-        {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, PAD_THROW}, {SDL_GAMEPAD_BUTTON_START, PAD_START}};
-    SDL_Gamepad* g = gamepads[player];
-    unsigned int b = 0;
-    float stick[2][2] = {{0}};
-    if (g) for (int i = 0; i < 4; i++) stick[i / 2][i % 2] = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX + i) / 32767.0f;
-    fight_sticks(player, stick[0], stick[1]);
-    if (g == 0) return 0;
-    for (size_t i = 0; i < SDL_arraysize(buttons); i++) if (SDL_GetGamepadButton(g, buttons[i].button)) b |= buttons[i].bit;
-    if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 8000) b |= PAD_BLOCK;
-    if (SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 8000) b |= PAD_ITEM;
-    int x = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(g, SDL_GAMEPAD_AXIS_LEFTY);
-    if (x > 16000) b |= PAD_RIGHT; if (x < -16000) b |= PAD_LEFT;
-    if (y > 16000) b |= PAD_DOWN; if (y < -16000) b |= PAD_UP;
-    return b;
-}
-
 /* The Apple TV's own remote counts as a very small controller. It must not take a player's place, so it only helps player 1.
    In the menus a finger moving on it moves the choice (remote_step); elsewhere its place on the ring is the direction. A press
    on the ring's sides is a direction, a click is the lower button, Back goes back in a menu and pauses a fight, Play/Pause is Start.
    While a round of Puzzle Kombat is played the finger does not count, and Back is the super move. The first remotes have no ring to
    press, so there the finger still steers. */
-static SDL_Gamepad* remote;
-static int is_remote(SDL_Gamepad* g) { return !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_START); }
 static unsigned int remote_pads(Remote r, bool has_ring) {
     static int menu_was, held;
     int menu = pointer_wanted(), puzzle = flow_is_puzzle() && flow_place() == PLACE_FIGHT, down = r.click | r.back << 1 | r.start << 2;
@@ -232,6 +187,7 @@ static unsigned int remote_pads(Remote r, bool has_ring) {
 static unsigned int remote_buttons(void) {
     static const struct { SDL_GamepadButton button; unsigned int bit; } ring[] = {{SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP},
         {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT}};
+    SDL_Gamepad* remote = input_remote();
     if (remote == 0) return 0;
     int x = SDL_GetGamepadAxis(remote, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(remote, SDL_GAMEPAD_AXIS_LEFTY);
     Remote r = {x / 32767.0f, y / 32767.0f, SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_SOUTH), SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_EAST),
@@ -245,7 +201,7 @@ static int ticks_done;
 int gamepad_here(void) {
     const char* at = getenv("MKD_GAMEPAD_AT");
     if (at) return ticks_done >= atoi(at);
-    return !ON_TV || gamepads[0] || gamepads[1];
+    return !ON_TV || input_pads();
 }
 /* The Apple TV's home screen has shortcuts to the game (src/shortcut.c), and an option for them. For tests, MKD_TOP_SHELF=1 has the option elsewhere. */
 int has_top_shelf(void) { return ON_TV || getenv("MKD_TOP_SHELF"); }
@@ -313,25 +269,14 @@ static unsigned int mouse_buttons(void) {
     return b;
 }
 /* Fingers on an iPhone's or iPad's screen: buttons for player 1, and in the menus a mouse. */
-static unsigned int touched(void) {
-#ifdef SDL_PLATFORM_IOS
-    if (getenv("MKD_FINGERS")) touch_pretend(getenv("MKD_FINGERS"), ticks_done);
-#if TARGET_OS_SIMULATOR
-    touch_step(getenv("MKD_PAD") != 0);         /* it always has a gamepad, whether there is one or not */
-#else
-    touch_step(gamepads[0] || gamepads[1]);
-#endif
-    if (touch_menu(&mouse, mouse_at)) mouse_seen = 0;
-    return touch_buttons();
-#else
-    return 0;
-#endif
-}
-/* After controller(), which has just said that nobody pushes a stick. */
-static void touched_sticks(void) {
+static void touched(void) {
 #ifdef SDL_PLATFORM_IOS
     float left[2], right[2];
-    if (touch_sticks(left, right)) fight_sticks(0, left, right);
+    if (getenv("MKD_FINGERS")) touch_pretend(getenv("MKD_FINGERS"), ticks_done);
+    touch_step(input_pads());
+    if (touch_menu(&mouse, mouse_at)) mouse_seen = 0;
+    touch_sticks(left, right);
+    input_touch(input_pads() == 0, touch_buttons(), left, right);
 #endif
 }
 static void show_mouse(void) {
@@ -358,56 +303,59 @@ static unsigned int scripted_mouse(const char* list, int tick) {
     return b;
 }
 
-static void press(const SDL_Event* e) {
-    if (e->type != SDL_EVENT_KEY_DOWN && e->type != SDL_EVENT_KEY_UP) return;
-    key_down[e->key.scancode] = e->type == SDL_EVENT_KEY_DOWN;
-    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat && e->key.scancode == SDL_SCANCODE_T) filter_turn();
-    if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) key_tapped[e->key.scancode] = true;
-}
-
-/* For tests: the same scripts as --input, but played on a made-up controller for player 1 and as key presses for player 2,
-   through the ordinary window loop with its window hidden. */
-static void pretend(const char* pad, const char* keys, int tick) {
-    static const struct { unsigned int bit; int button; SDL_Scancode key; } map[] = {
-        {PAD_UP, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_UP}, {PAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_DOWN},
-        {PAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_LEFT}, {PAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_RIGHT},
-        {PAD_1, SDL_GAMEPAD_BUTTON_WEST, SDL_SCANCODE_KP_4}, {PAD_2, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_KP_8},
-        {PAD_3, SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_KP_5}, {PAD_4, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_KP_6},
-        {PAD_STYLE, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_KP_7}, {PAD_THROW, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_KP_9},
-        {PAD_START, SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_KP_ENTER},
-        {PAD_BLOCK, -1, SDL_SCANCODE_KP_0}, {PAD_ITEM, -2, SDL_SCANCODE_KP_1}};
-    static SDL_Joystick* made;
-    static unsigned int before;
-    unsigned int now = scripted(pad, tick), typed = scripted(keys, tick);
-    if (pad && made == 0) {
+/* For tests: the same scripts as --input, but played on made-up gamepads and as key presses, through the ordinary window loop with
+   its window hidden. MKD_MADE_PADS=ps5,xbox says what the gamepads are. */
+static const struct { unsigned int bit; int button; SDL_Scancode key; } made_of[] = {
+    {PAD_UP, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_W}, {PAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_S},
+    {PAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_A}, {PAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_D},
+    {PAD_1, SDL_GAMEPAD_BUTTON_WEST, SDL_SCANCODE_J}, {PAD_2, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_I},
+    {PAD_3, SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_K}, {PAD_4, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_L},
+    {PAD_STYLE, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_U}, {PAD_THROW, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_O},
+    {PAD_START, SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_RETURN}, {PAD_LOOK_LEFT, SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_SCANCODE_ESCAPE},
+    {PAD_BLOCK, -1, SDL_SCANCODE_SPACE}, {PAD_ITEM, -2, SDL_SCANCODE_Y}};
+static void pretend_pad(int which, const char* script, int tick) {
+    static SDL_Joystick* made[2]; static SDL_JoystickID id[2];
+    if (script == 0) return;
+    const char* gone = getenv("MKD_UNPLUG");        /* tick of that: the second one, or the only one, is taken away */
+    if (gone && tick >= atoi(gone) && which == (getenv("MKD_UNPLUG_FIRST") == 0)) { if (id[which]) { SDL_CloseJoystick(made[which]); SDL_DetachVirtualJoystick(id[which]); made[which] = 0; id[which] = 0; } return; }
+    unsigned int now = scripted(script, tick);
+    if (made[which] == 0) {
+        const char *kind = getenv("MKD_MADE_PADS"), *comma = kind ? strchr(kind, ',') : 0;
+        if (which && comma) kind = comma + 1;
         SDL_VirtualJoystickDesc d;
         SDL_INIT_INTERFACE(&d);
         d.type = SDL_JOYSTICK_TYPE_GAMEPAD; d.naxes = SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
-        made = SDL_OpenJoystick(SDL_AttachVirtualJoystick(&d));
-        if (made == 0) fprintf(stderr, "no made-up controller: %s\n", SDL_GetError());
-    }
-    for (size_t i = 0; i < SDL_arraysize(map); i++) {
-        if (made && map[i].button >= 0) SDL_SetJoystickVirtualButton(made, map[i].button, (now & map[i].bit) != 0);
-        else if (made) SDL_SetJoystickVirtualAxis(made, map[i].button == -1 ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER, now & map[i].bit ? 32767 : -32768);
-        if ((typed ^ before) & map[i].bit) {
-            SDL_Event e = {0};
-            e.type = typed & map[i].bit ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
-            e.key.scancode = map[i].key; e.key.down = (typed & map[i].bit) != 0;
-            SDL_PushEvent(&e);
+        if (kind) switch (*kind) {
+        case 'p': d.vendor_id = 0x054C; d.product_id = 0x0CE6; d.name = "DualSense Wireless Controller"; break;
+        case 'x': d.vendor_id = 0x045E; d.product_id = 0x02EA; d.name = "Xbox One Controller"; break;
+        case 'n': d.vendor_id = 0x057E; d.product_id = 0x2009; d.name = "Nintendo Switch Pro Controller"; break;
         }
+        id[which] = SDL_AttachVirtualJoystick(&d); made[which] = SDL_OpenJoystick(id[which]);
+        if (made[which] == 0) { fprintf(stderr, "no made-up controller: %s\n", SDL_GetError()); return; }
+    }
+    for (size_t i = 0; i < SDL_arraysize(made_of); i++) {
+        if (made_of[i].button >= 0) SDL_SetJoystickVirtualButton(made[which], made_of[i].button, (now & made_of[i].bit) != 0);
+        else SDL_SetJoystickVirtualAxis(made[which], made_of[i].button == -1 ? SDL_GAMEPAD_AXIS_RIGHT_TRIGGER : SDL_GAMEPAD_AXIS_LEFT_TRIGGER, now & made_of[i].bit ? 32767 : -32768);
+    }
+}
+/* After the program was away, or a player's gamepad went: Start is pressed for them until the fight is paused. The game only
+   pauses once the fighters stand ready, so this may take a while. */
+static int pausing;
+static void pause_soon(void) { if (!menu_running() && !fight_paused()) pausing = 300; }
+static unsigned int pause_press(int player) { return pausing && pausing % 20 == 0 && player == fight_person() ? PAD_START : 0; }
+static void pause_step(void) { if (pausing) pausing = fight_paused() || menu_running() ? 0 : pausing - 1; }
+
+static void pretend(const char* const pads[2], const char* keys, int tick) {
+    static unsigned int before;
+    unsigned int typed = scripted(keys, tick);
+    for (int i = 0; i < 2; i++) pretend_pad(i, pads[i], tick);
+    for (size_t i = 0; i < SDL_arraysize(made_of); i++) if ((typed ^ before) & made_of[i].bit) {
+        SDL_Event e = {0};
+        e.type = typed & made_of[i].bit ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        e.key.scancode = made_of[i].key; e.key.down = (typed & made_of[i].bit) != 0;
+        SDL_PushEvent(&e);
     }
     before = typed;
-}
-
-static void plug(const SDL_Event* e) {
-    if (ON_TV && e->type == SDL_EVENT_GAMEPAD_ADDED && remote == 0) {
-        SDL_Gamepad* g = SDL_OpenGamepad(e->gdevice.which);
-        if (g && is_remote(g)) { remote = g; return; }
-        SDL_CloseGamepad(g);
-    }
-    if (e->type == SDL_EVENT_GAMEPAD_REMOVED && remote && SDL_GetGamepadID(remote) == e->gdevice.which) { SDL_CloseGamepad(remote); remote = 0; }
-    if (e->type == SDL_EVENT_GAMEPAD_ADDED) for (int i = 0; i < 2; i++) if (gamepads[i] == 0) { gamepads[i] = SDL_OpenGamepad(e->gdevice.which); break; }
-    if (e->type == SDL_EVENT_GAMEPAD_REMOVED) for (int i = 0; i < 2; i++) if (gamepads[i] && SDL_GetGamepadID(gamepads[i]) == e->gdevice.which) { SDL_CloseGamepad(gamepads[i]); gamepads[i] = 0; }
 }
 
 /* The game's camera, with more to see at the sides when the picture is wider than the original's 4:3. */
@@ -574,7 +522,7 @@ int main(int argc, char** argv) {
     }
     int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);
-    const char *made_mouse = 0, *made_remote = 0, *made_pad = 0, *made_keys = 0;
+    const char *made_mouse = 0, *made_remote = 0, *made_pad[2] = {0, 0}, *made_keys = 0;
     int window_test = 0, filter = filter_at_first, turn_every = getenv("MKD_TURN") ? atoi(getenv("MKD_TURN")) : 0;
     const char *file = 0, *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
     const char *one = 0, *two = 0, *input[2] = {0, 0};
@@ -606,7 +554,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--shot")) shot = v;
         else if (!strcmp(argv[i], "--every")) every = atoi(v);
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);
-        else if (!strcmp(argv[i], "--made-pad")) made_pad = v;
+        else if (!strcmp(argv[i], "--made-pad")) made_pad[0] = v;
+        else if (!strcmp(argv[i], "--made-pad2")) made_pad[1] = v;
         else if (!strcmp(argv[i], "--made-keys")) made_keys = v;
         else if (!strcmp(argv[i], "--made-mouse")) made_mouse = v;
         else if (!strcmp(argv[i], "--made-remote")) made_remote = v;
@@ -679,15 +628,24 @@ int main(int argc, char** argv) {
             static Uint64 due; if (due == 0) due = net_ns();
             due += 16666667; while (due > net_ns() + 200000) SDL_DelayNS(100000); if (due + 100000000 < net_ns()) due = net_ns();
             if (!online_on()) { online_wait(); if (asked_at_start) { i--; continue; } if (online_on()) { i--; continue; } goto alone; }
-            if (!online_step(scripted(input[0], i))) { i--; if (!online_on()) { printf("%s\n", online_said()); if (asked_at_start) break; } continue; }
+            if (!online_step(scripted(input[0], i))) { i--; if (!online_on()) { printf("%s\n", online_said()); if (asked_at_start && !getenv("MKD_STAY")) break; } continue; }
             if (i % 600 == 599) online_report();
             goto stepped;
         }
     alone:
         if (back) { test_back(i, back); static Uint64 t; t -= SDL_GetTicksNS(); rewind_mark(); t += SDL_GetTicksNS(); if (i % 600 == 599) printf("noting a tick takes %.2f ms\n", t / 1e6 / (i + 1)); }
         unsigned int clicks = scripted_mouse(made_mouse, i) | scripted_remote(made_remote, i);
-        for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
-        ticks_done = i; fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
+        int made = made_pad[0] || made_pad[1] || made_keys;
+        if (made) {
+            SDL_Event e;
+            if (i == 0) { SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1"); SDL_Init(SDL_INIT_GAMEPAD); }
+            pretend(made_pad, made_keys, i);
+            while (SDL_PollEvent(&e)) input_event(&e, ON_TV);
+            input_step(0);
+            if (input_lost()) { printf("a controller is gone in tick %d\n", i); if (fight_person() >= 0) pause_soon(); }
+        }
+        for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (made ? input_buttons(p) | pause_press(p) : 0) | (p == pointer_pad() ? clicks : 0));
+        ticks_done = i; fight_step(); pause_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (back || agreeing) sound_ticked();
     stepped:
@@ -756,17 +714,18 @@ int main(int argc, char** argv) {
         int ticks = 0, pictures = 0, late = 0, uneven = 0, moved = 1;
         float longest = 0, spent[3] = {0}, most[3] = {0};
         for (int run = 1; run;) {
-            static int back;
             SDL_Event e;
             if (window_test) { static int last_turn; if (turn_every && ticks / turn_every > last_turn) { last_turn = ticks / turn_every; filter_turn(); } pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
-                plug(&e); press(&e); point(&e);
+                if (!SIMULATED || e.type != SDL_EVENT_GAMEPAD_ADDED || getenv("MKD_PAD")) input_event(&e, ON_TV);
+                point(&e);
 #ifdef SDL_PLATFORM_IOS
                 touch_event(&e, SDL_GetWindowFromEvent(&e));
 #endif
-                if (IN_APP && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) back = 0;      /* an address, such as from the Top Shelf */
-                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) filter_turn();
-                if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
+                if (IN_APP && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) pausing = 0;      /* an address from the Top Shelf */
+                if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK && input_free_control(CONTROL_R3)) filter_turn();
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_T && input_free_key(SDL_SCANCODE_T)) filter_turn();
+                if (e.type == SDL_EVENT_QUIT || (!fighting && e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;       /* in the game, Escape goes back or pauses */
                 if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
                     turn += e.motion.xrel * 0.4f;
                     pitch = SDL_clamp(pitch - e.motion.yrel * 0.3f, -80, 80);
@@ -774,7 +733,7 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_EVENT_MOUSE_WHEEL) distance = SDL_clamp(distance * (1 - e.wheel.y * 0.05f), 0.8f, 12);
             }
             if (SDL_GetAtomicInt(&away)) { SDL_WaitEventTimeout(0, 100); last = SDL_GetTicksNS(); continue; }
-            if (SDL_SetAtomicInt(&was_away, 0) && fighting && !menu_running() && !fight_paused()) back = 300;      /* come back to a paused fight; the game only pauses once the fighters stand ready */
+            if (SDL_SetAtomicInt(&was_away, 0) && fighting) pause_soon();      /* come back to a paused fight */
             Uint64 now = SDL_GetTicksNS(), stepped, gathered;
             float step = SDL_min(steady((now - last) / 1e9f) * 60, 4);
             if (window_test && ticks > 60) { float ms = (now - last) / 1e6f; pictures++; late += ms > 25; uneven += moved != 1; longest = SDL_max(longest, ms); }
@@ -784,19 +743,22 @@ int main(int argc, char** argv) {
                 if (online_busy() && !online_on()) online_wait();
                 for (owed += step; owed >= 0.999f && !quitting; owed -= 1) {
                     if (online_on()) {
-                        if (!online_step(keyboard(0) | keyboard(1) | controller(0) | controller(1) | touched())) { if (online_on()) { owed = 0; break; } continue; }
+                        touched();
+                        input_step(1);
+                        if (!online_step(input_buttons(0) | input_buttons(1) | (made_remote ? scripted_remote(made_remote, ticks) : remote_buttons()))) { if (online_on()) { owed = 0; break; } continue; }
                         if (sent_afresh) renderer_forget(); sent_afresh = 0;
                         ticks_done = ++ticks;
                         continue;
                     }
-                    unsigned int touch = touched();      /* first, as it moves the mouse */
+                    touched();      /* first, as it moves the mouse */
                     unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons(), remote_now = made_remote ? scripted_remote(made_remote, ticks) : remote_buttons();
                     screen_touch(touch_shown() || getenv("MKD_TOUCH"));
-                    unsigned int pads[2] = {keyboard(0) | controller(0), keyboard(1) | controller(1)};
-                    touched_sticks();
-                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | pads[i] | (i == 0 ? touch : 0) | (i == pointer_pad() ? remote_now : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
+                    input_step(0);
+                    if (input_lost() && fight_person() >= 0) pause_soon();        /* its battery is empty: pause, and any other can go on */
+                    if (clicks) input_used(ON_PHONE && input_pads() == 0 ? LOOK_TOUCH : LOOK_KEYS); if (remote_now) input_used(LOOK_REMOTE);
+                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | input_buttons(i) | (i == pointer_pad() ? remote_now : 0) | pause_press(i));
                     fight_step();
-                    if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
+                    pause_step();
                     if (moved_on()) renderer_forget();
                     ticks_done = ++ticks;
                     if (report && ticks % report == 0) fight_report(ticks);
@@ -819,6 +781,7 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < 3; i++) { spent[i] += ms[i]; most[i] = SDL_max(most[i], ms[i]); }
             }
         }
+        if (window_test && getenv("MKD_LAST")) renderer_save(getenv("MKD_LAST"));       /* the last picture of the test */
         if (window_test && online_on()) online_report();
         if (window_test) printf("%d pictures in %d ticks, %d late, the longest took %.1f ms; %d did not move the game by one tick\n", pictures, ticks - 60, late, longest, uneven);
         if (window_test && pictures) printf("the game %.2f ms (most %.1f), gathering %.2f (%.1f), drawing with waiting %.2f (%.1f)\n", spent[0] / pictures, most[0], spent[1] / pictures, most[1], spent[2] / pictures, most[2]);

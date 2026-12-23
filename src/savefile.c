@@ -31,9 +31,9 @@ enum { LARGE = 32 << 10, MOST = 32 << 20 };
 static const char packed_mark[8] = "MKDPACK";
 static CFStringRef key(const char* file) {
     const char* end = SDL_strrchr(file, '.');
-    static const char* const names[][3] = {{".old", "profiles before", "test profiles before"}, {".alone", "profiles alone", "test profiles alone"}, {".sync", "sync", "test sync"}, {".mkd", "profiles", "test profiles"}};
+    static const char* const names[][3] = {{".controls", "controls", "test controls"}, {".old", "profiles before", "test profiles before"}, {".alone", "profiles alone", "test profiles alone"}, {".sync", "sync", "test sync"}, {".mkd", "profiles", "test profiles"}};
     int test = SDL_getenv("MKD_SAVES") != 0, i = 0;       /* there are no folders here, so a test has names of its own */
-    while (i < 3 && SDL_strcmp(end, names[i][0])) i++;
+    while (i < 4 && SDL_strcmp(end, names[i][0])) i++;
     return CFStringCreateWithCStringNoCopy(0, names[i][1 + test], kCFStringEncodingASCII, kCFAllocatorNull);
 }
 static void* load(const char* file, size_t* n) {
@@ -125,6 +125,9 @@ int save_read(size_t from, void* to, size_t n) {
     memcpy(to, all + HEAD + from, n);
     return 1;
 }
+
+void* save_beside_read(const char* name, size_t* n) { char file[1060]; if (*path == 0) return 0; snprintf(file, sizeof file, "%s.%s", path, name); return load(file, n); }
+int save_beside_write(const char* name, const void* what, size_t n) { char file[1040]; if (*path == 0) return 0; snprintf(file, sizeof file, "%s.%s", path, name); return keep(file, what, n); }
 
 static void seal(void) {
     memcpy(all, mark, 8);

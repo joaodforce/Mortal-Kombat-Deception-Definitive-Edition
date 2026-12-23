@@ -1,6 +1,6 @@
 /* For tests: MKD_TOUR=1 plays Konquest's story by itself. Whenever Shujinko is free to walk, he is put at the green
    beam and talks to whoever is there; every other window is answered with the third attack button. Fights count as
-   won with MKD_PASS. What changes on the way is printed. */
+   won with MKD_PASS; MKD_TOUR_END=n leaves the rest to --input after n ticks. What changes on the way is printed. */
 #include "game/game_info.h"
 #include "game/konquest.h"
 #include "game/konquest_npc.h"

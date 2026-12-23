@@ -104,6 +104,14 @@ public:
         if (o->transform) x += o->transform->translation.x;
         for (int i = 0; o->children && i < o->children->count; i++) bars((SEObject_t*)o->children->entries[i], x);
     }
+    static float bottom(const SEObject_t* o, float y) {        /* where its lowest picture ends */
+        float from, to = 0;
+        if (o->typeTag == kScreenTagPOLY) { range((const SEPoly_t*)o, 1, &from, &to); return y + to; }
+        if (o->typeTag != kScreenTagOBJ && o->typeTag != kScreenTagGROP) return 0;
+        if (o->transform) y += o->transform->translation.y;
+        for (int i = 0; o->children && i < o->children->count; i++) to = fmaxf(to, bottom((const SEObject_t*)o->children->entries[i], y));
+        return to;
+    }
     static void edges(SEScreen_t* s, const char* name) {
         SEObject_t* all = s->objects && s->objects->children && s->objects->children->count ? (SEObject_t*)s->objects->children->entries[0] : 0;
         bool menu = !strcmp(name, "m_mode_select"), select = !strcmp(name, "p_select") || !strcmp(name, "p_arena") || !strcmp(name, "p_practice") || !strcmp(name, "bg_player_select") || !strcmp(name, "bg_arena") || !strcmp(name, "pf_player_select") || !strcmp(name, "pf_arena");
@@ -118,7 +126,11 @@ public:
                 float at;
                 if (o == all && k == 0) continue;
                 if (menu && (shows(o, "bannerTop", 0, &at) || i == 9)) o->pad04 = PLACE_LEFT;       /* the banner and the list */
-                if (menu && i == 6) o->pad04 = PLACE_RIGHT;     /* the fighter */
+                if (menu && i == 6) {       /* the fighter, whose boots are cut off below the PS2's last line, but above ours */
+                    float end = bottom(o, 0);
+                    o->pad04 = PLACE_RIGHT;
+                    if (o->transform && end > 440 && end < 480) o->transform->translation.y += 480 - end;
+                }
                 /* the lake: its building stands at the right edge, and the water and the mountains go on to the left */
                 if (options && k == 1 && lake(all) && !shows(o, "kontent_titleBar", 0, &at) && !says(o)) o->pad04 |= PLACE_RIGHT;
             }
@@ -620,7 +632,38 @@ class QuitLine : LineCopy {
     }
 
 public:
+#ifdef MKD_PS2
     enum { CHOOSE = 0x3F2, BACK = 0x3F3, LIGHT_UP = 0x3EC, SOUND = 0x138A };
+#else
+    enum { CHOOSE = 0x3F2, BACK = 0x3F7, LIGHT_UP = 0x3EC, SOUND = 0x138A };      /* the GameCube's menus go back with another button */
+#endif
+    /* The movements of a scene that move one line */
+    template <class Do> static void moves(ScreenAnimScene* a, const SEObject_t* line, Do each) {
+        int which = place(a->m_elements, line);
+        for (int t = 0; which >= 0 && t < a->m_data->trackCount; t++) for (int k = 0; k < a->m_data->tracks[t].effects->count; k++)
+            if (a->m_data->tracks[t].effects->effects[k]->m_elementIndex == (unsigned int)which) each(a->m_data->tracks[t].effects->effects[k]);
+    }
+    /* The GameCube's menu has the line MK ONLINE too, but hidden and moving to a colour that cannot be seen, and the lines below it
+       come in one place higher and one beat sooner. Here it comes in the way the next line did, and they where they stand, as on the PS2. */
+    static void show_online(SEScreen_t* s) {
+        SEObject_t *like = 0, *parent = s->animScenes ? list(s->objects, &like) : 0;
+        int at = 0;
+        while (parent && at < parent->children->count && !says((SEObject_t*)parent->children->entries[at], "mk_online")) at++;
+        if (parent == 0 || at == 0 || at + 1 >= parent->children->count) return;
+        SEObject_t** line = (SEObject_t**)parent->children->entries;
+        if (!holds(line[at]) || line[at]->flags & kObjectFlagVisible) return;
+        line[at]->flags |= kObjectFlagVisible | kObjectFlagEnabled;
+        lead(line[at - 1], DOWN, line[at]); lead(line[at + 1], UP, line[at]);
+        for (int i = 0; i < s->animScenes->count; i++) {
+            ScreenAnimScene* a = &s->animScenes->scenes[i];
+            int was = a->CalculateMaxTime(); bool moved = false;
+            SEAnimControls_t* first = 0;
+            moves(a, line[at + 1], [&](ScreenAnimEffect* e) { first = e->m_tracks; });
+            if (first) moves(a, line[at], [&](ScreenAnimEffect* e) { e->m_tracks = first; });
+            for (int l = at + 1; l < parent->children->count; l++) moves(a, line[l], [&](ScreenAnimEffect* e) { e->m_tracks = lowered(e->m_tracks, BETWEEN, AFTER); moved = true; });
+            if (moved) play_on(s->objects, i, was, was + AFTER);
+        }
+    }
     /* MK ONLINE itself: straight to the page, without the console's network being set up and a kode asked for */
     static void lead_online(SEScreen_t* s) {
         SEObject_t *like = 0, *parent = list(s->objects, &like);
@@ -684,6 +727,90 @@ public:
         keep_scenes();
     }
 };
+
+/* OPTIONS in the pause menu, below MOVES LIST and made from MAIN MENU: it opens the page in src/pauseoptions.c. Each mode shows only
+   some of the lines. One movement holds a place for every line in every mode, one after the other; they are set anew for a line more. */
+SEText_t* pause_text[4];        /* the title, and a line's text: lit up, its shadow, and not chosen */
+class PauseLine : LineCopy {
+    enum { CHOOSE = 0x3F2, ASK = 0x3726, SET_FOCUS = 0x3E8, SET_NUMBER = 0x2AF8, PLACE = 0, COLOUR = 21, ROWS = 5, OURS = 2 };
+    static bool has(const SEObject_t* o, const char* text) {
+        if (!holds(o)) return o && o->typeTag == kScreenTagTEXT && ((const SEText_t*)o)->string0 && !strcmp(((const SEText_t*)o)->string0, text);
+        for (int i = 0; o->children && i < o->children->count; i++) if (has((const SEObject_t*)o->children->entries[i], text)) return true;
+        return false;
+    }
+    static bool hears(const SEObject_t* o, unsigned int id) { for (int i = 0; o->events && i < o->events->count; i++) if (o->events->events[i] && ((SEEvent_t*)o->events->events[i])->id == id) return true; return false; }
+    static SEObject_t* line(SEObject_t* in, const char* text, SEObject_t** parent = 0) {
+        for (int i = 0; holds(in) && in->children && i < in->children->count; i++) {
+            SEObject_t* o = (SEObject_t*)in->children->entries[i];
+            if (holds(o) && o->transform && hears(o, UP) && hears(o, DOWN) && has(o, text)) { if (parent) *parent = in; return o; }
+            if (SEObject_t* found = line(o, text, parent)) return found;
+        }
+        return 0;
+    }
+    static void texts(SEBaseElement_t* e, SEText_t** to, int* n, int most) {
+        if (e->typeTag == kScreenTagTEXT && *n < most) to[(*n)++] = (SEText_t*)e;
+        SEObject_t* o = (SEObject_t*)e;
+        for (int i = 0; holds(o) && o->children && i < o->children->count; i++) texts(o->children->entries[i], to, n, most);
+    }
+    static float place_of(int at, int of) { return of >= ROWS ? 70 + 24.5f * at : of == ROWS - 1 ? 78 + 29.0f * at : 91 + 29.5f * at; }
+    static bool shown(const SEObject_t* line, const ScreenAnimControl* c, int time) {        /* without a colour of its own: in every mode */
+        bool is = line != 0;
+        for (unsigned int k = 0; c && k < c->m_keys->count && c->m_keys->keys[k]->m_time <= time; k++) is = c->m_keys->keys[k]->samples[3] > 0.5f;
+        return is;
+    }
+    void arrange(ScreenAnimScene* s, SEObject_t** row) {
+        ScreenAnimControl *places[2 * ROWS], *colours[ROWS] = {0};        /* MAIN MENU has two places in it, the same twice */
+        int whose[2 * ROWS], count = 0;
+        for (int t = 0; t < s->m_data->trackCount; t++) for (int k = 0; k < s->m_data->tracks[t].effects->count; k++) {
+            ScreenAnimEffect* e = s->m_data->tracks[t].effects->effects[k];
+            for (int r = 0; r < ROWS; r++) if (row[r] && s->m_elements->entries[e->m_elementIndex] == (SEBaseElement_t*)row[r]) for (unsigned int c = 0; c < e->m_tracks->count; c++) {
+                if (e->m_tracks->controls[c]->type == PLACE && count < 2 * ROWS) { e->m_tracks = lowered(e->m_tracks, 0, 0); whose[count] = r; places[count++] = e->m_tracks->controls[c]; }
+                if (e->m_tracks->controls[c]->type == COLOUR) colours[r] = e->m_tracks->controls[c];
+            }
+        }
+        for (int p = 0, was = 0; p < count; p++, was = 0) for (unsigned int k = 0; k < places[p]->m_keys->count; k++) {
+            ScreenAnimKey* key = places[p]->m_keys->keys[k];
+            int r = whose[p], of = 0, at = 0;
+            for (int o = 0; o < ROWS; o++) if (shown(row[o], colours[o], key->m_time)) { of++; at += o < r; }
+            key->samples[1] = place_of(shown(row[r], colours[r], key->m_time) ? at : was, of);
+            was = at;
+            for (unsigned int n = 3; n < key->m_count; n++) key->samples[n] = 0;
+        }
+    }
+
+public:
+    PauseLine(SEScreen_t* s, bool konquest) : LineCopy(s, 0, 0, konquest ? "Quit_without_Saving" : "Main_Menu", "PAUSE_OPTIONS") {
+        static const char* const lines[2][ROWS] = {{"Resume", "MoveList", 0, "Player_Select", "Main_Menu"}, {"Resume", 0, 0, "Save_and_Quit_Game", "Quit_without_Saving"}};
+        const char* const* names = lines[konquest];
+        SEObject_t *row[ROWS] = {0}, *parent = 0;
+        int n = 0;
+        memset(pause_text, 0, sizeof pause_text);
+        for (int i = 0; i < ROWS; i++) if (names[i]) row[i] = line(s->objects, names[i], &parent);
+        SEObject_t* like = row[ROWS - 1];
+        if (s->animScenes == 0 || row[0] == 0 || like == 0) return;
+        texts((SEBaseElement_t*)parent, pause_text, &n, 1); n = 0; texts((SEBaseElement_t*)row[0], pause_text + 1, &n, 3);
+        SEObject_t* added = row[OURS] = (SEObject_t*)copy((SEBaseElement_t*)like);
+        wire();
+        for (int i = 0; i < added->events->count; i++) if (SEEvent_t* e = (SEEvent_t*)added->events->events[i]) if (e->id == CHOOSE) for (unsigned int k = 0; k < e->actionCount; k++) if (e->actions[k].actionType == SET_FOCUS) {
+            SEAttributes_t* a = (SEAttributes_t*)game_alloc(sizeof *a + 2 * sizeof(void*));
+            a->count = 2;
+            for (int v = 0; v < 2; v++) { a->attributes[v] = (SEBaseAttribute_T*)game_alloc(sizeof(SEBaseAttribute_T)); a->attributes[v]->type = v ? 1 : 9; a->attributes[v]->value = v ? 1 : ASK; }
+            e->actions[k].actionType = SET_NUMBER; e->actions[k].attrs = a; e->actionCount = k + 1;
+        }
+        parent->children = with(parent->children, (SEBaseElement_t*)added); join(like, added);
+        SEObject_t *above = 0, *below = 0;
+        for (int i = 0; i < ROWS; i++) if (row[i] && i != OURS) { if (i < OURS) above = row[i]; else if (below == 0) below = row[i]; }
+        lead(above, DOWN, added); lead(added, UP, above); lead(added, DOWN, below); lead(below, UP, added);
+        int of = 0, at = 0;
+        for (int i = 0; i < ROWS; i++) of += row[i] != 0;
+        if (konquest) of = ROWS;        /* its frame is less high: as close together as five lines in the other */
+        for (int i = 0; i < ROWS; i++) if (row[i]) row[i]->transform->translation.y = place_of(at++, of);
+        for (int i = 0; i < first_scene; i++) { ScreenAnimScene* a = &s->animScenes->scenes[i]; if (place(a->m_elements, row[0]) >= 0 && place(a->m_elements, like) >= 0) arrange(a, row); }
+        keep_scenes();
+    }
+};
+/* what the pause menu writes with: 0 its title, 1 the chosen line, 3 the others */
+extern "C" PfxFontSlot* pause_font(int which) { SEText_t* t = pause_text[which]; return t && t->liveObject ? t->liveObject->font : 0; }
 
 /* The profiles. The page that shows them gets a button that makes one the default, beside BACK and made from it. The start-up screen,
    where the console told what was on its two memory cards, is for making the first profile: the second card's place says so. */
@@ -1021,6 +1148,7 @@ extern "C" char* extra_option_text(const char* name) {
     for (int i = 0; i < OnlinePage::MOST; i++) if (name == no_text || name == page_text[i] || name == page_help[i]) return (char*)name;
     if (!strcmp(name, "DEEP_BLACKS")) return (char*)"DEEP BLACKS";
     for (int i = 0; i < VIDEO_OPTIONS; i++) if (!strcmp(name, video_options[i].name)) return (char*)video_options[i].text;
+    if (!strcmp(name, "PAUSE_OPTIONS")) return (char*)"OPTIONS";
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;
@@ -1046,6 +1174,25 @@ static void dump_part(SEBaseElement_t* e, int deep) {
         puts("");
     }
     for (int i = 0; o->children && i < o->children->count; i++) dump_part((SEBaseElement_t*)o->children->entries[i], deep + 1);
+}
+
+struct LineDump { static float x(SEObject_t* o) { return (o->typeTag == kScreenTagOBJ || o->typeTag == kScreenTagGROP) && o->transform ? o->transform->translation.x : -1; } static float y(SEObject_t* o) { return (o->typeTag == kScreenTagOBJ || o->typeTag == kScreenTagGROP) && o->transform ? o->transform->translation.y : -1; } };
+static void dump_scenes(SEScreen_t* s) {
+    for (int i = 0; s->animScenes && i < s->animScenes->count; i++) {
+        ScreenAnimScene* a = &s->animScenes->scenes[i];
+        printf("movement %d, %d parts\n", i, a->m_elements->count);
+        for (int t = 0; t < a->m_data->trackCount; t++) for (int k = 0; k < a->m_data->tracks[t].effects->count; k++) {
+            ScreenAnimEffect* e = a->m_data->tracks[t].effects->effects[k];
+            SEObject_t* o = (SEObject_t*)a->m_elements->entries[e->m_elementIndex];
+            printf("  part %d (tag %x at %.0f %.0f)\n", e->m_elementIndex, o->typeTag, LineDump::x(o), LineDump::y(o));
+            for (unsigned int c = 0; c < e->m_tracks->count; c++) {
+                ScreenAnimControl* w = e->m_tracks->controls[c];
+                printf("    kind %d:", w->type);
+                for (unsigned int q = 0; q < w->m_keys->count; q++) { ScreenAnimKey* y = w->m_keys->keys[q]; printf(" %d(", y->m_time); for (int z = 0; z < (int)y->m_count; z++) printf("%.2f ", y->samples[z]); printf(")"); }
+                puts("");
+            }
+        }
+    }
 }
 
 int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, void* unused) {
@@ -1077,10 +1224,11 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         if (!strcmp(made->names[i], "op_options")) add_options(*to);
         if (!strcmp(made->names[i], "pp_view_profile")) { ProfileScreens change(*to); change.view(); }
         if (!strcmp(made->names[i], "m_mode_select")) { ProfileScreens change(*to); change.menu(); }
+        if (!strcmp(made->names[i], "pause_menu") || !strcmp(made->names[i], "k_pause_menu")) PauseLine add(*to, made->names[i][0] == 'k');
         if (!strcmp(made->names[i], "mc_main")) { ProfileScreens change(*to); change.first(); }
         Places::edges(*to, made->names[i]);
-        if (getenv("MKD_DUMP_SCREEN") && !strcmp(made->names[i], getenv("MKD_DUMP_SCREEN"))) dump_part((SEBaseElement_t*)(*to)->objects, 0);
-        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }
+        if (getenv("MKD_DUMP_SCREEN") && !strcmp(made->names[i], getenv("MKD_DUMP_SCREEN"))) { dump_part((SEBaseElement_t*)(*to)->objects, 0); dump_scenes(*to); }
+        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine::show_online(*to); QuitLine add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);
