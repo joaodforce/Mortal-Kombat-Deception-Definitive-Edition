@@ -221,14 +221,14 @@ void main() { gl_Position = f.vp * vec4(f.corner[gl_VertexIndex].xyz, 1); }
 layout(location = 0) out vec2 uv;
 void main() { gl_Position = f.vp * vec4(f.corner[gl_VertexIndex].xyz, 1); uv = vec2(gl_VertexIndex & 1, 1 - (gl_VertexIndex >> 1)); }
 #endif
-#if defined(floor_fragment) || defined(marks_fragment) || defined(finish_fragment) || defined(bright_fragment) || defined(soft_fragment)
+#if defined(floor_fragment) || defined(marks_fragment) || defined(finish_fragment) || defined(bright_fragment) || defined(spread_fragment) || defined(around_fragment) || defined(soft_fragment)
 layout(set = 2, binding = 0) uniform sampler2D picture;
 #ifndef marks_fragment
 layout(location = 0) in vec2 uv;
 #endif
 layout(location = 0) out vec4 result;
 #endif
-#if defined(floor_fragment) || defined(finish_fragment) || defined(bright_fragment)
+#if defined(floor_fragment) || defined(finish_fragment) || defined(bright_fragment) || defined(spread_fragment)
 layout(set = 3, binding = 0) uniform Level { vec4 level, room, square; };
 #endif
 #ifdef floor_fragment
@@ -251,19 +251,50 @@ void main() {
     result = vec4(sum / all);
 }
 #endif
+#if defined(finish_fragment) || defined(bright_fragment) || defined(spread_fragment)
+// level: how much the PS2 made the picture flatter and lighter, what its 5 bits per colour lost, and how much light a tube spreads, 0 for none
+vec3 shades(vec3 c) { return clamp(max(c - level.z, 0.0) * level.x + level.y, 0.0, 1.0); }
+vec3 amount(vec3 v) { return level.w > 0 ? pow(v, vec3(2.4)) : mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v)); }     // a tube's dark shades are darker
+float brighter(vec4 c) {        // room: how strong, the brightest the screen can do, its white, and for tests an ordinary picture
+    float most = peak(c.rgb), above = room.y - 1.0;
+    return room.x > 0 && above > 0 ? 1.0 + above * (1.0 - exp(-room.x * c.a / UNIT * most * most / above)) : 1.0;
+}
+#endif
+#ifdef spread_fragment      // the picture as light, a quarter as large, for what a tube spreads
+void main() {
+    vec2 dot_size = 1.0 / vec2(textureSize(picture, 0));
+    vec3 sum = vec3(0);
+    for (int i = 0; i < 4; i++) { vec4 c = texture(picture, uv + (vec2(i & 1, i >> 1) * 2.0 - 1.0) * dot_size); sum += amount(shades(c.rgb)) * brighter(c); }
+    result = vec4(sum * 0.25, 1);
+}
+#endif
+#ifdef around_fragment       // the glow around bright places, from ever smaller copies of that
+vec3 around(float rows) {       // the light around a dot, where the picture would have so many rows
+    vec2 size = vec2(textureSize(picture, 0)), apart = vec2(rows * size.x / size.y, rows);
+    float smaller = max(0.0, log2(size.y / rows));
+    vec3 sum = vec3(0);
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) sum += textureLod(picture, uv + vec2(x, y) / apart, smaller).rgb * float((2 - abs(x)) * (2 - abs(y)));
+    return sum / 16.0;
+}
+// only what is brighter than the wider surroundings, or a bright arena would turn pale
+void main() { result = vec4(max(0.5 * around(100.0) + 0.5 * around(34.0) - 1.5 * around(9.0), 0.0), 1); }
+#endif
+#if defined(finish_fragment) || defined(bright_fragment)
+layout(set = 2, binding = 1) uniform sampler2D glow;
+vec3 on_a_tube(vec3 light) { return level.w > 0 ? light + level.w * texture(glow, uv).rgb * max(1.0 - light, 0.0) : light; }
+#endif
 #ifdef finish_fragment      // the finished picture for a screen with 8 bits: rounding falls differently on neighbouring dots
 void main() {
     float dots = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5;
-    result = vec4(texture(picture, uv).rgb * level.x + level.y + dots / 255.0, 1);
+    vec3 v = shades(texture(picture, uv).rgb);
+    if (level.w > 0) v = pow(min(on_a_tube(amount(v)), 1.0), vec3(1.0 / room.w));      // room.w: how a screen without HDR darkens its own shades
+    result = vec4(v + dots / 255.0, 1);
 }
 #endif
 #ifdef bright_fragment      // for a screen with room above white, which wants amounts of light. What has no light of its own is as without HDR.
 void main() {
     vec4 c = texture(picture, uv);
-    vec3 v = clamp(c.rgb * level.x + level.y, 0.0, 1.0);
-    vec3 light = mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v));
-    float most = peak(c.rgb), above = room.y - 1.0;     // room: how strong, the brightest the screen can do, its white, and for tests an ordinary picture
-    if (above > 0) light *= 1.0 + above * (1.0 - exp(-room.x * c.a / UNIT * most * most / above));
+    vec3 light = on_a_tube(amount(shades(c.rgb)) * brighter(c));
     vec2 from_middle = abs(gl_FragCoord.xy - square.xy) / square.z;     // the setup's: 1 at the edge of the brightest white
     if (square.w > 0 && max(from_middle.x, from_middle.y) < 1.0) light = vec3(max(from_middle.x, from_middle.y) < 0.5 ? square.w : 50.0);
     result = vec4(room.w > 0 ? pow(light / room.y, vec3(1.0 / 2.2)) : light * room.z, 1);

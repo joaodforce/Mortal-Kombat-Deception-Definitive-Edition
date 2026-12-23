@@ -220,6 +220,17 @@ Jade's boomerang and Ashrah's wooden doll are models with a single bone that the
 
 The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Deep Blacks in Game Options, Video leaves it out.
 
+The PS2 also keeps only 5 bits per colour, and dropping the rest makes every shade about 4 out of 255 darker. We draw with full precision, so for a while our picture was that much too light everywhere, and its colours paler. `level` in `src/renderer.c` now takes it off. In the same view of the Sky Temple's lower stage, the dark shades that fill most of the picture are the PS2's.
+
+## CRT look
+
+João compared the port with a real PS2 on a CRT: our colours were muted, and fire and lightning hardly glowed. The PS2's own picture has no glow around them either. The television adds it, so the port does too, unless CRT Look in Game Options, Video is off.
+
+- **Darker shadows.** A tube shows dark shades much darker than a computer's screen does, which is why the game could lighten its picture. We work out the light a tube would give (a power of 2.4). Without HDR, a screen darkens shadows itself, so only the difference is added: some on a computer's screen, none on a television.
+- **Glow.** Bright places light up what is around them. Only what is brighter than its wider surroundings does, or bright arenas such as Yin Yang Island would turn pale. It is worked out on a picture a quarter as large (`tube_glow` in `src/renderer.c`).
+- **Strength is judged by eye**, as televisions differ. There are no scan lines and no softening.
+- It takes about 1 ms more per picture at 4K on a MacBook Air, and 0.3 to 0.5 ms at 1920x1080 on a GTX 960.
+
 ## Texture filter
 
 The game's textures were drawn for a television, most of them 128 or 256 dots wide. On a sharp screen their edges show as steps. The graphics chip makes each texture twice as wide and high the first time it is drawn, by a method that follows edges, and sharpens it lightly (`finer` in `src/renderer.c`). A new dot never gets a colour outside those of its four neighbours before the sharpening.
@@ -240,7 +251,7 @@ On a screen with room above white, HDR in Game Options, Video lets fire, sparks,
 - Only at the end does each dot get brighter, by that amount and by how bright it already is. So thin haze stays as it is, and the brightest dots approach the screen's limit without reaching it.
 - Added light alone left fire and weapon trails too modest, so flames, embers, lava, lightning and weapon trails shine several times stronger, Scorpion's flaming sword trail most of all. They are found by the names of their pictures (`glare_of` in `src/assets.c`).
 - The eyes of Scorpion, Sub-Zero and Smoke glow, in all of their costumes. Only the part of the head's picture that the eyes are painted on does (`give_eyes`), so nothing shows from behind or on the rest of the head. Without HDR they are as in the original.
-- Videos stay as they are. With HDR off, or on a screen without room above white, the port draws as before.
+- Videos stay as they are. With HDR off, or on a screen without room above white, nothing here applies.
 - It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. 
 - SDL does not tell an Apple TV's HDR, and tvOS gives no usable brightness for the television. The port asks tvOS whether the television has HDR, and the setup asks the player to raise a square until it no longer stands out from the brightest white. The picture itself goes out the same way as on a Mac.
 
@@ -296,7 +307,7 @@ Game Options, Gameplay ends with four lines the original does not have, and a fi
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
 
-The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds three lines: [HDR](#hdr), Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
+The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds four lines: Deep Blacks, off by default, which leaves out the PS2's lighter picture, [CRT Look](#crt-look), [Texture Filter](#texture-filter) and [HDR](#hdr).
 
 ### The arcade tower
 

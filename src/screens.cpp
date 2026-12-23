@@ -472,7 +472,7 @@ protected:
     LineCopy(SEScreen_t* s, unsigned int was, unsigned int number, const char* was_name, const char* name) : screen(s), was(was), number(number), was_name(was_name), name(name) { if (s->animScenes) first_scene = s->animScenes->count; }
 };
 
-static const struct { unsigned int number; const char *name, *text; } video_options[] = {{0x3717, "TEXTURE_FILTER", "TEXTURE FILTER"}, {0x3724, "HDR", "HDR"}};
+static const struct { unsigned int number; const char *name, *text; } video_options[] = {{0x3725, "CRT_LOOK", "CRT LOOK"}, {0x3717, "TEXTURE_FILTER", "TEXTURE FILTER"}, {0x3724, "HDR", "HDR"}};
 enum { VIDEO_OPTIONS = sizeof video_options / sizeof *video_options };
 
 /* A line of our own in Game Options, Gameplay: a copy of the DEATH TRAPS line, which is ON or OFF too, put below the last
