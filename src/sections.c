@@ -95,7 +95,7 @@ static Section* add(int handle, MkFileInfo* info) {
     Slot* slot = get_slot(handle);
     Section *s, **at = &slot->first;
     File* f;
-    if (info == 0 || get_current_ssf_file() == 0) return 0;
+    if (info == 0 || info->name == 0 || get_current_ssf_file() == 0) return 0;      /* no name: only on the other disc */
     for (e = get_current_ssf_file() + 1; e->info && strcmp(e->info->name, info->name); e++) {}
     f = e->info ? disc_file(get_current_ssf_file()->info->name) : 0;
     if (f == 0) { fprintf(stderr, "section %s is not in %s\n", info->name, get_current_ssf_file()->info->name); return 0; }
