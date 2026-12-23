@@ -103,6 +103,29 @@ static KonquestNpc* somebody(const Vec* hero, const Vec* beam) {
     return best;
 }
 
+/* MKD_TOUR=c: leaves the story alone and goes for the chests, koins and keys of the realm, nearest first. */
+static void collect(MkObj* hero) {
+    extern KonquestPuiDefinition* tour_item(struct KonquestTriggerDefinition*);
+    static OUTLIVES unsigned char tries[4096];
+    struct KonquestTriggerDefinition* best = 0; KonquestPuiDefinition* what = 0; int id = 0;
+    float least = 1e9f;
+    static int turn; turn++;
+    MkPtr* lists[] = {konquest_pdata->temporary_triggers, konquest_pdata->triggers};
+    for (int i = 0; i < 2; i++) for (MkPtr* p = lists[i]; p; p = p->next) {
+        struct KonquestTriggerStruct* t = (struct KonquestTriggerStruct*)p->hdr;
+        if (p->instance != t->hdr.instance || !t->owned_data->state || t->owned_data->type != 2) continue;
+        struct KonquestTriggerDefinition* d = t->owned_data; KonquestPuiDefinition* item = tour_item(d);
+        if (!item || (d->position.x > 900) != (hero->pos.value.x > 900) || d->position.x > 900 && !is_pui_in_current_interior(item)) continue;
+        float far = hypotf(d->position.x - hero->pos.value.x, d->position.z - hero->pos.value.z) + tries[t->id & 4095] * 1000;
+        if (tries[t->id & 4095] < 4 && far < least) { least = far; best = d; what = item; id = t->id & 4095; }
+    }
+    if (!best) { if (turn % 20 == 0) konquest_pdata->time_of_day = fmodf(konquest_pdata->time_of_day + 5, 24); return; }
+    float a = what->angle_y, away = best->radius * (0.85f - tries[id] * 0.15f);      /* before the lid, looking at it */
+    tries[id]++;
+    set_monk_position(best->position.x + sinf(a) * away, hero->pos.value.y, best->position.z + cosf(a) * away, a + 3.14159265f);
+    printf("tour %d: goes for %s, type %d, %d times, at %.1f %.1f, angle %.2f, radius %.1f, %.1f h\n", exec_tick_ctr, (char*)AT(what->model_name), what->type, tries[id], best->position.x, best->position.z, a, best->radius, konquest_pdata->time_of_day);
+}
+
 /* MKD_FIGHT=n: proper fights are fought with random buttons, and only count as won after n losses. */
 static OUTLIVES unsigned char lost[1024];
 static int fighting_now;
@@ -159,6 +182,7 @@ unsigned int tour_buttons(void) {
     if (now[3] != 0) return beat % 24 < 4 ? PAD_3 : 0;     /* somebody speaks */
     static int without; without = o->visible ? 0 : without + 1;     /* sometimes he has to find out by himself */
     int step = free_for++ % 100;
+    if (getenv("MKD_TOUR")[0] == 'c') { if (step == 10) collect(hero); return step >= 50 && step < 54 ? PAD_3 : 0; }
     if (step == 10 && (o->visible || without > 600)) {
         int person = o->target_type != 1, side = stuck++;
         float a = side * 0.8f, away = person ? 1.2f : side % 3 * 0.6f;
@@ -214,4 +238,8 @@ MkObj* cam = camera_item.obj; if (!cam) return;
     printf("where %d: camera %.2f %.2f %.2f, hero %.2f %.2f(%.2f) %.2f", exec_tick_ctr, eye[0], eye[1], eye[2], hero ? hero->pos.value.x : 0, hero ? hero->pos.value.y : 0, hero ? hero->ground_colls_y : 0, hero ? hero->pos.value.z : 0);
     if (h) printf(", npc %.2f %.2f(%.2f) %.2f", h->pos.value.x, h->pos.value.y, h->ground_colls_y, h->pos.value.z);
     printf("\n");
+}
+
+void tour_award(int type, const char* model, int value, int mode) {
+    if (getenv("MKD_TOUR")) printf("tour %d: award type %d, %s, %d, mode %d\n", exec_tick_ctr, type, model ? model : "-", value, mode);
 }

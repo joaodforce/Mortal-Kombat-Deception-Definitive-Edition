@@ -2284,7 +2284,7 @@ index 2e581f81..6c9ce06d 100644
  #endif
  
 diff --git a/src/game/konquest.c b/src/game/konquest.c
-index b1024b7f..21d8ac82 100644
+index b1024b7f..56dac93c 100644
 --- a/src/game/konquest.c
 +++ b/src/game/konquest.c
 @@ -1,3 +1,4 @@
@@ -3354,7 +3354,17 @@ index b1024b7f..21d8ac82 100644
      set_string_obj_alpha(description, 0.0f);
      pdata->description.object = description;
      pdata->description.instance = description->instance;
-@@ -12380,11 +12486,11 @@ int konquest_nis_anims_loaded(void) {
+@@ -12047,6 +12153,9 @@ static MkProc* konquest_display_award_tga(
+     struct KonquestAwardArtPdata* pdata;
+     MkProc* proc;
+ 
++#ifdef MKD_NATIVE
++    { extern void tour_award(int, const char*, int, int); tour_award(item->type, AT(item->model_name), value, display_mode); }        /* for tests */
++#endif
+     player_add_item_to_inventory(item);
+ 
+     if ((konquest_pdata->game_mode_index < 0 ||
+@@ -12380,11 +12489,11 @@ int konquest_nis_anims_loaded(void) {
  }
  
  void konquest_load_interior_art(void) {
@@ -3368,7 +3378,7 @@ index b1024b7f..21d8ac82 100644
      }
  }
  
-@@ -13305,7 +13411,7 @@ void npc_play_teleported_sound(void) {
+@@ -13305,7 +13414,7 @@ void npc_play_teleported_sound(void) {
      if (!volume) {
          return;
      }
