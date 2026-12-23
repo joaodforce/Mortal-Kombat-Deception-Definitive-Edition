@@ -724,6 +724,7 @@ int main(int argc, char** argv) {
                 for (int i = 0; i < 3; i++) { spent[i] += ms[i]; most[i] = SDL_max(most[i], ms[i]); }
             }
         }
+        if (window_test && online_on()) online_report();
         if (window_test) printf("%d pictures in %d ticks, %d late, the longest took %.1f ms; %d did not move the game by one tick\n", pictures, ticks - 60, late, longest, uneven);
         if (window_test && pictures) printf("the game %.2f ms (most %.1f), gathering %.2f (%.1f), drawing with waiting %.2f (%.1f)\n", spent[0] / pictures, most[0], spent[1] / pictures, most[1], spent[2] / pictures, most[2]);
 #ifdef SDL_PLATFORM_TVOS

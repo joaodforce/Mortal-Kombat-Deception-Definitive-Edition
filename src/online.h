@@ -1,6 +1,7 @@
 #ifndef MKD_ONLINE_H
 #define MKD_ONLINE_H
 /* Two players' games as one, over net.h. */
+enum { ONLINE_KEYS = 16 };
 enum { ONLINE_VERSUS, ONLINE_PUZZLE, ONLINE_CHESS, ONLINE_MODES };
 int online_host(int mode, const char* name);            /* 0: not possible, online_said() tells why */
 int online_join(const char* invite, const char* name);  /* an invite, or 0 for the first one found on the local network, once there is one */
@@ -30,7 +31,8 @@ extern void online_tick(const unsigned int buttons[2]);
 typedef struct OnlineRules { unsigned char rounds, puzzle_rounds, seconds, damage, blood, traps, extras, dark; } OnlineRules;
 void flow_rules(OnlineRules* r);                /* as set here */
 int flow_rules_good(const OnlineRules* r);      /* could these have been set in the menu? */
-void flow_online(int mode, const OnlineRules* r, unsigned int seed);
+void flow_keys(unsigned char keys[ONLINE_KEYS]);                /* which button does what for the player here: 1 to 16 each, 0 for none */
+void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsigned char keys[2][ONLINE_KEYS]);
 void flow_online_over(void);
 int flow_online_left(void);     /* a player chose to leave for the main menu, or the like */
 int flow_moving(void);          /* the next tick begins with another screen */

@@ -20,6 +20,7 @@ targets:
         NSHighResolutionCapable: true
         GCSupportsControllerUserInteraction: true
         NSBluetoothAlwaysUsageDescription: Game controllers
+        NSLocalNetworkUsageDescription: To play against someone on your network
     settings:
       PRODUCT_NAME: MK Deception
       PRODUCT_BUNDLE_IDENTIFIER: ${MKD_APP_ID}

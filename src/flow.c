@@ -159,7 +159,18 @@ int flow_rules_good(const OnlineRules* r) {
         && (r->extras & ~EXTRA_SKIP_LOADING) == 0 && r->dark <= 1;
 }
 /* Both players start from the same: what this one has saved is put aside, and the rules are the host's. Everybody and every place is open. */
-void flow_online(int mode, const OnlineRules* r, unsigned int seed) {
+extern OUTLIVES int p1_use_temp_switch_map, p2_use_temp_switch_map;
+extern SwitchMapEntry p2_temp_switch_map[];
+void flow_keys(unsigned char keys[ONLINE_KEYS]) {
+    for (int i = 0; i < ONLINE_KEYS; i++) {
+        unsigned int bit = p1_use_temp_switch_map ? p1_temp_switch_map[i].mask : p1_profile_status == 1 ? (unsigned int)p1_profile.common.switch_map[i] : default_switch_map[i].mask;
+        keys[i] = 0; for (int k = 0; k < 16; k++) if (bit & 1u << k) { keys[i] = (unsigned char)(k + 1); break; }
+    }
+}
+static void give_keys(SwitchMapEntry* map, const unsigned char keys[ONLINE_KEYS]) {
+    for (int i = 0; i < ONLINE_KEYS; i++) { map[i] = default_switch_map[i]; map[i].mask = keys[i] ? 1u << (keys[i] - 1) : 0; }
+}
+void flow_online(int mode, const OnlineRules* r, unsigned int seed, const unsigned char keys[2][ONLINE_KEYS]) {
     enum { OWN_LOOK = EXTRA_DEEP_BLACKS | EXTRA_FILTER | EXTRA_NO_SHELF };      /* how this player's picture looks changes nothing in the game */
     GameSettings own = game_settings;
     keep_aside(KEEP_OWN); keep_back(KEEP_FRESH);
@@ -170,6 +181,7 @@ void flow_online(int mode, const OnlineRules* r, unsigned int seed) {
     game_settings.extras = r->extras | (own.extras & OWN_LOOK);
     gp_data.cat1.value = gp_data.cat2.value = gp_data.cat3.value = gp_data.pz_chars.value = gp_data.pz_bgnds.value = ~0ull;
     for (int i = 0; i <= 10; i++) { mark_as_unlocked(&p1_profile, 4, i); mark_as_unlocked(&p2_profile, 4, i); }      /* Shujinko's moves */
+    give_keys(p1_temp_switch_map, keys[0]); give_keys(p2_temp_switch_map, keys[1]); p1_use_temp_switch_map = p2_use_temp_switch_map = 1;
     mode_of_play = mode == ONLINE_PUZZLE ? 6 : mode == ONLINE_CHESS ? 9 : 1;
     for (int i = 0; i < 2; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; }
     g_game_info.assigned_player_count = 2;

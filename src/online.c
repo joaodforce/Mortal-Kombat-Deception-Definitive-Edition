@@ -22,7 +22,9 @@ enum { PLAY = 1, LEFT, DRIFTED };
 enum { FINE, OTHER_VERSION, OTHER_FILES };
 
 static int hosting, on, mode, searching, me;
+_Static_assert(2 + sizeof(OnlineRules) + 4 + NET_NAME + ONLINE_KEYS <= NET_HELLO, "room for the answer");
 static OnlineRules rules;
+static uint8_t keys[2][ONLINE_KEYS];     /* each player's own button configuration, which works for them online too */
 static unsigned int seed;
 static char name[NET_NAME];
 static const char* said;
@@ -59,7 +61,7 @@ static void begin(void) {
     trip = lead = 0; their_now = 0; their_clock = 0;
     me = hosting ? 0 : 1; on = 1; searching = 0; said = 0;
     save_shut(1);
-    flow_online(mode, &rules, seed);
+    flow_online(mode, &rules, seed, keys);
     sound_by_ticks(1);
 }
 static void over(const char* why) {
@@ -70,16 +72,19 @@ static void over(const char* why) {
     if (was) { sound_by_ticks(0); flow_online_over(); save_shut(0); }
 }
 
+static void take_keys(uint8_t to[ONLINE_KEYS], const uint8_t* from) { for (int i = 0; i < ONLINE_KEYS; i++) to[i] = from[i] <= 16 ? from[i] : 0; }
 static void put_greeting(void) {
     uint8_t g[NET_HELLO] = {0}, *p = g;
     put32(&p, VERSION); put32(&p, files()); memcpy(p, name, NET_NAME - 1);
+    flow_keys(keys[1]); memcpy(p + NET_NAME, keys[1], ONLINE_KEYS);
     net_greeting(g);
 }
 void online_answer(const uint8_t t[NET_HELLO], uint8_t a[NET_HELLO]) {
     const uint8_t* p = t; uint32_t version = get32(&p), sum = get32(&p);
     a[0] = version != VERSION ? OTHER_VERSION : sum != files() ? OTHER_FILES : FINE; a[1] = (uint8_t)mode;
     memcpy(a + 2, &rules, sizeof rules);
-    uint8_t* q = a + 2 + sizeof rules; put32(&q, seed); memcpy(q, name, NET_NAME - 1);
+    uint8_t* q = a + 2 + sizeof rules; put32(&q, seed); memcpy(q, name, NET_NAME - 1); memcpy(q + NET_NAME, keys[0], ONLINE_KEYS);
+    take_keys(keys[1], p + NET_NAME);
 }
 void online_answered(const uint8_t a[NET_HELLO]) {
     if (a[0] == OTHER_VERSION) { over("The other player has another version of the game"); return; }
@@ -87,13 +92,13 @@ void online_answered(const uint8_t a[NET_HELLO]) {
     if (a[0] != FINE || a[1] >= ONLINE_MODES) { over("The other player's game answered nonsense"); return; }
     mode = a[1]; memcpy(&rules, a + 2, sizeof rules);
     if (!flow_rules_good(&rules)) { over("The other player's game answered nonsense"); return; }
-    const uint8_t* p = a + 2 + sizeof rules; seed = get32(&p);
+    const uint8_t* p = a + 2 + sizeof rules; seed = get32(&p); take_keys(keys[0], p + NET_NAME);
 }
 
 static void take_name(const char* n) { SDL_strlcpy(name, n ? n : "", sizeof name); }
 int online_host(int m, const char* n) {
     online_leave(); said = 0;
-    take_name(n); mode = m; hosting = 1; flow_rules(&rules); seed = SDL_rand_bits();
+    take_name(n); mode = m; hosting = 1; flow_rules(&rules); flow_keys(keys[0]); seed = SDL_rand_bits();
     if (net_host(name)) { door_open(net_port()); return 1; }
     said = "Another program is using the network ports";
     return 0;

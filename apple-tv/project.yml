@@ -25,6 +25,7 @@ targets:
         GCSupportsControllerUserInteraction: true
         GCSupportedGameControllers: [{ProfileName: ExtendedGamepad}, {ProfileName: MicroGamepad}]
         NSBluetoothAlwaysUsageDescription: Game controllers
+        NSLocalNetworkUsageDescription: To play against someone on your network
         CFBundleURLTypes: [{CFBundleURLName: mkdeception, CFBundleURLSchemes: [mkdeception]}]
     settings:
       PRODUCT_BUNDLE_IDENTIFIER: ${MKD_APP_ID}

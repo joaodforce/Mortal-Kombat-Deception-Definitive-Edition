@@ -14,8 +14,8 @@ void sound_ticked(void) {} void sound_back(void) {} void sound_settled(void) {} 
 static int marks; void rewind_start(void) { marks = 0; } void rewind_mark(void) { marks++; }
 int rewind_back(int n) { if (n < 1 || n > REWIND_MOST || n > marks) { printf("back %d of %d\n", n, marks); exit(1); } marks -= n; marks++; marks--; marks += 1; backs++; return 1; }
 void save_shut(int o) {} void flow_rules(OnlineRules* r) { *r = (OnlineRules){2, 2, 60, 5, 3, 1, 0, 0}; }
-int flow_rules_good(const OnlineRules* r) { return r->rounds < 4; }
-void flow_online(int m, const OnlineRules* r, unsigned int s) { if (m < 0 || m >= ONLINE_MODES || r->rounds > 3) exit(1); together = 1; } void flow_online_over(void) { together = 0; }
+void flow_keys(unsigned char k[ONLINE_KEYS]) { memset(k, 3, ONLINE_KEYS); } int flow_rules_good(const OnlineRules* r) { return r->rounds < 4; }
+void flow_online(int m, const OnlineRules* r, unsigned int s, const unsigned char k[2][ONLINE_KEYS]) { for (int i = 0; i < 2 * ONLINE_KEYS; i++) if (k[i / ONLINE_KEYS][i % ONLINE_KEYS] > 16) exit(1); if (m < 0 || m >= ONLINE_MODES || r->rounds > 3) exit(1); together = 1; } void flow_online_over(void) { together = 0; }
 int flow_online_left(void) { return 0; } static int guess_now = 1; int flow_moving(void) { return 0; } int flow_can_guess(void) { return guess_now; }
 
 static uint32_t r32(void) { static const uint32_t odd[] = {0, 1, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFF, 0xFFFFFF00, 255, 256, 257}; int k = SDL_rand(4); return k == 0 ? odd[SDL_rand(9)] : k == 1 ? SDL_rand_bits() : (uint32_t)(now + SDL_rand(41) - 20); }

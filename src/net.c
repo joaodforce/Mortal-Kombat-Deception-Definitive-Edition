@@ -263,6 +263,7 @@ static int near_us(uint32_t ip) {        /* only neighbours are told who hosts h
     uint32_t a = ntohl(ip);
     return a >> 24 == 10 || a >> 24 == 127 || a >> 20 == 0xAC1 || a >> 16 == 0xC0A8 || a >> 16 == 0xA9FE;
 }
+static void ask_each(const uint8_t* p, int n);
 void net_look(void) {
     uint8_t p[ASK_SIZE] = {0};
     if (state != NET_OFF) return;
@@ -278,6 +279,15 @@ void net_look(void) {
         freeifaddrs(list);
 #endif
     }
+    ask_each(p, sizeof p);
+}
+/* Apple's TVs do not let a program hear what is sent to everyone, so now and then each neighbour is asked by itself. */
+static void ask_each(const uint8_t* p, int n) {
+    static uint64_t last; char own[16]; struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(NET_PORT)};
+    if ((last && net_ms() - last < 5000) || !net_own_address(own) || inet_pton(AF_INET, own, &a.sin_addr) != 1 || !near_us(a.sin_addr.s_addr)) return;
+    uint32_t us = ntohl(a.sin_addr.s_addr);
+    last = net_ms();
+    for (uint32_t i = 1; i < 255; i++) if ((us & 255) != i) { a.sin_addr.s_addr = htonl((us & ~255u) | i); really(&a, p, n); }
 }
 static void got_ask(const struct sockaddr_in* from) {
     static uint64_t second; static int count;
