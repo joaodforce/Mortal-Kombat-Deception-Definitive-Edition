@@ -72,7 +72,7 @@ static void give_back(const Kept* k) {
     sgenrand(k->seed); reload_rnd_tbl();
 }
 
-static MainProcEntryFn next;
+static MainProcEntryFn next, running;
 static int in_3d, puzzle, wide_screen, changed, rematch, only_fights = 1;
 extern int screen_width, screen_height;
 static OUTLIVES float wide;     /* the window's shape */
@@ -80,6 +80,10 @@ static OUTLIVES float wide;     /* the window's shape */
 int flow_is_puzzle(void) { return puzzle; }
 float flow_shape(void) { return wide_screen ? 0 : (float)screen_width / screen_height; }
 int menu_running(void) { return !only_fights && !in_3d; }
+int flow_place(void) {
+    return running == p_attract_mode ? PLACE_TITLE : running == p_krypt_mode ? PLACE_KRYPT : running == p_mk_chess || running == p_mk_chess_continue ? PLACE_CHESS
+        : running == p_konquest_mode ? PLACE_KONQUEST : running == p_gamelogic || puzzle ? PLACE_FIGHT : PLACE_MENU;
+}
 int flow_changed(void) { int c = changed; changed = 0; return c; }
 
 void native_wide_screen(int on) { wide_screen = on; screen_shape(on ? wide : 4 / 3.0f); }
@@ -109,7 +113,7 @@ static int fills_screen(MainProcEntryFn entry) {
 }
 
 static void begin(MainProcEntryFn entry) {
-    puzzle = entry == p_puzzle_fighter;
+    puzzle = entry == p_puzzle_fighter; running = entry;
     in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || puzzle;
     wide_screen = in_3d || entry == p_champion_screen || entry == p_konquest_ending;
     if (renderer_height()) wide = (float)renderer_width() / renderer_height();      /* the window may have changed */

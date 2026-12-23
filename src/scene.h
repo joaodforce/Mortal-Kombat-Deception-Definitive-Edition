@@ -113,11 +113,33 @@ const char* fighter_name(int number);
 /* flow.c: the game's screens */
 void flow_start(int with);          /* 0 from the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits */
 float flow_shape(void);         /* a menu's width for its height; 0: it fills the window */
+enum { PLACE_MENU, PLACE_TITLE, PLACE_KRYPT, PLACE_CHESS, PLACE_KONQUEST, PLACE_FIGHT };
+int flow_place(void);
 int flow_changed(void);             /* true once after a new screen, or a rematch, began */
 int match_again(void);
 int menu_running(void);             /* one of the game's flat screens and not a fight or the tower */
 int fight_paused(void);             /* the pause menu is open */
 int fight_person(void);             /* the first side that a person plays, or -1 */
+
+/* pointer.cpp: the mouse and the Apple TV's remote in the menus */
+typedef struct Pointer {
+    float x, y;             /* in the picture, 0 to 1 from the top left */
+    int moved;              /* since the last step */
+    int choose, back;       /* its buttons: 1 held, 2 pressed since the last step, however briefly */
+    int wheel;              /* notches up since the last step */
+} Pointer;
+typedef struct Remote { float x, y; int click, back, start; unsigned int ring; } Remote;     /* the finger's place, -1 to 1 with down positive */
+unsigned int remote_step(const Remote* r);      /* the same for the Apple TV's remote, in the menus */
+unsigned int pointer_back(void);
+unsigned int pointer_step(const Pointer* p);     /* before each fight_step: what to press on the controller of the person in the menus */
+int pointer_pad(void);              /* whose controller that is */
+int pointer_wanted(void);           /* there is something to point at now */
+int pointer_at(float* x, float* y); /* its place in the picture; whether it moved or was clicked since this was last asked */
+void native_asks(int how);          /* each step by a part of the game that waits for a button: 0 any click is the main button, 1 walking in the Krypt, 2 only its signs */
+void native_button(int x, int y, int w, int h, int id);     /* and where its signs are, from the bottom of the screen, with the button's number */
+void native_board(int button);      /* by the chess board, which moves its own cursor: the button a click there is, or 0 */
+int view_point(const float at[3], float* x, float* y);      /* where a place in the arena is in the picture, 0 to 1; 0 if it is behind */
+int pointer_wraps(int direction);   /* a step that way (PAD_UP, PAD_DOWN...) would go round to the list's other end */
 
 /* arena.c */
 int arena_load(const char* file, SceneLights* lights);
@@ -140,6 +162,7 @@ double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* 
 int renderer_width(void);
 void renderer_narrow(float widest);     /* a wider window shows the picture in its middle, this wide for its height; 0: all of it */
 float renderer_shape(void);
+void renderer_point(float* x, float* y);     /* from a place in the window to one in the picture, both 0 to 1 */
 int renderer_height(void);
 void renderer_stop(void);
 #endif

@@ -133,7 +133,7 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 - **Addresses.** The system moves the program to a different place each time, but it stays in the same 4 GB region as on a Mac, and the game's memory fits there too.
 - **`new` and `delete`.** The game's C++ code brings its own. Seen from outside the program, they replaced the system's as well, and Apple's shader compiler crashed on the game's memory. Now only `main` can be seen from outside, on the Mac too.
 - **Leaving.** The home screen can take over at any time. The game then stops drawing, and a fight is paused when you come back.
-- **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place.
+- **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place. See "Controls".
 
 ## Speed
 
@@ -345,11 +345,23 @@ The logos, the opening, the trailer and the small moving pictures in the menus a
 
 Moves and their timing are the original's. A fatality has to be entered within 50 ticks, or 0.83 seconds. We tested all four fatalities with scripted button presses. Making the timing easier would be a change to the game, so it could only be an option.
 
+### Mouse and remote in the menus
+
+The original has nothing like them. Both only press the buttons a controller has, so a controller and the keyboard work as before. Neither can be used to fight.
+
+- **Pointing.** The menus do not know what is where on the screen. Each line only knows which line is above, below and beside it. So the port notes where each line is drawn, and follows those steps from the selected line to find every line that can be reached. The one under the mouse is then entered by its last step, which gives one sound and the menu's own animation, not one for every line on the way.
+- **Clicking** is the main button, and only counts on the selected line. A click beside a list does nothing. The signs at the bottom, such as Done and Cancel, press their own button. On an option, the arrows turn it back or on, and a click between them turns it on; at the last value it goes back one, so On and Off take turns. A volume goes to where you click, and can be dragged.
+- **Going back** is a different button on different screens, and on the two discs. A right click, or Back on the remote, looks up which one it is.
+- **The Krypt.** The middle of the picture opens the stone ahead. The sides, the top and the bottom walk that way. When it asks whether to pay, only Yes and No can be clicked.
+- **Chess Kombat.** The cursor jumps straight to the piece or square under the mouse, if the rules let it go there. While traps are set, a click sets one, and Finished has to be clicked as well.
+- **The remote.** The choice follows the finger as in Apple's own menus: about five lines for a stroke across the whole surface, stopping at both ends of a list. Pressing a side of the ring is one step. After a click the finger is ignored for a moment, because pressing makes it slip. Sideways, a volume moves by a tenth.
+
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
 - **Game:** playing online.
 - **Konquest:** compared with the PS2 version side by side in one or two spots of each realm, by day. Nights, the insides of houses and the rest of the realms were not.
+- **Apple TV remote:** tested only with a made-up one, not yet by hand.
 - **Options:** screen brightness can be changed but does nothing.
 - **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
@@ -369,6 +381,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
   `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
 - `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits, 9 and 10 Puzzle Kombat's character select for one or two players, 11 the Krypt.
+- `--made-mouse 170:60:404:l,300:80:200` moves a made-up mouse: tick, place on the game's 640 by 480, and `l` click, `r` right click, `h` hold, `u` and `d` the wheel. `--made-remote 200:0:-50,240:0:80,250:0:0:c` moves a finger on a made-up Apple TV remote, in hundredths; `c` clicks, `b` is Back, `s` Play/Pause. The game has to draw during these tests, so use `--draw-from 1`. `MKD_POINTER=1` prints what can be pointed at.
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_PROFILE=0` to `7` makes that saved profile player one's from the start. The main menu lets go of it again, as in the original.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower, also Puzzle Kombat's. `MKD_PUZZLE=place,super` picks one of its six places (-1 for any) and gives the first player that super move.

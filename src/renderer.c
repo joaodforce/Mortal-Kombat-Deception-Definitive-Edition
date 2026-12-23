@@ -926,6 +926,13 @@ static void middle(SDL_GPURenderPass* pass) {
     SDL_SetGPUScissor(pass, &(SDL_Rect){side, 0, (int)wide, height});
 }
 float renderer_shape(void) { return shape_width() / height; }
+void renderer_point(float* x, float* y) {
+    int w = width, h = height;
+    if (window) SDL_GetWindowSizeInPixels(window, &w, &h);
+    float k = SDL_min((float)w / width, (float)h / height);
+    *x = ((*x * w - w / 2.0f) / k) / shape_width() + 0.5f;
+    *y = ((*y * h - h / 2.0f) / k) / height + 0.5f;
+}
 
 /* The game's order: by priority, and see-through parts from far to near. */
 static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {

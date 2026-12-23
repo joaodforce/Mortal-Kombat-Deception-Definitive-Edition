@@ -190,19 +190,90 @@ static unsigned int controller(int player) {
     return b;
 }
 
-/* The Apple TV's own remote counts as a very small controller. It must not take a player's place, so it only helps player 1:
-   the ring moves, a click is the lower button, Back goes back in a menu and pauses a fight, Play/Pause is Start. */
+/* The Apple TV's own remote counts as a very small controller. It must not take a player's place, so it only helps player 1.
+   In the menus a finger moving on it moves the choice (remote_step); elsewhere its place on the ring is the direction. A press
+   on the ring's sides is a direction, a click is the lower button, Back goes back in a menu and pauses a fight, Play/Pause is Start. */
 static SDL_Gamepad* remote;
 static int is_remote(SDL_Gamepad* g) { return !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_START); }
 static unsigned int remote_buttons(void) {
-    unsigned int b = 0;
+    static const struct { SDL_GamepadButton button; unsigned int bit; } ring[] = {{SDL_GAMEPAD_BUTTON_DPAD_UP, PAD_UP},
+        {SDL_GAMEPAD_BUTTON_DPAD_DOWN, PAD_DOWN}, {SDL_GAMEPAD_BUTTON_DPAD_LEFT, PAD_LEFT}, {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, PAD_RIGHT}};
     if (remote == 0) return 0;
     int x = SDL_GetGamepadAxis(remote, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(remote, SDL_GAMEPAD_AXIS_LEFTY);
+    Remote r = {x / 32767.0f, y / 32767.0f, SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_SOUTH), SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_EAST),
+        SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_WEST)};
+    for (size_t i = 0; i < SDL_arraysize(ring); i++) if (SDL_GetGamepadButton(remote, ring[i].button)) r.ring |= ring[i].bit;
+    if (pointer_wanted()) return remote_step(&r);
+    unsigned int b = r.ring | (r.click ? PAD_3 : 0) | (r.back || r.start ? PAD_START : 0);
     if (abs(x) > 20000 && abs(x) > abs(y)) b |= x > 0 ? PAD_RIGHT : PAD_LEFT;
     if (abs(y) > 20000 && abs(y) >= abs(x)) b |= y > 0 ? PAD_DOWN : PAD_UP;
-    if (SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_SOUTH)) b |= PAD_3;
-    if (SDL_GetGamepadButton(remote, SDL_GAMEPAD_BUTTON_EAST)) b |= menu_running() || fight_paused() ? PAD_2 : PAD_START;
-    if (SDL_GetJoystickButton(SDL_GetGamepadJoystick(remote), 1)) b |= PAD_START;
+    return b;
+}
+/* For tests: tick:x:y or tick:x:y:what with the finger's place in hundredths, moving evenly from one to the next; 0:0 is lifted;
+   what: c a click, b Back, s Play/Pause, for four ticks. */
+static unsigned int scripted_remote(const char* list, int tick) {
+    Remote r = {0};
+    int at = 0, x = 0, y = 0, any = list != 0;
+    while (list && *list) {
+        int then, tx, ty; char what = 0;
+        if (sscanf(list, "%d:%d:%d:%c", &then, &tx, &ty, &what) < 3) break;
+        if (tick >= then) { r.x = tx / 100.0f; r.y = ty / 100.0f; if (tick < then + 4) { r.click = what == 'c'; r.back = what == 'b'; r.start = what == 's'; } }
+        else { if ((tx || ty) && tick >= at) { float f = (float)(tick - at) / (then - at); r.x = (x + (tx - x) * f) / 100; r.y = (y + (ty - y) * f) / 100; } break; }
+        at = then; x = tx; y = ty;
+        list = strchr(list, ','); if (list) list++;
+    }
+    return any && pointer_wanted() ? remote_step(&r) : 0;
+}
+
+/* The mouse, for the menus (pointer.cpp). It hides when it has been still for a while, and in a fight. */
+static Pointer mouse;
+static float mouse_at[2];           /* in the window, 0 to 1 */
+static Uint64 mouse_seen;
+static void point(const SDL_Event* e) {
+    SDL_Window* w = SDL_GetWindowFromEvent(e);
+    int width, height;
+    if (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        float x = e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.x : e->button.x, y = e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.y : e->button.y;
+        if (w == 0 || !SDL_GetWindowSize(w, &width, &height) || width == 0 || height == 0) return;
+        mouse_at[0] = x / width; mouse_at[1] = y / height;
+        mouse.moved = 1;
+    }
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_LEFT) mouse.choose = 3;
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_LEFT) mouse.choose &= ~1;
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN && e->button.button == SDL_BUTTON_RIGHT) mouse.back = 3;
+    if (e->type == SDL_EVENT_MOUSE_BUTTON_UP && e->button.button == SDL_BUTTON_RIGHT) mouse.back &= ~1;
+    if (e->type == SDL_EVENT_MOUSE_WHEEL) mouse.wheel += (e->wheel.direction == SDL_MOUSEWHEEL_FLIPPED ? -1 : 1) * e->wheel.integer_y;
+    if (e->type >= SDL_EVENT_MOUSE_MOTION && e->type <= SDL_EVENT_MOUSE_WHEEL) mouse_seen = SDL_GetTicks();
+}
+static unsigned int mouse_buttons(void) {
+    unsigned int b;
+    mouse.x = mouse_at[0]; mouse.y = mouse_at[1];
+    renderer_point(&mouse.x, &mouse.y);
+    b = pointer_step(&mouse);
+    mouse.moved = mouse.wheel = 0; mouse.choose &= 1; mouse.back &= 1;
+    return b;
+}
+static void show_mouse(void) {
+    bool show = pointer_wanted() && SDL_GetTicks() - mouse_seen < 3000;
+    if (show != SDL_CursorVisible()) { if (show) SDL_ShowCursor(); else SDL_HideCursor(); }
+}
+/* For tests: tick:x:y or tick:x:y:what, one after the other with commas: from then on the mouse is there, on the game's 640 by 480
+   and out to its sides; what: l a click, r a right click, h held until the next one, u and d the wheel. */
+static unsigned int scripted_mouse(const char* list, int tick) {
+    if (list == 0) return 0;
+    extern int screen_width;
+    mouse.choose &= 1;
+    while (list && *list) {
+        int at, x, y; char what = 0;
+        if (sscanf(list, "%d:%d:%d:%c", &at, &x, &y, &what) < 3) break;
+        if (at == tick) {
+            mouse.x = (x + (screen_width - 640) / 2.0f) / screen_width; mouse.y = y / 480.0f; mouse.moved = 1;
+            mouse.choose = what == 'l' ? 2 : what == 'h' ? 3 : 0; mouse.back = what == 'r' ? 2 : 0; mouse.wheel = what == 'u' ? 1 : what == 'd' ? -1 : 0;
+        }
+        list = strchr(list, ','); if (list) list++;
+    }
+    unsigned int b = pointer_step(&mouse);
+    mouse.moved = mouse.wheel = mouse.back = 0; mouse.choose &= 1;
     return b;
 }
 
@@ -288,12 +359,21 @@ static void sound_tick(int last) {
     bytes += fwrite(out, 1, sizeof out, f);
 }
 
+static float viewed[4][4];
+int view_point(const float at[3], float* x, float* y) {
+    float c[4];
+    for (int i = 0; i < 4; i++) c[i] = at[0] * viewed[0][i] + at[1] * viewed[1][i] + at[2] * viewed[2][i] + viewed[3][i];
+    if (c[3] <= 0) return 0;
+    *x = (c[0] / c[3] + 1) / 2; *y = (1 - c[1] / c[3]) / 2;
+    return 1;
+}
 static void game_view(float vp[4][4], SceneLights* lights, float shape) {
     float eye[4][4] = {{0}}, window[2];
     fight_camera(eye, window);
     if (getenv("MKD_EYE")) for (int i = 0; i < 4; i++) printf("eye %g %g %g window %g %g\n", eye[i][0], eye[i][1], eye[i][2], window[0], window[1]);
     window[0] = window[1] * shape;
     look_through(eye, window, vp, lights);
+    memcpy(viewed, vp, sizeof viewed);
 }
 
 extern void computer_skill(int difficulty);
@@ -337,7 +417,7 @@ int main(int argc, char** argv) {
 #endif
     int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);
-    const char *made_pad = 0, *made_keys = 0;
+    const char *made_mouse = 0, *made_remote = 0, *made_pad = 0, *made_keys = 0;
     int window_test = 0;
     const char *file = 0, *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
     const char *one = 0, *two = 0, *input[2] = {0, 0};
@@ -367,6 +447,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);
         else if (!strcmp(argv[i], "--made-pad")) made_pad = v;
         else if (!strcmp(argv[i], "--made-keys")) made_keys = v;
+        else if (!strcmp(argv[i], "--made-mouse")) made_mouse = v;
+        else if (!strcmp(argv[i], "--made-remote")) made_remote = v;
         else if (!strcmp(argv[i], "--frame")) frame = atof(v);
         else if (!strcmp(argv[i], "--size")) sized = sscanf(v, "%dx%d", &w, &h);
         else if (!strcmp(argv[i], "--turn")) turn = atof(v);
@@ -420,7 +502,8 @@ int main(int argc, char** argv) {
     if (every && !draw_from) draw_from = 1;
     if (draw_from && !renderer_start(w, h, 0)) return 1;
     for (int i = 0; fighting && i < before; i++) {
-        fight_buttons(0, scripted(input[0], i)); fight_buttons(1, scripted(input[1], i));
+        unsigned int clicks = scripted_mouse(made_mouse, i) | scripted_remote(made_remote, i);
+        for (int p = 0; p < 2; p++) fight_buttons(p, scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
         fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (in_arena) arena_update(eye_matrix);
@@ -486,7 +569,7 @@ int main(int argc, char** argv) {
             SDL_Event e;
             if (window_test) { pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
-                plug(&e); press(&e);
+                plug(&e); press(&e); point(&e);
                 if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
                 if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
                     turn += e.motion.xrel * 0.4f;
@@ -504,7 +587,8 @@ int main(int argc, char** argv) {
             if (fighting) {
                 static float owed;
                 for (owed += step; owed >= 0.999f && !quitting; owed -= 1) {
-                    for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i) | (i == 0 ? remote_buttons() : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
+                    unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons(), remote_now = remote_buttons();
+                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | keyboard(i) | controller(i) | (i == pointer_pad() ? remote_now : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
                     if (moved_on()) renderer_forget();
@@ -513,6 +597,7 @@ int main(int argc, char** argv) {
                 }
             } else if (step > 0) stage_step(step);
             if (quitting) break;
+            if (fighting) show_mouse();
             stepped = SDL_GetTicksNS(); moved = ticks - moved;
             if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
             if (in_arena) arena_camera(eye_matrix);

@@ -96,6 +96,16 @@ static void on_screen(SpriteVertex* v, float x, float y) {
     v->pos[0] = (x + menu_side) / screen_width; v->pos[1] = y / screen_height; v->pos[2] = 0;
 }
 
+/* Where each part of the menus is drawn, in the menus' own 640 by 480 with y down: pointer.cpp looks what the mouse is on. */
+static float drawn[4] = {1e6f, 1e6f, -1e6f, -1e6f};
+void native_drew(float x, float y) { drawn[0] = fminf(drawn[0], x); drawn[1] = fminf(drawn[1], y); drawn[2] = fmaxf(drawn[2], x); drawn[3] = fmaxf(drawn[3], y); }
+void native_box_open(float before[4]) { static const float none[4] = {1e6f, 1e6f, -1e6f, -1e6f}; memcpy(before, drawn, sizeof drawn); memcpy(drawn, none, sizeof drawn); }
+void native_box_close(void* node, const float before[4]) {
+    extern void native_box_keep(void* node, const float box[4]);
+    if (drawn[0] <= drawn[2]) native_box_keep(node, drawn);
+    drawn[0] = fminf(drawn[0], before[0]); drawn[1] = fminf(drawn[1], before[1]); drawn[2] = fmaxf(drawn[2], before[2]); drawn[3] = fmaxf(drawn[3], before[3]);
+}
+
 /* A wider screen than 4:3: more room at the sides. The bars and the styles' names stay as far from the edges as on a 4:3 screen,
    the timer in the middle, and the bars grow to meet it. */
 void screen_shape(float wide_over_high) {
@@ -211,7 +221,8 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
             SpriteVertex v[4];
             for (int c = 0; c < 4; c++) {
                 float px = truncf(xs[c]), py = truncf(ys[c]);
-                on_screen(&v[c], left + m[0][0] * px + m[0][1] * py, top + m[1][0] * px + m[1][1] * py);
+                float x = left + m[0][0] * px + m[0][1] * py, y = top + m[1][0] * px + m[1][1] * py;
+                on_screen(&v[c], x, y); native_drew(x, y);
                 v[c].uv[0] = us[c]; v[c].uv[1] = vs[c];
                 memcpy(v[c].color, i->rgba, 4);
             }
@@ -224,7 +235,8 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
 /* Everything flat that the game wants on the screen now. */
 void sprites_gather(void) {
     extern void render_2d_objs(int layer), particles_gather(void);
-    sprites_clear(1); sprites_clear(4);
+    extern void pointer_picture(void);
+    sprites_clear(1); sprites_clear(4); pointer_picture();
     native_menu_layer(0);
     particles_gather();
     blend_from = 5; blend_to = 6;
