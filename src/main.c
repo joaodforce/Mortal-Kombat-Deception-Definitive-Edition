@@ -298,6 +298,9 @@ static void game_view(float vp[4][4], SceneLights* lights, float shape) {
 
 extern void computer_skill(int difficulty);
 static int menus;       /* the game's screens lead to each other; 0: the command line says who fights */
+static int quitting;
+void native_quit(void) { quitting = 1; }       /* the main menu's QUIT GAME; the game goes on until the end of the step */
+
 static int moved_on(void) {
     if (!flow_changed()) return 0;
     if (menus) renderer_narrow(flow_shape());
@@ -419,6 +422,7 @@ int main(int argc, char** argv) {
     for (int i = 0; fighting && i < before; i++) {
         fight_buttons(0, scripted(input[0], i)); fight_buttons(1, scripted(input[1], i));
         fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
+        if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
         if (draw_from && i >= draw_from && i + 1 < before && (!every || i % every == 0)) {       /* as in play: a picture for every tick */
@@ -499,7 +503,7 @@ int main(int argc, char** argv) {
             last = now; moved = ticks;
             if (fighting) {
                 static float owed;
-                for (owed += step; owed >= 0.999f; owed -= 1) {
+                for (owed += step; owed >= 0.999f && !quitting; owed -= 1) {
                     for (int i = 0; i < 2; i++) fight_buttons(i, keyboard(i) | controller(i) | (i == 0 ? remote_buttons() : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
@@ -508,6 +512,7 @@ int main(int argc, char** argv) {
                     if (report && ticks % report == 0) fight_report(ticks);
                 }
             } else if (step > 0) stage_step(step);
+            if (quitting) break;
             stepped = SDL_GetTicksNS(); moved = ticks - moved;
             if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
             if (in_arena) arena_camera(eye_matrix);

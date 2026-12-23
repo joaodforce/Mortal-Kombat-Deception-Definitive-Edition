@@ -103,7 +103,7 @@ You need a game controller to fight. The remote is meant to work in the menus, b
 | Pick up | Y | Keypad 1 | L2 |
 | Start, pause | Return | Keypad Enter | Start |
 
-In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. With only the GameCube disc, square (J, or keypad 4) goes back, and the move list shows the GameCube's buttons. On the select screen, throw opens the arena picker.
+In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back. With only the GameCube disc, square (J, or keypad 4) goes back, and the move list shows the GameCube's buttons. On the select screen, throw opens the arena picker. Quit Game at the end of the main menu, or Escape at any time, closes the game.
 
 In Puzzle Kombat, down speeds the pieces up, up drops them at once, attacks 3 and 4 turn them, and attack 1 uses the super move when the bar is full.
 
