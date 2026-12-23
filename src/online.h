@@ -14,8 +14,8 @@ void online_look(void);         /* once per tick while a list of who hosts on th
 int online_found(int i, char name[16]);     /* 0: no more */
 int online_join_found(int i, const char* name);
 int online_join_copied(const char* name);   /* with the invite that was copied last, in any program */
-enum { REACH_ASKING, REACH_ALL, REACH_BY_HAND, REACH_NEAR };
-int online_reach(void);         /* who can come in while hosting: not known yet; everybody with the invite; only after the player opened the port on the router; only this network */
+enum { REACH_ASKING, REACH_ALL, REACH_BY_HAND, REACH_NEAR, REACH_TAILNET };
+int online_reach(void);         /* who can come in while hosting: not known yet; everybody with the invite; only after the player opened the port on the router; only this network; the players on the Tailscale network */
 int online_invite(char code[92]);       /* NET_CODE */
 void online_end(void);          /* before the program ends */
 int online_copy_invite(void);   /* for the other to be sent; 0: not possible here */

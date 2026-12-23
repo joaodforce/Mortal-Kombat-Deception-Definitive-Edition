@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -34,6 +35,30 @@ func relay(t *testing.T) *tailcfg.DERPMap {
 	return &tailcfg.DERPMap{Regions: map[tailcfg.DERPRegionID]*tailcfg.DERPRegion{1: {RegionID: 1, RegionCode: "test", Nodes: []*tailcfg.DERPNode{{
 		Name: "t1", RegionID: 1, HostName: "127.0.0.1", IPv4: "127.0.0.1", IPv6: "none", STUNPort: at.Port,
 		DERPPort: h.Listener.Addr().(*net.TCPAddr).Port, InsecureForTests: true, STUNTestIP: "127.0.0.1"}}}}}
+}
+
+func network(t *testing.T) string {
+	netns.SetEnabled(false)
+	c := &testcontrol.Server{DERPMap: relay(t), Logf: logger.Discard}
+	c.HTTPTestServer = httptest.NewUnstartedServer(c)
+	c.HTTPTestServer.Start()
+	t.Cleanup(c.HTTPTestServer.Close)
+	return c.HTTPTestServer.URL
+}
+
+// MKDNET_SERVE=file: keeps such a network up for whole games to play over, until the file is gone. Its address is written there.
+func TestServe(t *testing.T) {
+	file := os.Getenv("MKDNET_SERVE")
+	if file == "" {
+		t.Skip()
+	}
+	os.WriteFile(file, []byte(network(t)), 0600)
+	for range 1200 {
+		if _, err := os.Stat(file); err != nil {
+			return
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 type player struct {
@@ -76,12 +101,7 @@ func (p *player) wait(t *testing.T, what string) string {
 // Two games on a made-up Tailscale network: packets come through both ways with the right address, the identity is kept,
 // a computer that never signed in stays off, and signing out forgets it.
 func TestTwoPlayers(t *testing.T) {
-	netns.SetEnabled(false)
-	c := &testcontrol.Server{DERPMap: relay(t), Logf: logger.Discard}
-	c.HTTPTestServer = httptest.NewUnstartedServer(c)
-	c.HTTPTestServer.Start()
-	defer c.HTTPTestServer.Close()
-	url := c.HTTPTestServer.URL
+	url := network(t)
 	dirs := [2]string{t.TempDir(), t.TempDir()}
 
 	never := start(t, dirs[0], url, false)

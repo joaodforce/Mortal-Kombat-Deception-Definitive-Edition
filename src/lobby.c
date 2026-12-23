@@ -37,6 +37,7 @@
 #include "game/konquest.h"
 #include "saves.h"
 #include "online.h"
+#include "tailnet.h"
 #include <stdio.h>
 #include <string.h>
 #ifdef __APPLE__
@@ -51,8 +52,9 @@ extern int online_page_ready(void), *native_menu_mode(void), gamepad_here(void);
 extern void set_mode_of_play(int mode), push_game_state(int state), load_main_menu(void), unload_section_slot(int slot), setup_sound_banks(int which), wait_for_sound_banks_to_load(void);
 
 enum { BACK = 0x3FF, CHOSEN = 0x400, SLOT = 0x90046, MOST = 10 };
-enum { HOST, INVITED = HOST + ONLINE_MODES, NEAR, LEAVE = 100, COPY, CANCEL };
+enum { HOST, INVITED = HOST + ONLINE_MODES, NEAR, LEAVE = 100, COPY, CANCEL, TAILNET };
 static int does[MOST], lines, was_busy, leaving, begun;
+static OUTLIVES int connecting;
 static char copied;
 static OUTLIVES const char* note;       /* why the last match ended, or did not begin */
 
@@ -84,7 +86,7 @@ static void put_lines(void) {
         int reach = online_reach(), joining = online_waits_for_answer();
         if (!joining && !TARGET_OS_TV && reach != REACH_ASKING && !copied) copied = (char)online_copy_invite();
         const char* waiting = joining ? "Connecting to the other player" : reach == REACH_ASKING ? "Asking the router to let the other player in" : !copied ? "Waiting for a player on your network"
-            : reach == REACH_ALL ? "Invite copied. Send it to the other player and wait here" : reach == REACH_NEAR ? "Invite copied. It works only on your own network"
+            : reach == REACH_ALL ? "Invite copied. Send it to the other player and wait here" : reach == REACH_TAILNET ? "Invite copied. It works for players on your Tailscale network" : reach == REACH_NEAR ? "Invite copied. It works only on your own network"
             : "Invite copied. Over the internet, forward UDP port 26004 first";
         if (copied) line(COPY, "COPY INVITE", waiting);
         line(CANCEL, "CANCEL", copied ? "Stop waiting" : waiting);
@@ -92,7 +94,11 @@ static void put_lines(void) {
         for (int i = 0; i < ONLINE_MODES; i++) line(HOST + i, names[i], helps[i]);
         if (!TARGET_OS_TV) line(INVITED, "JOIN WITH INVITE", "Copy the invite you were sent, then choose this line");
         char who[16], text[24];
-        for (int i = 0; i < 5 && online_found(i, who); i++) { snprintf(text, sizeof text, "JOIN %s", who[0] ? who : "PLAYER"); line(NEAR + i, text, "Join this player on your network"); }
+        for (int i = 0; i < 4 && online_found(i, who); i++) { snprintf(text, sizeof text, "JOIN %s", who[0] ? who : "PLAYER"); line(NEAR + i, text, "Join this player on your network"); }
+        int t = tailnet_state();
+        if (t != TAILNET_NONE) line(TAILNET, t == TAILNET_ON ? "TAILSCALE SIGN OUT" : "TAILSCALE SIGN IN",
+            t == TAILNET_ON ? "Connected. Players on your Tailscale network can join you" : t == TAILNET_STARTING ? "Connecting to Tailscale" : t == TAILNET_ASKING ? "Sign in in your browser. Choose this line to open it again"
+            : t == TAILNET_FAILED ? "Tailscale did not work. Choose this line to try again" : "Play over the internet without opening a port. Opens your browser");
         line(LEAVE, "MAIN MENU", "Back to the main menu");
     }
     if (lines != before) online_page_count(lines);
@@ -100,6 +106,7 @@ static void put_lines(void) {
 static void choose(int what) {
     note = 0; online_quiet();
     if (what == LEAVE) { leaving = 1; return; }
+    if (what == TAILNET) { int t = tailnet_state(); if (t == TAILNET_ON) tailnet_sign_out(); else if (t == TAILNET_ASKING) tailnet_page(); else if (t != TAILNET_STARTING) tailnet_start(1); return; }
     if (what == CANCEL) { online_leave(); online_quiet(); return; }
     if (what == COPY) { online_copy_invite(); return; }
     if (!gamepad_here()) { note = "A gamepad is required"; return; }
@@ -109,12 +116,14 @@ static void choose(int what) {
     else online_join_found(what - NEAR, own_name());
 }
 
-int lobby_left(void) { int l = leaving; leaving = 0; if (l) { online_leave(); online_quiet(); note = 0; *native_menu_mode() = 5; } return l; }
+int lobby_left(void) { int l = leaving; leaving = 0; if (l) { connecting = 0; online_leave(); online_quiet(); tailnet_end(); note = 0; *native_menu_mode() = 5; } return l; }
 void lobby_step(void) {
     int* at = native_menu_mode();
     static int lit;
     if (!online_page_ready()) return;
     if (!begun) { begun = 1; lines = 0; lit = *at; }
+    if (!connecting) { connecting = 1; tailnet_start(0); }      /* if this computer has signed in before */
+    tailnet_step();
     if (*at >= 1 && *at <= MOST && *at != lit) { lit = *at; note = 0; online_quiet(); }        /* read, once another line is lit */
     if (*at >= BACK) {
         int chosen = *at;

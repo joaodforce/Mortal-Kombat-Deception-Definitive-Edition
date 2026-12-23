@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"tailscale.com/ipn"
+	"tailscale.com/net/netns"
 	"tailscale.com/tsnet"
 )
 
@@ -280,6 +281,9 @@ func main() {
 		os.Exit(2)
 	}
 	os.Setenv("TS_NO_LOGS_NO_SUPPORT", "true") // nothing goes to Tailscale's log service
+	if os.Getenv("MKDNET_CONTROL") != "" {
+		netns.SetEnabled(false) // a made-up network on this computer, for tests
+	}
 	err := run(options{dir: *dir, name: *name, control: os.Getenv("MKDNET_CONTROL"), login: *login, in: os.Stdin, out: os.Stdout, logf: func(f string, a ...any) {
 		if os.Getenv("MKDNET_DEBUG") != "" {
 			fmt.Fprintf(os.Stderr, f+"\n", a...)
