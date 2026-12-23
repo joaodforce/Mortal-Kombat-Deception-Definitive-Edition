@@ -608,6 +608,16 @@ static void publish_levels(void) {
     g_game_info.section = &section; g_game_info.misc = misc;
 }
 
+/* A script gives one of the place's lamps another colour, as each stroke of lightning does. The numbers are those load_light gives the lamps. */
+void native_lamp_color(int lamp, float red, float green, float blue) {
+    float color[3] = {red, green, blue};
+    if (scene_lights == 0) return;
+    if (lamp == 0x2005) { memcpy(scene_lights->color[0], color, 12); memcpy(scene_lights->shine_color, color, 12); }
+    else if (lamp == 0x2006) memcpy(scene_lights->color[1], color, 12);
+    else if (lamp == 0x2007) memcpy(scene_lights->scenery_color[0], color, 12);
+    else if (lamp == 0x2008) memcpy(scene_lights->scenery_shine_color, color, 12);
+}
+
 /* Lights that the game's code puts in place when the fight moves to another level. */
 void load_back_in_lights(LightDef** defs, MkPtr** which) {
     extern MkPtr *bgnd_light_list, *plyr_light_list;
@@ -907,6 +917,13 @@ void arena_update(const float eye[4][4]) {
                 RwRaster* picture = material->texture->raster;
                 m->materials[k].pixels = picture->unk04; m->materials[k].width = picture->unk0C; m->materials[k].height = picture->unk10;
                 m->materials[k].sampling = material->texture->filter_flags;
+            }
+            if (m->materials[k].shadow && effects == 4) {       /* so does a second layer: lightning puts the pillars' shadows on the Sky Temple's floor */
+                RwTexture* layer = RpMatFXMaterialGetDualTexture(material);
+                if (layer && layer->raster) {
+                    m->materials[k].shadow = layer->raster->unk04; m->materials[k].shadow_width = layer->raster->unk0C; m->materials[k].shadow_height = layer->raster->unk10;
+                    m->materials[k].shadow_sampling = layer->filter_flags;
+                }
             }
             if (m->scenery) {       /* scripts colour koins and portals */
                 float full = fminf(material->surface.diffuse, 1);

@@ -198,6 +198,10 @@ Drawn weapons reflect a small picture with two bright bands. The PS2 always comp
 
 The PS2 shows a trail's picture at full strength from its first moment to its last. The script fades the trail in and out, but the PS2's trail models take neither light nor material colour, so the fade changes nothing there. Only the GameCube's models fade, which left our trails at a third of their strength. The picture is multiplied by its own alpha and then added to the scene; without the alpha the flames of Scorpion's sword come out too red and too bright. Checked with the material in the PS2 version's memory and with its pictures of the same swings.
 
+## Lightning on the Sky Temple
+
+Each stroke lights up the whole place. The arena's script turns its lamps up (`bgnd_light_set_color`) and swaps the floor's second layer for one with the pillars' shadows. Our lamps are not RenderWare's, so the call has to be passed on to them (`native_lamp_color` in `src/arena.c`), and a second layer is looked up every tick like the first. The floor then reaches the PS2's brightness, about twice the usual. The bolts and the flames in the bowls already had the PS2's colours.
+
 ## Glows from hits and projectiles
 
 There are at most two at a time, as in the original; a third puts out the oldest. Colour, reach and place come from the fighter's script. On scenery the light weakens with distance from each vertex. On a fighter it has one strength for the whole body, and the arena's own lamps are dimmed by up to half while it lasts. That rule is in the GameCube source, and pictures of an ice ball arriving on the PS2 version fit it. The ice ball itself is lit by nothing: only its painted colours count.
