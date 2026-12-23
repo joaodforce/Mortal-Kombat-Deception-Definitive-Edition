@@ -2,8 +2,8 @@
 // All of the port's shaders. tools/shaders.py builds each one by name and writes them, for Metal, Vulkan and Direct3D 12,
 // to src/shaders/built.h. Sets are SDL's: 0 and 1 a vertex shader's textures and numbers, 2 and 3 a fragment shader's.
 
-// With HDR on, the picture's alpha holds how much light of its own is at each dot, a quarter of it, so that four layers have
-// room. The colours themselves stay as they are without HDR. What is added to the picture is light, and so is what goes
+// With HDR on, the picture's alpha holds how much light of its own is at each dot, a sixteenth of it, so that strong lights and
+// several layers have room. The colours themselves stay as they are without HDR. What is added to the picture is light, and so is what goes
 // beyond white on a solid thing; anything else covers it.
 #if defined(skin_glow_fragment)
 #define skin_fragment
@@ -18,9 +18,10 @@
 #elif defined(solid_over_fragment)
 #define solid_fragment
 #endif
+const float UNIT = 1.0 / 16.0;
 float peak(vec3 c) { return max(c.r, max(c.g, c.b)); }
-vec4 light_added(vec4 c, float much) { vec3 l = clamp(c.rgb, 0.0, 1.0) * clamp(much, 0.0, 1.0); return vec4(l, peak(l) * 0.25); }
-vec4 light_over(vec4 c) { return vec4(c.rgb, max(peak(c.rgb) - 1.0, 0.0) * 0.25); }
+vec4 light_added(vec4 c, float much, float gain) { vec3 l = clamp(c.rgb, 0.0, 1.0) * clamp(much, 0.0, 1.0); return vec4(l, peak(l) * gain * UNIT); }
+vec4 light_over(vec4 c, float glare) { float p = peak(c.rgb); return vec4(c.rgb, (max(p - 1.0, 0.0) + glare * min(p, 1.0)) * UNIT); }
 
 #if defined(skin_vertex) || defined(outline_vertex)
 layout(set = 1, binding = 0) uniform Frame { mat4 vp, world; vec4 dir[2], light[2]; vec4 half_right, half_up, ambient, point_at[2], point_color[2], eye; } f;
@@ -71,7 +72,7 @@ layout(set = 1, binding = 1)
 #else
 layout(set = 3, binding = 0)
 #endif
-uniform Surface { vec4 color, ambient, shine, mirrors; } s;
+uniform Surface { vec4 color, ambient, shine, mirrors, eyes, gaze, glare; } s;       // glare: added light's strength, its colour's, 1 if only what is red in the eyes' part glows
 #endif
 
 #ifdef skin_vertex
@@ -114,9 +115,16 @@ void main() {
     if (s.mirrors.y > 0) result = vec4(mix(t.rgb * lighting, bright, s.shine.x), 1);
     else result = vec4(t.rgb * lighting + min(s.shine.rgb * bright, vec3(1)) * t.a, 1);
 #ifdef skin_glow_fragment
-    result = light_added(result, 1.0);
+    result = light_added(vec4(result.rgb * s.glare.y, 1), 1.0, s.glare.x);
 #elif defined(skin_over_fragment)
-    result = light_over(result);
+    result = light_over(result, 0.0);
+    vec2 at = fract(uv);
+    if (s.gaze.w > 0 && s.mirrors.y == 0 && all(greaterThan(at, s.eyes.xy)) && all(lessThan(at, s.eyes.zw))) {
+        float much = s.glare.z > 0 ? smoothstep(0.15, 0.4, t.r - max(t.g, t.b)) : smoothstep(0.1, 0.35, peak(t.rgb)) * (1.0 - smoothstep(0.45, 0.6, peak(t.rgb) - min(t.r, min(t.g, t.b))));
+        vec2 off = (at - (s.eyes.xy + s.eyes.zw) * 0.5) / (s.eyes.zw - s.eyes.xy) * 2.0;
+        if (s.glare.z == 0 && dot(off, off) > 1.0) much = 0;       // a ball is painted in a circle; what is next to it belongs to other parts
+        result = mix(result, vec4(s.gaze.rgb * (0.6 + 0.4 * peak(t.rgb)), s.gaze.w * UNIT), much * 0.8);
+    }
 #endif
 }
 #endif
@@ -128,7 +136,7 @@ void main() {
     if (t.a * s.color.a <= 0.0) discard;
     result = vec4(t.rgb * lighting + min(s.shine.rgb * bright, vec3(1)) * t.a, t.a * s.color.a);
 #ifdef clear_glow_fragment
-    result = light_added(result, result.a);
+    result = light_added(result, result.a, 1.0);
 #endif
 }
 #endif
@@ -184,9 +192,9 @@ void main() {
     c.rgb = f.second.x > 0 ? mix(c.rgb, over.rgb * color.rgb, over.a) : c.rgb * over.a;
     result = vec4(mix(f.fog.rgb, c.rgb, clamp(clear, 0.0, 1.0)), c.a);
 #ifdef scenery_glow_fragment
-    result = light_added(result, f.second.z > 0 ? 1.0 : result.a);
+    result = light_added(result, f.second.z > 0 ? 1.0 : result.a, 1.0 + f.second.w);
 #elif defined(solid_over_fragment)
-    result = light_over(result);
+    result = light_over(result, f.second.w);
 #endif
 }
 #endif
@@ -255,7 +263,7 @@ void main() {
     vec3 v = clamp(c.rgb * level.x + level.y, 0.0, 1.0);
     vec3 light = mix(v / 12.92, pow((v + 0.055) / 1.055, vec3(2.4)), step(0.04045, v));
     float most = peak(c.rgb), above = room.y - 1.0;     // room: how strong, the brightest the screen can do, its white, and for tests an ordinary picture
-    if (above > 0) light *= 1.0 + above * (1.0 - exp(-room.x * c.a * 4.0 * most * most / above));
+    if (above > 0) light *= 1.0 + above * (1.0 - exp(-room.x * c.a / UNIT * most * most / above));
     vec2 from_middle = abs(gl_FragCoord.xy - square.xy) / square.z;     // the setup's: 1 at the edge of the brightest white
     if (square.w > 0 && max(from_middle.x, from_middle.y) < 1.0) light = vec3(max(from_middle.x, from_middle.y) < 0.5 ? square.w : 50.0);
     result = vec4(room.w > 0 ? pow(light / room.y, vec3(1.0 / 2.2)) : light * room.z, 1);
@@ -284,9 +292,9 @@ layout(location = 0) out vec4 result;
 void main() {
     result = texture(picture, clamp(uv, box.xy, box.zw)) * color;
 #ifdef sprite_glow_fragment
-    result = light_added(result, result.a);
+    result = light_added(result, result.a, 1.0);
 #elif defined(sprite_full_glow_fragment)
-    result = light_added(result, 1.0);
+    result = light_added(result, 1.0, 1.0);
 #endif
 }
 #endif

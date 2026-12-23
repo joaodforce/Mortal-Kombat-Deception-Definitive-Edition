@@ -250,6 +250,37 @@ void refresh_material(SceneMaterial* s, RpMaterial* m) {
     s->mirror_height = s->mirror ? mirror->raster->unk10 : 0;
 }
 
+/* What shines with HDR on, by the names of its pictures. */
+static float glare_of(const char* name) {
+    static const struct { const char* name; float much; } some[] = {
+        {"katana_trail", 12},        /* Scorpion's, made of flames */
+        {"st_bolt", 2}, {"st_lightning01", 2}, {"pt_bolt", 2}, {"qfc_webbeam", 1}, {"qfc_weblaser", 1}, {"tv_sun", 1}, {"lw_glow", 1},
+        {"hf_liquidmetl", 0.7f}, {"hf_liquidpour", 1}, {"hf_farslab", 0.7f}, {"bl_coals", 0.7f}, {"kt_bowlember", 0.7f}, {"rd_ember", 0.7f}, {"rd_ember_lod", 0.7f},
+        {"cy_potember", 0.7f}, {"lw_lavam", 0.5f}, {"kp_lava", 0.5f}, {"kp_lavatop", 0.5f}, {"lm_lava", 0.5f}};
+    size_t n = strlen(name);
+    for (size_t i = 0; i < sizeof some / sizeof *some; i++) if (!strcasecmp(name, some[i].name)) return some[i].much;
+    if (n > 6 && !strcasecmp(name + n - 6, "_trail")) return 3;
+    if ((n > 4 && !strcasecmp(name + n - 4, "fire")) || (n > 5 && !strcasecmp(name + n - 5, "firea"))) return 2;
+    return 0;
+}
+static const RwTexture* picture_named(const RpGeometry* g, const char* name) {
+    for (int i = 0; i < g->matList.numMaterials; i++) { const RwTexture* t = g->matList.materials[i]->texture; if (t && !strcmp(t->name, name)) return t; }
+    return 0;
+}
+/* Eyes that glow with HDR on. Most fighters' are balls of their own, which take their colour from one corner of the head's picture. */
+static void give_eyes(SceneMaterial* s, const RpGeometry* g, const char* name) {
+    static const struct { const char *name, *beside; float part[4], gaze[4]; int only_red; } all[] = {
+        {"sc_head", 0, {0.85f, 0.83f, 1, 1}, {1, 0.96f, 0.85f, 0.6f}},                       /* Scorpion */
+        {"head", "stuff", {0.445f, 0.525f, 0.665f, 0.75f}, {1, 0.96f, 0.85f, 0.6f}},
+        {"sz_head", 0, {0, 0, 0.14f, 0.125f}, {0.8f, 0.93f, 1, 0.6f}},                       /* Sub-Zero */
+        {"alt_sz_head", 0, {0.86f, 0.86f, 1, 1}, {0.8f, 0.93f, 1, 0.6f}},
+        {"sm_mask", 0, {0.33f, 0.28f, 0.67f, 0.41f}, {1, 0.09f, 0.05f, 0.8f}, 1},            /* Smoke */
+        {"head", "body_remix", {0.3f, 0.66f, 0.7f, 0.79f}, {1, 0.09f, 0.05f, 0.8f}, 1}};
+    for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, all[i].name) && (all[i].beside == 0 || picture_named(g, all[i].beside))) {
+        memcpy(s->eyes, all[i].part, sizeof s->eyes); memcpy(s->gaze, all[i].gaze, sizeof s->gaze); s->only_red = all[i].only_red;
+    }
+}
+
 SceneMaterial* read_materials(RpGeometry* geometry, int* count_out) {
     int count = *count_out = geometry->matList.numMaterials;
     SceneMaterial* list = calloc(count, sizeof *list);
@@ -264,6 +295,7 @@ SceneMaterial* read_materials(RpGeometry* geometry, int* count_out) {
             s->width = m->texture->raster->unk0C;
             s->height = m->texture->raster->unk10;
             s->sampling = m->texture->filter_flags;
+            s->glare = glare_of(m->texture->name); give_eyes(s, geometry, m->texture->name);
         }
         if (RpMatFXMaterialGetEffects(m) == 4) {
             int from = 0, to = 0;

@@ -26,7 +26,7 @@ typedef struct VertexFrame {
 
 typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4], point_at[2][4], point_color[2][4], lamp_dir[4], lamp_color[4], half_right[4], half_up[4], shine[4], opening[4], seen_from[4]; float second[4], lamp2_dir[4], lamp2_color[4]; } SceneryFrame;
 
-typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4]; } Surface;
+typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4], eyes[4], gaze[4], glare[4]; } Surface;
 
 typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char** pictures; const NativeMesh* of; const void* made_from; size_t bytes; int materials; char stale, *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
 
@@ -96,9 +96,12 @@ static void set_blend(SDL_GPUColorTargetBlendState* b, int from, int to) {
     b->enable_blend = true; b->color_blend_op = b->alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     b->src_color_blendfactor = blend_factor(from); b->dst_color_blendfactor = blend_factor(to);
     b->src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO; b->dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
-    if (hdr && kind == MIXED && to == 6) b->dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+    if (hdr && kind == MIXED && to == 6) { b->src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_CONSTANT_COLOR; b->dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA; }     /* glare() */
     if (hdr && kind != MIXED) b->src_color_blendfactor = b->src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
 }
+
+/* What is mixed with what is behind it gives no light, unless it is a flame. Its alpha is needed for the mixing, so the light goes here. */
+static void glare(SDL_GPURenderPass* pass, float much) { SDL_SetGPUBlendConstants(pass, (SDL_FColor){0, 0, 0, much / 16}); }
 
 /* One pipeline for each combination of settings the scenery uses, made when first needed. */
 static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m, int solid) {
@@ -722,6 +725,9 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         for (int k = 0; k < 3; k++) s.shine[k] = glows ? 0 : m->iced ? 0.4f : s.shine[k] * lights->shine_color[k];
         if (model->limbs_off) use_limb(c, &frame, model, m->limb);
         if (glows) for (int k = 0; k < 4; k++) s.ambient[k] = 1;
+        memcpy(s.eyes, m->eyes, 16); memcpy(s.gaze, m->gaze, 16);
+        s.glare[0] = m->glare > 0 ? m->glare : 1; s.glare[1] = m->glare > 1 ? 1.35f : 1; s.glare[2] = m->only_red; s.glare[3] = 0;
+        if (hdr) glare(pass, 0);
         SDL_PushGPUVertexUniformData(c, 1, &s, sizeof s);
         s.mirrors[2] = !marked_turn ? 0 : j < pieces ? -1 : 1;      /* here: which side to draw */
         SDL_PushGPUFragmentUniformData(c, 0, &s, sizeof s);
@@ -807,6 +813,7 @@ static void lay_marks(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, const fl
     for (int i = 0; i < 4; i++) {
         ground.corner[i][0] = eye[0] + (i & 1 ? 60 : -60); ground.corner[i][1] = 0.02f; ground.corner[i][2] = eye[2] + (i & 2 ? 60 : -60); ground.corner[i][3] = 1;
     }
+    glare(pass, 0);
     SDL_BindGPUGraphicsPipeline(pass, ground_pipelines[hdr]);
     SDL_PushGPUVertexUniformData(c, 0, &ground, sizeof ground);
     SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
@@ -827,6 +834,7 @@ static void draw_shadow(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, const 
         for (int k = 0; k < 3; k++) floor.corner[i][k] = p[k] + down * axis[2][k];
         floor.corner[i][3] = 1;
     }
+    glare(pass, 0);
     SDL_BindGPUGraphicsPipeline(pass, floor_pipelines[hdr]);
     SDL_PushGPUVertexUniformData(c, 0, &floor, sizeof floor);
     SDL_PushGPUFragmentUniformData(c, 0, settings, sizeof settings);
@@ -884,9 +892,10 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         for (int k = 0; k < 3; k++) frame.shine[k] = m->shine[k] * m->shine_limit * lights->scenery_shine_color[k];
         frame.shine[3] = m->shine[0] > 0 ? m->shine[3] : 0;
         frame.second[0] = m->shadow_covers;
-        frame.second[1] = model->cutoff; frame.second[2] = model->blend_from == 2;
+        frame.second[1] = model->cutoff; frame.second[2] = model->blend_from == 2; frame.second[3] = m->glare;
         int hides = usual && !m->full_at_255 && m->color[3] == 1 && b->full[i] && b->full_pictures[sub->material];
         if (hides != solid) SDL_BindGPUGraphicsPipeline(pass, scenery_pipeline(model, solid = hides));
+        if (hdr) glare(pass, m->glare);
         SDL_PushGPUFragmentUniformData(c, 0, &frame, sizeof frame);
         SDL_GPUTextureSamplerBinding t[2] = {{pick(b->textures[sub->material]), sampler_for(m->sampling)},
                                              {pick(b->shadows[sub->material]), sampler_for(m->shadow_sampling)}};
@@ -993,6 +1002,7 @@ static void draw_sprites(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, int w
         SDL_GPUTextureSamplerBinding t = {pick(shared_texture(b->pixels, b->width, b->height, b->sampling)), sampler_for(b->sampling)};
         SDL_BindGPUGraphicsPipeline(pass, sprite_pipeline(which, b->blend_from, b->blend_to));
         if (i == 0) { SDL_BindGPUVertexBuffers(pass, 0, &vb, 1); SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT); }
+        if (hdr) glare(pass, 0);
         SDL_PushGPUVertexUniformData(c, 0, vp, 64);
         SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
         SDL_DrawGPUIndexedPrimitives(pass, b->quads * 6, 1, b->first * 6, 0, 0);

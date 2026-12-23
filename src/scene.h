@@ -19,6 +19,9 @@ typedef struct SceneMaterial {
     const unsigned char* mirror;    /* a picture reflected instead of the round highlight, such as ice */
     int mirror_width, mirror_height, iced;     /* iced: all over, not only where the picture is glossy */
     float slide[4];                 /* how far moving textures have scrolled */
+    float glare;                    /* HDR: shines by itself, this many times as strong as added light does; flames, lava, weapon trails */
+    float eyes[4], gaze[4];         /* HDR: the part of the picture that eyes are painted on (from u, v to u, v), their colour, and how strong */
+    int only_red;                   /* of that part, only what is red */
     int unlit, full_at_255;         /* scenery: only the colours painted on it; those have 255 as full strength and not 128 */
 } SceneMaterial;
 
