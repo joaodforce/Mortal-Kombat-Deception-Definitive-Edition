@@ -34,6 +34,7 @@
 
 typedef struct Fighter {
     MkObj* object;
+    RpClump* clump;
     AnimPdata* anim;
     SceneModel model;
     RpSkin* skin;
@@ -45,7 +46,7 @@ typedef struct Fighter {
     float start[4][4];
     int placed;
 } Fighter;
-static Fighter fighters[2];
+static Fighter fighters[STAGE_FIGHTERS];     /* the two players, then the partner each may have: Noob-Smoke is two people */
 static int fighter_count;
 static SceneLights lights = {   /* stand-in until arenas load */
     {{0.43f, -0.50f, 0.75f, 0}, {-0.8f, -0.2f, 0.56f, 0}}, {{0.75f, 0.75f, 0.72f, 0}, {0.15f, 0.17f, 0.22f, 0}}, {0, 0, 1, 0}, {0}, {0.3f, 0.3f, 0.32f, 0},
@@ -170,7 +171,7 @@ void stage_look_at(const float at[3]) {
 int stage_adopt(int which, MkObj* object, AnimPdata* anim) {
     Fighter* f = &fighters[which];
     RpAtomic* atomic = 0;
-    f->object = object; f->anim = anim;
+    f->object = object; f->clump = object->clumps[0]; f->anim = anim; f->skeleton = 0;
     RpClumpForAllAtomics(object->clumps[0], first_atomic, &atomic);
     f->model.mesh = native_mesh(atomic->geometry);
     f->model.materials = read_materials(atomic->geometry, &f->model.material_count);
@@ -184,11 +185,16 @@ int stage_adopt(int which, MkObj* object, AnimPdata* anim) {
 }
 /* A fighter can be there alone, as on the ladder, and can be put in another's place. */
 static void adopt_new(void) {
-    for (int i = 0; i < 2; i++) {
-        PlyrInfo* p = &g_game_info.players[i];
+    for (int i = 0; i < STAGE_FIGHTERS; i++) {
+        PlyrInfo* p = &g_game_info.players[i & 1];
         MkObj* now = p->mirror_a && p->mirror_a->hdr.instance && p->pdata ? p->mirror_a : 0;
-        if (now == fighters[i].object) continue;
-        if (now && p->pdata->anim_proc) stage_adopt(i, now, (AnimPdata*)pdata_of_proc(p->pdata->anim_proc)); else fighters[i].object = 0;
+        MkProc* anim = now ? p->pdata->anim_proc : 0;
+        if (now && i >= 2) {
+            now = p->pdata->sidekick_available ? MK_HDR_LIVE(p->pdata->sidekick_obj, p->pdata->sidekick_instance) : 0;
+            anim = p->pdata->sidekick_anim_proc;
+        }
+        if (now == fighters[i].object && (now == 0 || now->clumps[0] == fighters[i].clump)) continue;
+        if (now && anim && now->clumps[0]) stage_adopt(i, now, (AnimPdata*)pdata_of_proc(anim)); else fighters[i].object = 0;
     }
 }
 void stage_publish(void) { adopt_new(); publish(); }

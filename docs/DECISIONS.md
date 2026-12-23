@@ -151,6 +151,12 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 
 "Finish him" is placed relative to the original 640-wide screen. Following the window's width had pushed it up over the health bars.
 
+In a wide window the timer stays in the middle, and the blades, names, icons and style names stay as far from the edges as on a 4:3 screen. Only the straight part of each health bar grows to meet the timer; the blades keep their shape. On a 4:3 screen nothing moves.
+
+Two small changes from the original, in both shapes. The timer lies over the ends of both bars; the original drew the left bar over its rim. The three small lights sit two lines higher, against the bar, and the shadows run on under the timer. The original left a strip of shadow between bar and lights, and the shadows stopped in square edges beside the timer.
+
+Noob-Smoke is two fighters. The game loads and moves both, and hides the one who is away. The renderer draws up to four fighters, two players and their partners, each with a shadow.
+
 ## Lamps that follow the camera
 
 In 16 of the 22 arenas, the lamps that light the fighters turn with the camera, so a fighter never shows only their dark side. The angle is the one in the arena's file plus the camera's own turn. We checked it against the original's memory.

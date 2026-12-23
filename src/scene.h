@@ -81,6 +81,7 @@ void stage_place(int which, const float world[4][4]);
 void stage_look_at(const float at[3]);
 void stage_play(int loops, float frame, float other);
 int stage_dump(int which, const char* file);
+#define STAGE_FIGHTERS 4
 SceneModel* stage_model(int which);
 SceneLights* stage_lights(void);
 

@@ -155,7 +155,7 @@ static SDL_GPUSampler* sampler_for(int flags) {
 #define SHADOW_REACH 1.7f           /* how far around the fighter's middle the lamp looks */
 #define SHADOW_ORDER 0xC            /* after the ground, before the rest of the scenery */
 static SDL_GPUGraphicsPipeline *outline_pipeline, *soft_pipeline, *floor_pipeline;
-static SDL_GPUTexture *outline_target, *outline, *shadow_maps[2];
+static SDL_GPUTexture *outline_target, *outline, *shadow_maps[STAGE_FIGHTERS];
 
 static int start_shadows(const SDL_GPUGraphicsPipelineCreateInfo* fighter) {
     SDL_GPUGraphicsPipelineCreateInfo p = *fighter;     /* the same vertices as the fighters */
@@ -168,7 +168,7 @@ static int start_shadows(const SDL_GPUGraphicsPipelineCreateInfo* fighter) {
     t.usage |= SDL_GPU_TEXTUREUSAGE_SAMPLER; t.sample_count = SDL_GPU_SAMPLECOUNT_1;
     outline = SDL_CreateGPUTexture(gpu, &t);
     t.width = t.height = SOFT;
-    for (int i = 0; i < 2; i++) shadow_maps[i] = SDL_CreateGPUTexture(gpu, &t);
+    for (int i = 0; i < STAGE_FIGHTERS; i++) if ((shadow_maps[i] = SDL_CreateGPUTexture(gpu, &t)) == 0) return 0;
 
     p.vertex_shader = shader("outline_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 4, 0);
     p.fragment_shader = shader("outline_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
@@ -201,7 +201,7 @@ static int start_shadows(const SDL_GPUGraphicsPipelineCreateInfo* fighter) {
     color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     p.target_info.color_target_descriptions = &color;
     floor_pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &p);
-    return outline_pipeline && soft_pipeline && floor_pipeline && outline_target && outline && shadow_maps[0] && shadow_maps[1];
+    return outline_pipeline && soft_pipeline && floor_pipeline && outline_target && outline;
 }
 
 static SDL_GPUTexture* surface(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int samples) {
@@ -794,10 +794,10 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]); else follow_pictures(models[i]);
 
     send_sprites(c, 0); send_sprites(c, 1);
-    SceneModel* casters[2];
+    SceneModel* casters[STAGE_FIGHTERS];
     int shadows = 0, laid = 0;
     if (lights->shadow_strength > 0 && fabsf(lights->shadow_axes[2][1]) > 0.05f)
-        for (int i = 0; i < count && shadows < 2; i++) if (models[i]->casts_shadow && !models[i]->hidden) {
+        for (int i = 0; i < count && shadows < STAGE_FIGHTERS; i++) if (models[i]->casts_shadow && !models[i]->hidden) {
             draw_outline(c, models[i], lights, shadow_maps[shadows]);
             casters[shadows++] = models[i];
         }

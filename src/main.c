@@ -98,8 +98,8 @@ static SceneModel** scene(int* count) {
     int n;
     SceneModel* parts = arena_parts(&n);
     int k = 0;
-    if (n + 2 > room) all = realloc(all, (room = n + 64) * sizeof *all);
-    for (int i = 0; i < 2; i++) if (stage_model(i)) all[k++] = stage_model(i);
+    if (n + STAGE_FIGHTERS > room) all = realloc(all, (room = n + 64) * sizeof *all);
+    for (int i = 0; i < STAGE_FIGHTERS; i++) if (stage_model(i)) all[k++] = stage_model(i);
     const char* skip = getenv("MKD_SKIP");      /* leaves one part out, to find which one draws what */
     for (int i = 0; i < n; i++) if (skip == 0 || atoi(skip) != i) all[k++] = &parts[i];
     *count = k;

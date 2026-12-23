@@ -46,17 +46,15 @@ static void on_screen(SpriteVertex* v, float x, float y) {
     v->pos[0] = (x + menu_side) / screen_width; v->pos[1] = y / screen_height; v->pos[2] = 0;
 }
 
-/* A wider screen than 4:3: more room at the sides, with the bars together in the middle as they were drawn. */
+/* A wider screen than 4:3: more room at the sides. The bars and the styles' names stay as far from the edges as on a 4:3 screen,
+   the timer in the middle, and the bars grow to meet it. */
 void screen_shape(float wide_over_high) {
-    extern int BAR_BACK_X, PB_CNTR_RING_X, FSTYLE_LFT_START_X, FSTYLE_LFT_END_X, FSTYLE_RGHT_END_X, FSTYLE_RGHT_START_X, SKEWER_LEFT_OVERHANG;
-    int side;
+    extern int PB_CNTR_RING_X, FSTYLE_RGHT_END_X, FSTYLE_RGHT_START_X, native_bar_extra;
     screen_height = 480;
     screen_width = wide_over_high > 4 / 3.0f ? (int)(480 * wide_over_high / 2 + 0.5f) * 2 : 640;
-    side = (screen_width - 640) / 2;
-    BAR_BACK_X = 8 + side; PB_CNTR_RING_X = 0x100 + side;
-    FSTYLE_LFT_START_X = 0; FSTYLE_LFT_END_X = 0x14 + side;
-    FSTYLE_RGHT_START_X = screen_width; FSTYLE_RGHT_END_X = 0x271 + side;
-    SKEWER_LEFT_OVERHANG = 0x14 + side;     /* the spear behind the style's name reaches the edge */
+    native_bar_extra = (screen_width - 640) / 2;
+    PB_CNTR_RING_X = 0x100 + native_bar_extra;
+    FSTYLE_RGHT_START_X = screen_width; FSTYLE_RGHT_END_X = screen_width - 0xF;
 }
 
 /* ---- render states: only the blending matters to flat pictures ---- */
@@ -78,7 +76,7 @@ void native2d_end_render(void) {}
 void native2d_set_renderstate(void) {}
 void native2d_reset_renderstate(void) {}
 void native2d_instance_geometry(Pfx2dObj* o) {}         /* native2d_draw works it out */
-void native2d_init_object(Pfx2dObj* o) { memset(o->gpu, 0, sizeof o->gpu); o->alpha_texture = 0; }
+void native2d_init_object(Pfx2dObj* o) { memset(o->gpu, 0, sizeof o->gpu); o->alpha_texture = 0; o->native_keep = 0; }
 
 void native2d_draw(Pfx2dObj* o) {
     const RwRaster* r = o->texture->raster;
@@ -101,6 +99,22 @@ void native2d_draw(Pfx2dObj* o) {
         float least = 1, most = 0;
         for (int i = 0; i < 4; i++) { least = fminf(least, v[i].pos[0]); most = fmaxf(most, v[i].pos[0]); }
         if (least <= 0 && most < 1 && most * screen_width >= 640) for (int i = 0; i < 4; i++) v[i].pos[0] = v[i].pos[0] < 0.3f ? 0 : 1;
+    }
+    float drawn = fabsf(v[2].pos[0] - v[1].pos[0]) * screen_width;
+    if (o->native_keep && drawn > w) {        /* two parts: the kept columns, on the side where the picture begins, and the stretched rest */
+        int mirrored = v[1].uv[0] > v[2].uv[0], first = mirrored ? 2 : 0;       /* corners 0 and 1 are on the left, 2 and 3 on the right */
+        SpriteVertex a[4], b[4];
+        float at = o->native_keep / drawn, u = o->native_keep / w;
+        memcpy(a, v, sizeof a); memcpy(b, v, sizeof b);
+        for (int i = 0; i < 2; i++) {
+            SpriteVertex *outer = &v[first + i], *inner = &v[(first + 2) % 4 + i];
+            a[(first + 2) % 4 + i].pos[0] = b[first + i].pos[0] = outer->pos[0] + (inner->pos[0] - outer->pos[0]) * at;
+            a[(first + 2) % 4 + i].uv[0] = b[first + i].uv[0] = u;
+        }
+        for (int i = 0; i < 4; i++) if (o->native_keep == (int)w - 1) b[i].uv[0] = (w - 0.5f) / w;       /* the last column alone, not a blend with the one before */
+        sprite_add(1, o->texture, blend_from, blend_to, a);
+        sprite_add(1, o->texture, blend_from, blend_to, b);
+        return;
     }
     sprite_add(1, o->texture, blend_from, blend_to, v);
 }
