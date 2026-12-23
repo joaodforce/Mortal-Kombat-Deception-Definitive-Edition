@@ -1,0 +1,2 @@
+# Every file as it is, on Windows too: patches and scripts do not survive other line ends.
+* -text

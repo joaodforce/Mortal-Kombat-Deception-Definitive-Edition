@@ -21,10 +21,10 @@ index b093f56..8565ca1 100644
  u32 OSGetProgressiveMode(void);
  void OSSetProgressiveMode(u32 on);
 diff --git a/include/dolphin/types.h b/include/dolphin/types.h
-index d32b4bb..5186ff8 100644
+index d32b4bb..ef0a971 100644
 --- a/include/dolphin/types.h
 +++ b/include/dolphin/types.h
-@@ -5,8 +5,8 @@ typedef signed char s8;
+@@ -5,19 +5,29 @@ typedef signed char s8;
  typedef unsigned char u8;
  typedef signed short s16;
  typedef unsigned short u16;
@@ -35,8 +35,17 @@ index d32b4bb..5186ff8 100644
  typedef signed long long s64;
  typedef unsigned long long u64;
  typedef float f32;
-@@ -17,7 +17,11 @@ typedef unsigned long uptr;
+ typedef double f64;
+ typedef int BOOL;
++#ifdef MKD_NATIVE
++typedef __SIZE_TYPE__ size_t;      /* long is 32 bits on Windows */
++typedef __UINTPTR_TYPE__ uptr;
++typedef __INTPTR_TYPE__ sptr;
++#else
+ typedef unsigned long size_t;
+ typedef unsigned long uptr;
  typedef signed long sptr;
++#endif
  
  #ifndef RETAIL_LAYOUT_CHECK
 +#ifdef MKD_NATIVE
@@ -163,7 +172,7 @@ index 011316e..5b1e327 100644
  struct SEAnimBlock_t {
      int count;
 diff --git a/include/mwScreenEngine/ScreenObject.h b/include/mwScreenEngine/ScreenObject.h
-index 9ad705f..7eb2626 100644
+index 9ad705f..4624625 100644
 --- a/include/mwScreenEngine/ScreenObject.h
 +++ b/include/mwScreenEngine/ScreenObject.h
 @@ -45,7 +45,11 @@ struct SEBaseElement_t {
@@ -171,7 +180,7 @@ index 9ad705f..7eb2626 100644
  struct SEBaseAttribute_T {
      int type;
 +#ifdef MKD_NATIVE
-+    unsigned long value;
++    __UINTPTR_TYPE__ value;
 +#else
      unsigned int value;
 +#endif

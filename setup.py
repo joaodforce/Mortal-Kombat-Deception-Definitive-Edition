@@ -12,6 +12,8 @@ It fetches the decompiled source at fixed versions, applies patches/, and reads 
 game/, geninclude/ and data/. Git ignores those three folders: they hold parts of the game and must not be published."""
 import argparse, hashlib, os, re, shutil, struct, subprocess, sys, tempfile
 
+WINDOWS = sys.platform == 'win32'
+EXE = '.exe' if WINDOWS else ''
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SOURCES = [   # folder, address, version
     ('game', 'https://github.com/ShulkMaster/mk-deception.git', 'c35b04f'),
@@ -65,10 +67,12 @@ def path(*parts): return os.path.join(ROOT, *parts)
 def sha1(data): return hashlib.sha1(data).hexdigest()
 
 def check_tools():
-    missing = [t for t in ('git', 'clang', 'pkg-config', 'bsdtar') if not shutil.which(t)]
-    if sys.platform != 'darwin' or os.uname().machine != 'arm64': stop('only Macs with Apple silicon work so far (see docs/DECISIONS.md)')
-    if missing: stop('missing: ' + ', '.join(missing))
-    if subprocess.run(['pkg-config', '--exists', 'sdl3']).returncode: stop('SDL 3 is missing: brew install sdl3')
+    if WINDOWS:
+        if os.environ.get('MSYSTEM') != 'CLANG64': stop('run this in the "MSYS2 CLANG64" window (see README.md)')
+    elif sys.platform != 'darwin' or os.uname().machine != 'arm64': stop('only Windows and Macs with Apple silicon work so far (see docs/DECISIONS.md)')
+    missing = [t for t in ('git', 'clang', 'pkg-config', 'bsdtar', 'zsh') if not shutil.which(t)]
+    if missing: stop('missing: ' + ', '.join(missing) + ' (see README.md)')
+    if subprocess.run(['pkg-config', '--exists', 'sdl3']).returncode: stop('SDL 3 is missing (see README.md)')
 
 def disc_image(file, endings, folder):
     """The disc image itself, taken out of an archive first when there is one."""
@@ -102,10 +106,10 @@ def fetch():
 
 def program_from_gamecube(image):
     """Tables that the decompiled source leaves out, from the program on the disc, by the decompilation's own tools."""
-    game = path('game'); dtk = path('game/build/tools/dtk')
+    game = path('game'); dtk = path('game/build/tools/dtk' + EXE)
     if not os.path.exists(dtk):
         say('fetching decomp-toolkit')
-        run(sys.executable, 'tools/download_tool.py', 'dtk', 'build/tools/dtk', '--tag', 'v1.8.3', cwd=game)
+        run(sys.executable, 'tools/download_tool.py', 'dtk', 'build/tools/dtk' + EXE, '--tag', 'v1.8.3', cwd=game)
     dol = path('game/orig/GQNE5D/sys/main.dol'); os.makedirs(os.path.dirname(dol), exist_ok=True)
     run(dtk, 'vfs', 'cp', image + ':sys/main.dol', dol, cwd=game, stdout=subprocess.DEVNULL)
     if sha1(open(dol, 'rb').read()) != GC_DOL: stop('that is not the USA GameCube disc (GQNE5D)')
@@ -128,7 +132,7 @@ def empty_data():
             if f.endswith(('.ssf', '.bank')) or f == 'gamecube': os.remove(path(folder, f))
 
 def convert_from_gamecube(image, folder, files, sounds, to):
-    dtk = path('game/build/tools/dtk'); converter = os.path.join(folder, 'converter'); art = os.path.join(folder, 'art'); banks = os.path.join(folder, 'banks')
+    dtk = path('game/build/tools/dtk' + EXE); converter = os.path.join(folder, 'converter' + EXE); art = os.path.join(folder, 'art'); banks = os.path.join(folder, 'banks')
     os.mkdir(art); os.mkdir(banks); os.makedirs(os.path.join(to, 'sound'), exist_ok=True)
     run('clang', '-O2', '-Wno-four-char-constants', 'tools/gamecube.c', '-o', converter)
     run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/art/{f}.ssf' for f in files), art)
@@ -215,4 +219,7 @@ def main():
         else: files_from_gamecube(image, folder)
     say('ready: now run ./build.sh')
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    if WINDOWS and not sys.flags.utf8_mode:         # the source is in UTF-8, which Windows does not take for granted
+        sys.exit(subprocess.run([sys.executable, *sys.argv], env=dict(os.environ, PYTHONUTF8='1')).returncode)
+    main()

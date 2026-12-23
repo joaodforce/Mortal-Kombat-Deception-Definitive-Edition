@@ -11,12 +11,15 @@
 #include <string.h>
 #include "host_data.h"
 #include "scene.h"
+#include "shaders/built.h"
+#ifdef _WIN32
+#include "windows_host.h"
+#endif
 
 typedef struct VertexFrame {
     float view_projection[4][4], world[4][4];
     float light_dir[2][4], light_color[2][4];
     float half_right[4], half_up[4], ambient[4], point_at[2][4], point_color[2][4], eye[4];
-    float bones[160][4][4];
 } VertexFrame;
 
 typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4], point_at[2][4], point_color[2][4], lamp_dir[4], lamp_color[4], half_right[4], half_up[4], shine[4], opening[4], seen_from[4]; float second[4], lamp2_dir[4], lamp2_color[4]; } SceneryFrame;
@@ -30,138 +33,45 @@ static SDL_GPUDevice* gpu;
 static SDL_GPUGraphicsPipeline* skin_pipeline;
 static SDL_GPUTexture *target, *resolved, *depth;
 #define FINE SDL_GPU_TEXTUREFORMAT_R10G10B10A2_UNORM     /* with 8 bits, a dark arena shows coloured bands; the screen gets it with the last step mixed */
-static SDL_GPUSampler* sampler;
+static SDL_GPUSampler *sampler, *mirror_sampler;
 static SDL_GPUSampler* samplers[16];    /* by wrap mode */
 static SDL_GPUGraphicsPipeline* glow_pipeline;
 static SDL_GPUGraphicsPipeline* clear_pipelines[2][2];     /* see-through models lit like fighters: added or mixed, hiding what is behind or not */
 static SDL_GPUShader *scenery_vertex, *scenery_fragment;
 static int width, height;
 
-static const char shader_source[] =
-"#include <metal_stdlib>\n using namespace metal;\n"
-"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2], eye; float4x4 bones[160]; };\n"
-/* the glow of hits and projectiles, weaker with distance */
-"float3 glow(float3 p, float3 n, constant float4* at, constant float4* color) {\n"
-"  float3 sum = 0;\n"
-"  for (int i = 0; i < 2; i++) if (at[i].w < 0) sum += max(0.0, dot(n, at[i].xyz)) * color[i].rgb;\n"      /* the same all over */
-"  else if (at[i].w > 0) { float3 to = at[i].xyz - p; float d = length(to);\n"
-"    sum += max(0.0, dot(n, to) / max(d, 1e-4)) * max(0.0, 1.0 - d / at[i].w) * color[i].rgb; }\n"
-"  return sum; }\n"
-"struct Surface { float4 color, ambient, shine, mirrors; };\n"
-"struct In { float3 pos [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];\n"
-"  float4 color [[attribute(3)]]; uint4 bone [[attribute(4)]]; float3 weight [[attribute(5)]]; };\n"
-"struct Out { float4 pos [[position]]; float2 uv; float3 light; float2 spot; float facing; };\n"
-"float3 highlight(float2 at, constant Surface& s, texture2d<float> mirror) {\n"      /* a round spot, or a picture spread over all directions */
-"  constexpr sampler smooth(filter::linear, mip_filter::linear, address::clamp_to_edge);\n"
-"  if (s.mirrors.x > 0) return mirror.sample(smooth, (64.0 + 63.0 * at) / float2(mirror.get_width(), mirror.get_height())).rgb;\n"      /* always laid out for a 128 wide picture; the weapons' is 32, so most directions get its dark edge */
-"  return float3(pow(max(0.0, 1.0 - dot(at, at)), 0.5 * (2.0 + s.shine.w))); }\n"
-"vertex Out skin_vertex(In v [[stage_in]], constant Frame& f [[buffer(0)]], constant Surface& s [[buffer(1)]]) {\n"
-"  float4x4 m = f.bones[v.bone.x] * v.weight.x + f.bones[v.bone.y] * v.weight.y + f.bones[v.bone.z] * v.weight.z;\n"
-"  float4 p = f.world * (m * float4(v.pos, 1));\n"
-"  float3 n = normalize((f.world * float4((m * float4(v.normal, 0)).xyz, 0)).xyz);\n"
-"  float3 lit = s.ambient.rgb * f.ambient.rgb;\n"
-"  for (int i = 0; i < 2; i++) lit += max(0.0, -dot(n, f.dir[i].xyz)) * f.light[i].rgb;\n"
-"  lit += glow(p.xyz, n, f.point_at, f.point_color);\n"
-"  Out o; o.pos = f.vp * p; o.pos.z += s.mirrors.w * o.pos.w; o.uv = v.uv; o.light = min(lit * s.mirrors.z, 1.0) * s.color.rgb;\n"
-"  o.spot = float2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz)); o.facing = dot(n, f.eye.xyz - p.xyz); return o; }\n"
-"fragment float4 skin_fragment(Out in [[stage_in]], constant Surface& s [[buffer(0)]],\n"
-"    texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]], texture2d<float> mirror [[texture(1)]]) {\n"
-"  float4 t = base.sample(smp, in.uv);\n"
-"  float3 spot = highlight(in.spot, s, mirror);\n"
-"  if (s.mirrors.y > 0) return float4(mix(t.rgb * in.light, spot, s.shine.x), 1);\n"
-"  return float4(t.rgb * in.light + min(s.shine.rgb * spot, 1.0) * t.a, 1); }\n"
-"fragment float4 clear_fragment(Out in [[stage_in]], constant Surface& s [[buffer(0)]],\n"
-"    texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]], texture2d<float> mirror [[texture(1)]]) {\n"
-"  if (s.mirrors.z != 0 && (in.facing > 0) != (s.mirrors.z > 0)) discard_fragment();\n"
-"  float4 t = base.sample(smp, in.uv);\n"
-"  float3 spot = highlight(in.spot, s, mirror);\n"
-"  if (t.a * s.color.a <= 0.0) discard_fragment();\n"
-"  return float4(t.rgb * in.light + min(s.shine.rgb * spot, 1.0) * t.a, t.a * s.color.a); }\n"
-/* scenery: colours baked into the vertices, plus the arena's ambient light */
-"struct SceneryFrame { float4x4 vp, world; float4 color, ambient, slide, fog, fog_range, point_at[2], point_color[2], lamp_dir, lamp_color, half_right, half_up, shine, opening, seen_from, second, lamp2_dir, lamp2_color; };\n"
-"struct SIn { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float2 uv2 [[attribute(2)]]; float4 color [[attribute(3)]]; float3 normal [[attribute(4)]]; };\n"
-"struct SOut { float4 pos [[position]]; float2 uv, uv2; float4 color; float clear; float2 spot; float3 at; };\n"
-"vertex SOut scenery_vertex(SIn v [[stage_in]], constant SceneryFrame& f [[buffer(0)]]) {\n"
-"  float4 p = f.world * float4(v.pos, 1);\n"
-"  SOut o; o.pos = f.vp * p; o.at = p.xyz; o.uv = v.uv + f.slide.xy; o.uv2 = v.uv2 + f.slide.zw;\n"
-/* a baked 128 is full strength, and the console stops there however much light is added */
-"  float4 baked = v.color * (255.0 / 128.0);\n"
-"  float3 n = (f.world * float4(v.normal, 0)).xyz; n = dot(n, n) > 0 ? normalize(n) : n;\n"
-"  o.spot = float2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz));\n"
-"  float3 lit = glow(p.xyz, n, f.point_at, f.point_color) + max(0.0, -dot(n, f.lamp_dir.xyz)) * f.lamp_color.rgb + max(0.0, -dot(n, f.lamp2_dir.xyz)) * f.lamp2_color.rgb;\n"
-"  o.color = float4(min(baked.rgb * f.ambient.a + f.ambient.rgb + lit, 1.0), min(baked.a, 1.0)) * f.color;\n"
-/* distance fog; fighters, blood and pools do not get it, as on the PS2 */
-"  o.clear = f.fog.w > 0 ? (f.fog_range.y - o.pos.w) * f.fog_range.x : 1.0; return o; }\n"
-"fragment float4 scenery_fragment(SOut in [[stage_in]], texture2d<float> base [[texture(0)]], sampler smp [[sampler(0)]],\n"
-"    texture2d<float> shadow [[texture(1)]], sampler shadow_smp [[sampler(1)]], constant SceneryFrame& f [[buffer(0)]]) {\n"
-"  float4 t = base.sample(smp, in.uv), c = t * in.color;\n"
-"  if (c.a <= 0.0) discard_fragment();\n"
-"  if (f.opening.w > 0 && in.at.z < f.opening.z) {\n"
-"    float x = mix(f.seen_from.x, in.at.x, (f.opening.z - f.seen_from.z) / (in.at.z - f.seen_from.z));\n"
-"    if (x < f.opening.x || x > f.opening.y) discard_fragment(); }\n"
-"  if (f.shine.w > 0) c.rgb += f.shine.rgb * (t.a * pow(max(0.0, 1.0 - dot(in.spot, in.spot)), 0.5 * (2.0 + f.shine.w)));\n"
-"  float4 over = shadow.sample(shadow_smp, in.uv2);\n"
-"  c.rgb = f.second.x > 0 ? mix(c.rgb, over.rgb * in.color.rgb, over.a) : c.rgb * over.a;\n"
-"  return float4(mix(f.fog.rgb, c.rgb, saturate(in.clear)), c.a); }\n";
-
-static const char shadow_source[] =
-"#include <metal_stdlib>\n using namespace metal;\n"
-"struct Frame { float4x4 vp, world; float4 dir[2], light[2]; float4 half_right, half_up, ambient, point_at[2], point_color[2], eye; float4x4 bones[160]; };\n"
-"struct In { float3 pos [[attribute(0)]]; float3 normal [[attribute(1)]]; float2 uv [[attribute(2)]];\n"
-"  float4 color [[attribute(3)]]; uint4 bone [[attribute(4)]]; float3 weight [[attribute(5)]]; };\n"
-/* the fighter's outline as the lamp sees it */
-"vertex float4 outline_vertex(In v [[stage_in]], constant Frame& f [[buffer(0)]]) {\n"
-"  float4x4 m = f.bones[v.bone.x] * v.weight.x + f.bones[v.bone.y] * v.weight.y + f.bones[v.bone.z] * v.weight.z;\n"
-"  return f.vp * (f.world * (m * float4(v.pos, 1))); }\n"
-"fragment float4 outline_fragment() { return float4(1); }\n"
-/* and laid on the floor */
-"struct Floor { float4x4 vp; float4 corner[4]; };\n"
-"struct FOut { float4 pos [[position]]; float2 uv; };\n"
-"vertex FOut floor_vertex(uint i [[vertex_id]], constant Floor& f [[buffer(0)]]) {\n"
-"  FOut o; o.pos = f.vp * float4(f.corner[i].xyz, 1); o.uv = float2(i & 1, 1 - (i >> 1)); return o; }\n"
-"fragment float4 floor_fragment(FOut in [[stage_in]], constant float4& s [[buffer(0)]],\n"
-"    texture2d<float> outline [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
-"  return float4(0, 0, 0, s.x * outline.sample(smp, in.uv).r); }\n"
-/* softened once, small, so that it costs the same at any window size */
-"vertex FOut soft_vertex(uint i [[vertex_id]]) {\n"
-"  FOut o; float2 p = float2((i << 1) & 2, i & 2); o.pos = float4(p * 2 - 1, 0, 1); o.uv = float2(p.x, 1 - p.y); return o; }\n"
-/* the finished picture for a screen with 8 bits: rounding falls differently on neighbouring dots */
-"fragment float4 finish_fragment(FOut in [[stage_in]], constant float4& level [[buffer(0)]], texture2d<float> picture [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
-"  float mix = fract(52.9829189 * fract(dot(floor(in.pos.xy), float2(0.06711056, 0.00583715)))) - 0.5;\n"
-"  return float4(picture.sample(smp, in.uv).rgb * level.x + level.y + mix / 255.0, 1); }\n"
-"fragment float4 soft_fragment(FOut in [[stage_in]], texture2d<float> outline [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
-"  float sum = 0, all = 0;\n"
-"  for (int y = -3; y <= 3; y++) for (int x = -3; x <= 3; x++) {\n"
-"    float w = exp(-0.25 * float(x * x + y * y)); all += w;\n"
-"    sum += w * outline.sample(smp, in.uv + float2(x, y) / 256.0).r; }\n"
-"  return float4(sum / all); }\n";
-
-/* Flat pictures: position, picture and colour, multiplied. */
-static const char sprite_source[] =
-"#include <metal_stdlib>\n using namespace metal;\n"
-"struct In { float3 pos [[attribute(0)]]; float2 uv [[attribute(1)]]; float4 color [[attribute(2)]]; float4 box [[attribute(3)]]; };\n"
-"struct Out { float4 pos [[position]]; float2 uv; float4 color; float4 box [[flat]]; };\n"
-"vertex Out sprite_vertex(In in [[stage_in]], constant float4x4& vp [[buffer(0)]]) {\n"
-"  return {vp * float4(in.pos, 1), in.uv, in.color, in.box}; }\n"
-"fragment float4 sprite_fragment(Out in [[stage_in]], texture2d<float> t [[texture(0)]], sampler smp [[sampler(0)]]) {\n"
-"  return t.sample(smp, clamp(in.uv, in.box.xy, in.box.zw)) * in.color; }\n";
+#ifdef _WIN32
+#define SHADERS (SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXBC)
+#else
+#define SHADERS SDL_GPU_SHADERFORMAT_MSL
+#endif
 
 static int fail(const char* what) { fprintf(stderr, "%s: %s\n", what, SDL_GetError()); return 0; }
 
-static SDL_GPUShader* shader_from(const char* source, size_t size, const char* entry, SDL_GPUShaderStage stage, int uniforms, int samplers) {
+/* shaders/shaders.glsl has them all; tools/shaders.py writes built.h from it. */
+static SDL_GPUShader* shader(const char* name, SDL_GPUShaderStage stage, int uniforms, int samplers) {
     SDL_GPUShaderCreateInfo info = {0};
-    info.code = (const Uint8*)source;
-    info.code_size = size;
-    info.entrypoint = entry;
-    info.format = SDL_GPU_SHADERFORMAT_MSL;
-    info.stage = stage;
-    info.num_uniform_buffers = uniforms;
-    info.num_samplers = samplers;
-    return SDL_CreateGPUShader(gpu, &info);
-}
-
-static SDL_GPUShader* shader(const char* entry, SDL_GPUShaderStage stage, int uniforms, int samplers) {
-    return shader_from(shader_source, sizeof shader_source, entry, stage, uniforms, samplers);
+    SDL_GPUShader* made;
+    void* compiled = 0;
+    int i = 0;
+    while (strcmp(built_shaders[i].name, name)) i++;
+    info.stage = stage; info.num_uniform_buffers = uniforms; info.num_samplers = samplers;
+#ifdef _WIN32
+    if (SDL_GetGPUShaderFormats(gpu) & SDL_GPU_SHADERFORMAT_SPIRV) {
+        info.format = SDL_GPU_SHADERFORMAT_SPIRV; info.entrypoint = "main";
+        info.code = (const Uint8*)built_shaders[i].spirv; info.code_size = built_shaders[i].spirv_size;
+    } else {
+        info.format = SDL_GPU_SHADERFORMAT_DXBC; info.entrypoint = "main";
+        info.code = compiled = windows_compile(built_shaders[i].text, built_shaders[i].text_size - 1, name, stage == SDL_GPU_SHADERSTAGE_VERTEX ? "vs_5_1" : "ps_5_1", &info.code_size);
+        if (compiled == 0) return 0;
+    }
+#else
+    info.format = SDL_GPU_SHADERFORMAT_MSL; info.entrypoint = "main0";
+    info.code = (const Uint8*)built_shaders[i].text; info.code_size = built_shaders[i].text_size;
+#endif
+    made = SDL_CreateGPUShader(gpu, &info);
+    free(compiled);
+    return made;
 }
 
 /* The engine's blend codes, 1 zero to 10 inverse destination colour. */
@@ -204,7 +114,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m) {
     p.rasterizer_state.cull_mode = m->two_sided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
     p.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     color.format = FINE;
-    color.blend_state.enable_blend = true;
+    color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     color.blend_state.src_color_blendfactor = blend_factor(from);
     color.blend_state.dst_color_blendfactor = blend_factor(to);
     color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
@@ -258,8 +168,8 @@ static int start_shadows(const SDL_GPUGraphicsPipelineCreateInfo* fighter) {
     t.width = t.height = SOFT;
     for (int i = 0; i < 2; i++) shadow_maps[i] = SDL_CreateGPUTexture(gpu, &t);
 
-    p.vertex_shader = shader_from(shadow_source, sizeof shadow_source, "outline_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
-    p.fragment_shader = shader_from(shadow_source, sizeof shadow_source, "outline_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
+    p.vertex_shader = shader("outline_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 4, 0);
+    p.fragment_shader = shader("outline_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 0);
     if (!p.vertex_shader || !p.fragment_shader) return 0;
     p.depth_stencil_state.enable_depth_test = p.depth_stencil_state.enable_depth_write = false;
     p.rasterizer_state.enable_depth_clip = false;
@@ -269,20 +179,20 @@ static int start_shadows(const SDL_GPUGraphicsPipelineCreateInfo* fighter) {
 
     p.vertex_input_state = (SDL_GPUVertexInputState){0};
     p.multisample_state.sample_count = SDL_GPU_SAMPLECOUNT_1;
-    p.vertex_shader = shader_from(shadow_source, sizeof shadow_source, "soft_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-    p.fragment_shader = shader_from(shadow_source, sizeof shadow_source, "soft_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+    p.vertex_shader = shader("soft_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+    p.fragment_shader = shader("soft_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
     if (!p.vertex_shader || !p.fragment_shader) return 0;
     soft_pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &p);
 
     p = *fighter;
     p.vertex_input_state = (SDL_GPUVertexInputState){0};
-    p.vertex_shader = shader_from(shadow_source, sizeof shadow_source, "floor_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
-    p.fragment_shader = shader_from(shadow_source, sizeof shadow_source, "floor_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+    p.vertex_shader = shader("floor_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
+    p.fragment_shader = shader("floor_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
     if (!p.vertex_shader || !p.fragment_shader) return 0;
     p.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP;
     p.depth_stencil_state.enable_depth_write = false;
     color.format = FINE;
-    color.blend_state.enable_blend = true;
+    color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     color.blend_state.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
     color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
     color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
@@ -317,7 +227,7 @@ int renderer_start(int w, int h, int show_window) {
 
     width = w; height = h;
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) return fail("video");
-    gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL, getenv("MKD_GPU_DEBUG") != 0, 0);
+    gpu = SDL_CreateGPUDevice(SHADERS, getenv("MKD_GPU_DEBUG") != 0, 0);
     if (gpu == 0) return fail("graphics device");
     if (show_window) {
         window = SDL_CreateWindow("Mortal Kombat: Deception (native prototype)", 1280, 720,
@@ -333,8 +243,10 @@ int renderer_start(int w, int h, int show_window) {
     s.mipmap_mode = SDL_GPU_SAMPLERMIPMAPMODE_LINEAR;
     s.max_lod = 16; s.enable_anisotropy = true; s.max_anisotropy = 8;
     sampler = SDL_CreateGPUSampler(gpu, &s);
+    s.enable_anisotropy = false; s.max_anisotropy = 0; s.address_mode_u = s.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    mirror_sampler = SDL_CreateGPUSampler(gpu, &s);
 
-    p.vertex_shader = shader("skin_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 2, 0);
+    p.vertex_shader = shader("skin_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 4, 0);
     p.fragment_shader = shader("skin_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 2);
     if (!p.vertex_shader || !p.fragment_shader) return fail("shaders");
     p.vertex_input_state.vertex_buffer_descriptions = &buffer;
@@ -354,7 +266,7 @@ int renderer_start(int w, int h, int show_window) {
     skin_pipeline = SDL_CreateGPUGraphicsPipeline(gpu, &p);
     /* sword trails: added to what is behind them */
     p.depth_stencil_state.enable_depth_write = false;
-    color.blend_state.enable_blend = true;
+    color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     color.blend_state.src_color_blendfactor = color.blend_state.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
     color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
@@ -385,28 +297,50 @@ int renderer_start(int w, int h, int show_window) {
     return 1;
 }
 
+/* Everything goes to the graphics card through one area, many things at a time. A buffer for each would have SDL tidy up
+   the card's memory while it is in use, which now and then left a texture black with Vulkan. */
+enum { STAGING = 16 << 20 };
+static SDL_GPUTransferBuffer* staging;
+static SDL_GPUCommandBuffer* loading;
+static Uint32 staged;
+
+static void send_loaded(void) {
+    if (loading) SDL_SubmitGPUCommandBuffer(loading);
+    loading = 0; staged = 0;
+}
+
+/* Puts the data in the area: afterwards `loading` can copy it from there. */
+static SDL_GPUTransferBufferLocation stage(const void* data, Uint32 size, SDL_GPUTransferBuffer** own) {
+    SDL_GPUTransferBufferCreateInfo t = {SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size > STAGING ? size : STAGING, 0};
+    SDL_GPUTransferBufferLocation at = {0};
+    if (staging == 0) { SDL_GPUTransferBufferCreateInfo usual = t; usual.size = STAGING; staging = SDL_CreateGPUTransferBuffer(gpu, &usual); }
+    *own = size > STAGING ? SDL_CreateGPUTransferBuffer(gpu, &t) : 0;
+    if (*own == 0 && staged + size > STAGING) send_loaded();
+    if (loading == 0) loading = SDL_AcquireGPUCommandBuffer(gpu);
+    at.transfer_buffer = *own ? *own : staging; at.offset = *own ? 0 : staged;
+    memcpy((char*)SDL_MapGPUTransferBuffer(gpu, at.transfer_buffer, *own == 0 && staged == 0) + at.offset, data, size);
+    SDL_UnmapGPUTransferBuffer(gpu, at.transfer_buffer);
+    if (*own == 0) staged += (size + 511) & ~511u;
+    return at;
+}
+
 static SDL_GPUBuffer* make_buffer(SDL_GPUBufferUsageFlags usage, const void* data, Uint32 size) {
     SDL_GPUBufferCreateInfo info = {usage, size, 0};
-    SDL_GPUTransferBufferCreateInfo t = {SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size, 0};
     SDL_GPUBuffer* b = SDL_CreateGPUBuffer(gpu, &info);
-    SDL_GPUTransferBuffer* up = SDL_CreateGPUTransferBuffer(gpu, &t);
-    SDL_GPUCommandBuffer* c = SDL_AcquireGPUCommandBuffer(gpu);
-    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(c);
-    SDL_GPUTransferBufferLocation from = {up, 0};
+    SDL_GPUTransferBuffer* own;
+    SDL_GPUTransferBufferLocation from = stage(data, size, &own);
     SDL_GPUBufferRegion to = {b, 0, size};
-    memcpy(SDL_MapGPUTransferBuffer(gpu, up, false), data, size);
-    SDL_UnmapGPUTransferBuffer(gpu, up);
+    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(loading);
     SDL_UploadToGPUBuffer(pass, &from, &to, false);
     SDL_EndGPUCopyPass(pass);
-    SDL_SubmitGPUCommandBuffer(c);
-    SDL_ReleaseGPUTransferBuffer(gpu, up);
+    if (own) SDL_ReleaseGPUTransferBuffer(gpu, own);
     return b;
 }
 
 static SDL_GPUTexture* make_texture(const unsigned char* pixels, int w, int h) {
     static const unsigned char white[4] = {255, 255, 255, 255};
     SDL_GPUTextureCreateInfo info = {0};
-    SDL_GPUTransferBufferCreateInfo t = {SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, 0, 0};
+    SDL_GPUTransferBuffer* own;
     SDL_GPUTextureTransferInfo from = {0};
     SDL_GPUTextureRegion to = {0};
     if (pixels == 0) { pixels = white; w = h = 1; }
@@ -415,18 +349,14 @@ static SDL_GPUTexture* make_texture(const unsigned char* pixels, int w, int h) {
     info.width = w; info.height = h; info.layer_count_or_depth = 1;
     for (int m = w > h ? w : h; m; m >>= 1) info.num_levels++;
     SDL_GPUTexture* texture = SDL_CreateGPUTexture(gpu, &info);
-    t.size = w * h * 4;
-    from.transfer_buffer = SDL_CreateGPUTransferBuffer(gpu, &t);
-    memcpy(SDL_MapGPUTransferBuffer(gpu, from.transfer_buffer, false), pixels, t.size);
-    SDL_UnmapGPUTransferBuffer(gpu, from.transfer_buffer);
+    SDL_GPUTransferBufferLocation at = stage(pixels, w * h * 4, &own);
+    from.transfer_buffer = at.transfer_buffer; from.offset = at.offset;
     to.texture = texture; to.w = w; to.h = h; to.d = 1;
-    SDL_GPUCommandBuffer* c = SDL_AcquireGPUCommandBuffer(gpu);
-    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(c);
+    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(loading);
     SDL_UploadToGPUTexture(pass, &from, &to, false);
     SDL_EndGPUCopyPass(pass);
-    if (info.num_levels > 1) SDL_GenerateMipmapsForGPUTexture(c, texture);
-    SDL_SubmitGPUCommandBuffer(c);
-    SDL_ReleaseGPUTransferBuffer(gpu, from.transfer_buffer);
+    if (info.num_levels > 1) SDL_GenerateMipmapsForGPUTexture(loading, texture);
+    if (own) SDL_ReleaseGPUTransferBuffer(gpu, own);
     return texture;
 }
 
@@ -474,6 +404,7 @@ static ModelBuffers* upload(SceneModel* model) {
 
 /* After a snapshot is put back: other pictures and models may stand at the same addresses, so all are sent afresh. */
 void renderer_forget(void) {
+    send_loaded();
     for (int i = 0; i < known_count; i++) SDL_ReleaseGPUTexture(gpu, known[i].texture);
     for (int i = 0; i < sent_count; i++) {
         SDL_ReleaseGPUBuffer(gpu, sent[i]->vertices); SDL_ReleaseGPUBuffer(gpu, sent[i]->indices);
@@ -496,10 +427,18 @@ static void bind_mesh(SDL_GPURenderPass* pass, ModelBuffers* b) {
     SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT);
 }
 
+/* The bones without their last row, in the two blocks that shaders.glsl reads. */
+static void use_bones(SDL_GPUCommandBuffer* c, const SceneModel* model) {
+    static float rows[160][3][4];
+    for (int b = 0; b < model->bone_count; b++) for (int i = 0; i < 3; i++) for (int k = 0; k < 4; k++) rows[b][i][k] = model->bones[b][k][i];
+    SDL_PushGPUVertexUniformData(c, 2, rows[0], sizeof rows / 2);
+    if (model->bone_count > 80) SDL_PushGPUVertexUniformData(c, 3, rows[80], sizeof rows / 2);
+}
+
 /* A limb that came off is drawn from its own place instead of the body's. */
 static void use_limb(SDL_GPUCommandBuffer* c, VertexFrame* frame, const SceneModel* model, int limb) {
     memcpy(frame->world, limb >= 0 && (model->limbs_off >> limb & 1) ? model->limb_worlds[limb] : model->world, sizeof frame->world);
-    SDL_PushGPUVertexUniformData(c, 0, frame, sizeof *frame - (160 - model->bone_count) * sizeof frame->bones[0]);
+    SDL_PushGPUVertexUniformData(c, 0, frame, sizeof *frame);
 }
 
 static SceneLights* scene;      /* the glows are the same for everyone they reach */
@@ -558,10 +497,10 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     }
     for (int i = 0; i < 2; i++) for (int k = 0; k < 3; k++) frame.light_color[i][k] *= fmaxf(0.5f, 1 - most);
     if (glows) { frame.point_at[0][3] = frame.point_at[1][3] = 0; memset(frame.light_color, 0, sizeof frame.light_color); for (int i = 0; i < 4; i++) frame.ambient[i] = 1; }
-    memcpy(frame.bones, model->bones, model->bone_count * sizeof *model->bones);
+    use_bones(c, model);
     memcpy(frame.eye, scene->eye_from, sizeof frame.eye);
     aim_highlight(lights->eye_at, lights->shine_dir, frame.half_right, frame.half_up);
-    SDL_PushGPUVertexUniformData(c, 0, &frame, sizeof frame - (160 - model->bone_count) * sizeof frame.bones[0]);
+    SDL_PushGPUVertexUniformData(c, 0, &frame, sizeof frame);
 
     SDL_BindGPUGraphicsPipeline(pass, glows ? glow_pipeline : model->order >= 0x12 ? clear_pipelines[model->blend_to != 2][!model->no_depth_write] : skin_pipeline);
     bind_mesh(pass, b);
@@ -588,7 +527,7 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         SDL_PushGPUVertexUniformData(c, 1, &s, sizeof s);
         s.mirrors[2] = !marked_turn ? 0 : j < pieces ? -1 : 1;      /* here: which side to draw */
         SDL_PushGPUFragmentUniformData(c, 0, &s, sizeof s);
-        SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], model->order >= 0x12 ? sampler_for(m->sampling) : sampler}, {shared_texture(m->mirror, m->mirror_width, m->mirror_height), sampler}};
+        SDL_GPUTextureSamplerBinding t[2] = {{b->textures[sub->material], model->order >= 0x12 ? sampler_for(m->sampling) : sampler}, {shared_texture(m->mirror, m->mirror_width, m->mirror_height), mirror_sampler}};
         /* marked pieces come last and let what is behind them through, by their picture's alpha */
         if (m->blended && !through && !glows && model->order < 0x12) { through = 1; SDL_BindGPUGraphicsPipeline(pass, clear_pipelines[1][1]); }
         SDL_BindGPUFragmentSamplers(pass, 0, t, 2);
@@ -607,7 +546,7 @@ static void draw_outline(SDL_GPUCommandBuffer* c, SceneModel* model, const Scene
     }
     frame.view_projection[3][2] = 0.5f; frame.view_projection[3][3] = 1;
     memcpy(frame.world, model->world, sizeof frame.world);
-    memcpy(frame.bones, model->bones, model->bone_count * sizeof *model->bones);
+    use_bones(c, model);
     color.texture = outline_target; color.resolve_texture = outline;
     color.load_op = SDL_GPU_LOADOP_CLEAR; color.store_op = SDL_GPU_STOREOP_RESOLVE;
     SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(c, &color, 1, 0);
@@ -718,8 +657,8 @@ static SDL_GPUGraphicsPipeline* sprite_pipeline(int on_top, int from, int to) {
     for (int i = 0; i < count; i++) if (made[i].key == key) return made[i].pipeline;
     if (count == 32) return made[0].pipeline;
     if (vertex == 0) {
-        vertex = shader_from(sprite_source, sizeof sprite_source, "sprite_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
-        fragment = shader_from(sprite_source, sizeof sprite_source, "sprite_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+        vertex = shader("sprite_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
+        fragment = shader("sprite_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
         if (!vertex || !fragment) fail("sprite shaders");
     }
     p.vertex_shader = vertex; p.fragment_shader = fragment;
@@ -730,7 +669,7 @@ static SDL_GPUGraphicsPipeline* sprite_pipeline(int on_top, int from, int to) {
     p.depth_stencil_state.enable_depth_test = !on_top;
     p.rasterizer_state.enable_depth_clip = !on_top;
     color.format = FINE;
-    color.blend_state.enable_blend = true;
+    color.blend_state.enable_blend = true;  color.blend_state.color_blend_op = color.blend_state.alpha_blend_op = SDL_GPU_BLENDOP_ADD;
     color.blend_state.src_color_blendfactor = blend_factor(from); color.blend_state.dst_color_blendfactor = blend_factor(to);
     color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO; color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
     p.target_info.color_target_descriptions = &color; p.target_info.num_color_targets = 1;
@@ -867,6 +806,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
         draw_sprites(c, pass, 1, flat);
         SDL_EndGPURenderPass(pass);
     }
+    send_loaded();      /* before the scene itself goes */
 }
 
 /* The PS2 game shows every picture, health bars and all, a little flatter and lighter: x 122/128 + 14. */
@@ -883,8 +823,8 @@ static void finish(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFo
         SDL_GPUGraphicsPipelineCreateInfo p = {0};
         SDL_GPUColorTargetDescription color = {format};
         SDL_GPUSamplerCreateInfo s = {0};
-        p.vertex_shader = shader_from(shadow_source, sizeof shadow_source, "soft_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
-        p.fragment_shader = shader_from(shadow_source, sizeof shadow_source, "finish_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
+        p.vertex_shader = shader("soft_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 0, 0);
+        p.fragment_shader = shader("finish_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 1, 1);
         p.target_info.color_target_descriptions = &color; p.target_info.num_color_targets = 1;
         made[which] = SDL_CreateGPUGraphicsPipeline(gpu, &p); made_for[which] = format;
         SDL_ReleaseGPUShader(gpu, p.vertex_shader); SDL_ReleaseGPUShader(gpu, p.fragment_shader);
@@ -968,4 +908,4 @@ int renderer_save(const char* path) {
 
 int renderer_width(void) { return width; }
 int renderer_height(void) { return height; }
-void renderer_stop(void) { SDL_WaitForGPUIdle(gpu); SDL_DestroyGPUDevice(gpu); if (window) SDL_DestroyWindow(window); SDL_Quit(); }
+void renderer_stop(void) { send_loaded(); SDL_WaitForGPUIdle(gpu); if (staging) SDL_ReleaseGPUTransferBuffer(gpu, staging); SDL_DestroyGPUDevice(gpu); if (window) SDL_DestroyWindow(window); SDL_Quit(); }

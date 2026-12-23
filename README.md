@@ -8,7 +8,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 This is an early version, not the whole game: one-on-one fights with all 26 fighters in all 22 arenas, against the computer or another person, with weapons, throws, rounds, blood, fatalities, hara-kiris, sound and music. The original's character select, arena picker, pause menu and move list work.
 
-There is no main menu, opponent tower or other game mode. It runs only on Macs with Apple silicon; Windows is planned.
+There is no main menu, opponent tower or other game mode.
+
+It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 
 ## Which discs you need
 
@@ -21,11 +23,19 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
 
 ## Setup
 
-1. Install the tools. You need Apple's command line tools and [Homebrew](https://brew.sh).
+1. Install the tools.
+
+   On a Mac, you need Apple's command line tools and [Homebrew](https://brew.sh):
 
    ```sh
    xcode-select --install
    brew install sdl3 pkg-config
+   ```
+
+   On Windows, install [MSYS2](https://www.msys2.org), open **MSYS2 CLANG64** from the Start menu, and do this and all later steps in that window:
+
+   ```sh
+   pacman -S --needed git zsh mingw-w64-clang-x86_64-{clang,python,pkgconf,sdl3}
    ```
 
 2. Get this repository.
@@ -38,7 +48,7 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
 3. Point setup at your game: a disc image, or a `.7z` or `.zip` archive with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB.
 
    ```sh
-   ./setup.py --gamecube "path/to/gamecube game"
+   python3 setup.py --gamecube "path/to/gamecube game"
    ```
 
    If you have the PS2 disc too, add `--ps2 "path/to/ps2 game"`. You can also do that later.
@@ -49,6 +59,8 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
    ./build.sh
    ./scorpion
    ```
+
+   On Windows you can also double-click `scorpion.exe`. If it stops, `log.txt` next to it says why.
 
 After updating with `git pull`, run steps 3 and 4 again.
 

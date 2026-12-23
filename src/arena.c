@@ -2,7 +2,9 @@
    table, its lights, and the script that sets the scene. */
 #include "runtime/light.h"
 #include "assets.h"
+#ifndef _WIN32
 #include <dlfcn.h>
+#endif
 #include "runtime/wide.h"
 #include "runtime/mk_cmdscript.h"
 #include "game/bgnd.h"
@@ -94,9 +96,12 @@ void native_script_trace(ScriptSlot* slot, const char* function, unsigned int id
         if (i == n && n < 4096) { seen[n++] = strdup(function); printf("ran %d %s\n", exec_tick_ctr, function); }
     }
     if (getenv("MKD_SCRIPT") == 0) return;
+    const char* name = 0;
+#ifndef _WIN32
     Dl_info info = {0};
-    dladdr((void*)script_callable_function_table[id], &info);
-    printf("script %s: %s %u (", function, info.dli_sname ? info.dli_sname : "?", id + 1);
+    if (dladdr((void*)script_callable_function_table[id], &info)) name = info.dli_sname;
+#endif
+    printf("script %s: %s %u (", function, name ? name : "?", id + 1);
     for (unsigned int i = 0; i < (args->header & 0xFFFF); i++) printf(" %d/%.4g", args->slots[i].i, args->slots[i].f);
     printf(" )\n");
 }

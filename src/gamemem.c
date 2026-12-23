@@ -4,7 +4,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+void* __stdcall VirtualAlloc(void* at, size_t size, unsigned long how, unsigned long access);      /* windows.h and the game's headers do not mix */
+#else
 #include <sys/mman.h>
+#endif
 #if __has_feature(address_sanitizer)
 #include <sanitizer/asan_interface.h>
 #else
@@ -32,12 +36,16 @@ static size_t rounded(size_t n, int* kind) {
 __attribute__((constructor)) static void open_heap(void) {
     size_t room;
     for (room = (size_t)768 << 20; base == 0 && room >= (size_t)192 << 20; room -= (size_t)64 << 20)
+#ifdef _WIN32
+    for (uintptr_t at = 0x20000000; at + room <= 0x80000000 && base == 0; at += 0x1000000) base = VirtualAlloc((void*)at, room, 0x3000 /* reserve and commit */, 4 /* read and write */);     /* the top bit stays free: some numbers are signed */
+#else
     for (uintptr_t at = 0x104000000; at + room <= 0x180000000 && base == 0; at += 0x1000000) {
         void* p = mmap((void*)at, room, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
         if (p == MAP_FAILED) continue;
         if (((uintptr_t)p >> 32) == NATIVE_WINDOW >> 32 && (((uintptr_t)p + room - 1) >> 32) == NATIVE_WINDOW >> 32) base = p;
         else munmap(p, room);
     }
+#endif
     if (base == 0) { fprintf(stderr, "no room for the game's memory\n"); abort(); }
     top = base; end = base + room + ((size_t)64 << 20);     /* the loop took one step more */
 }
@@ -49,7 +57,7 @@ void game_heap(void** from, size_t* size) { *from = base; *size = top - base; }
    pools (1 and up) is only used again by that pool. */
 void* game_alloc_in(int pool, size_t size) {
     int kind;
-    size_t whole = rounded(size, &kind);
+    size_t whole = (rounded(size, &kind) + 15) & ~(size_t)15;      /* some of the game's types want 16, and Intel processors insist */
     Block* b;
     if (kind < CLASSES && spare[pool][kind]) { b = spare[pool][kind]; spare[pool][kind] = b->next; }
     else {

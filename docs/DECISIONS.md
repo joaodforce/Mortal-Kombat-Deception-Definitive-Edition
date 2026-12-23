@@ -101,8 +101,27 @@ Byte order matters too. Scripts set an object's flags by number, and the GameCub
 
 Two more pieces depend on the machine:
 
-- **Processes.** The game runs hundreds of small tasks that can sleep in the middle of a function. The original switched between them in assembly, and `src/proc.c` does the same for Apple silicon.
+- **Processes.** The game runs hundreds of small tasks that can sleep in the middle of a function. The original switched between them in assembly, and `src/proc.c` does the same for Apple silicon and for 64-bit Windows.
 - **Rematches.** `src/snapshot.c` saves the whole state of the game once an arena is ready and restores it for the next match. Nothing is loaded again.
+
+## Windows
+
+The same source builds for both systems. What differs is small:
+
+- **Addresses.** The program is linked at a fixed place below 4 GB and the game's memory goes there too, so the upper half of every address is zero. The memory stays below 2 GB, because some of the original's numbers are signed.
+- **Alignment.** Intel processors stop on some 16-byte values that do not start at a multiple of 16, where a Mac does not mind. All of the game's memory now starts at one.
+- **`long`** is 32 bits on Windows, so a structure that holds an address must not use it.
+- **`longjmp`** in Windows walks back through every call and does not know the game's own stacks, so `src/windows_host.c` has a plain one.
+
+### Shaders
+
+All shaders are in `src/shaders/shaders.glsl`. `tools/shaders.py` turns them into Metal's language, into SPIR-V for Vulkan, and into Direct3D's language, which Windows compiles when the game starts. The result, `built.h`, is kept in the repository, so only those who change a shader need `glslang` and `spirv-cross`.
+
+On Windows, SDL picks Direct3D 12 first and Vulkan where that is missing. `SDL_GPU_DRIVER=vulkan` asks for Vulkan.
+
+### How it was tested
+
+We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, and compared the pictures: every arena, every fighter's finishing moves, character select, rematches, practice and the computer opponent. With Direct3D 12 they match, except for single dots on edges and in fine patterns such as lattices, where graphics cards round differently. On that PC, drawing a 1080p frame with 4x edge smoothing takes about 3 milliseconds.
 
 ## Matching the original picture
 
@@ -171,7 +190,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 
 ## What is missing
 
-- **Windows:** shaders are written for Metal only, and the process switching and snapshot code are for Apple silicon Macs only.
+- **Windows:** `setup.py` and `build.sh` have not been run on Windows yet; the tested program was built on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
 - **Game:** the main menu, profiles, the opponent tower, loading screens, Konquest, Chess Kombat, Puzzle Kombat and the Krypt.
 - **Player profiles:** "main menu" in the pause menu goes back to character select for now.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.

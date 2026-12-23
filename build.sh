@@ -1,21 +1,31 @@
 #!/bin/zsh
-# Compile the game and RenderWare sources for this Mac.
+# Compile the game and RenderWare sources, for a Mac or for Windows.
 cd ${0:A:h}; DATA=${DATA:-data}; INC=(${=INC:-})
 if [[ -e $DATA/gamecube ]]; then export DISC=MKD_GAMECUBE OBJ=${OBJ:-obj}-gamecube; else export DISC=MKD_PS2 OBJ=${OBJ:-obj}; fi     # whose files setup.py found
-mkdir -p $OBJ; SAN=${SAN:-}; SDL=$(pkg-config --cflags sdl3)
+[[ $OSTYPE = (msys|cygwin)* ]] && TARGET=${TARGET:-windows}
+export TARGET=${TARGET:-mac} CC=${CC:-clang} LIBS OBJDUMP
+if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsewhere with CC for Windows and SDL's MinGW folder in WINSDL
+  OBJ+=-windows; OUT=${OUT:-scorpion.exe}; OBJDUMP=${OBJDUMP:-llvm-objdump}; WINFLAGS=(-mno-ms-bitfields -mno-stack-arg-probe -D__USE_MINGW_ANSI_STDIO=1)
+  if [[ -n ${WINSDL:-} ]]; then SDLFLAGS=-I$WINSDL/include; LIBS="-L$WINSDL/lib -lSDL3"; else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS=$(pkg-config --libs sdl3); fi
+  LIBS+=" -Wl,--image-base=0x400000,--disable-dynamicbase,--disable-high-entropy-va,--stack=8388608 -mwindows"       # every address in 32 bits, see compat/runtime/wide.h
+else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS=$(pkg-config --libs sdl3); WINFLAGS=(); fi
+mkdir -p $OBJ; SAN=${SAN:-}; SDL=$SDLFLAGS
 failed=$OBJ/failed; : > $failed   # a file that fails must not be linked from its old object
-F=(-c -g -O1 $=SAN -std=gnu99 -fno-strict-aliasing -fms-extensions -fwrapv -Wno-everything -Wpointer-to-int-cast -Wvoid-pointer-to-int-cast -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wint-conversion -Wincompatible-pointer-types -Wimplicit-function-declaration -Wshorten-64-to-32 -Wno-error -ferror-limit=0 -Icompat $INC -Igeninclude/host -Isrc -Igame/include -Igame/extern/gameware/include -Igame/extern/sdk/include -Igeninclude -D$DISC=1 -DGW_RW_VERSION=0x36003 -DGW_PLATFORM_GCN -DVERSION_GQNE5D -DBUILD_VERSION=0 -DNDEBUG=1 -DMKD_NATIVE=1)
+F=(-c -g -O1 $=SAN -fcommon $WINFLAGS -std=gnu99 -fno-strict-aliasing -fms-extensions -fwrapv -Wno-everything -Wpointer-to-int-cast -Wvoid-pointer-to-int-cast -Wint-to-pointer-cast -Wint-to-void-pointer-cast -Wint-conversion -Wincompatible-pointer-types -Wimplicit-function-declaration -Wshorten-64-to-32 -Wno-error -ferror-limit=0 -Icompat $INC -Igeninclude/host -Isrc -Igame/include -Igame/extern/gameware/include -Igame/extern/sdk/include -Igeninclude -D$DISC=1 -DGW_RW_VERSION=0x36003 -DGW_PLATFORM_GCN -DVERSION_GQNE5D -DBUILD_VERSION=0 -DNDEBUG=1 -DMKD_NATIVE=1)
 SKIP=(dl2drend dlbrkpt dlconvrt dldevice dlraster dlrendst dlsprite dltexdic dltextur dltoken effectPipesGcn gclights gcmorph gcpipe geomcond geominst ibuffer im3dpipe instancegeom instanceskin instanceworld multiTexGcn multiTexGcnData multiTexGcnPipe native nbtGen nodeDolphinSubmitNoLight nodeGameCubeAtomicAllInOne nodeGameCubeWorldSectorAllInOne setup skingcn skingcnasm skingcng skinmatrixblend skinplatform vbuffer vtxdesc vtxfmt wrldpipe osintf)
 GW=(); for f in game/extern/gameware/src/*.c; do b=${f:t:r}; (( ${SKIP[(Ie)$b]} )) || GW+=($f); done
 GAME=(game/src/runtime/{mk_proc,mk_pdata,mk_vtbl,mk_anim,mk_obj,mk_plugins,mk_struct,anims,utils,instance,mk_cmdscript,script_functions,hashtable,mtRand2,cam,mk_pebble,fonts,image}.c ${${(f)"$(print -l game/src/libmkparticle/*.c)"}:#(*/gc_*|*/texture_bridge.c|*/VM*)} game/src/runtime/{mk_particle,mk_render}.c game/src/game/pfxscript.c game/src/runtime/mk_fileinfo.c game/src/platform/{joy,io,fog}.c game/src/game/{plyr,switch,controller,moves,reactions,ejb,jab,weapon,projectile,blood,ai,pwrbar,ncs,game,fx,fatality,sound}.c game/src/game/bgnd.c game/src/game/constrain.c game/src/game/collision.c game/src/game/bgnd_jmt.c game/src/game/{bgnd_jtb,bgnd_mab,bgnd_nbc,mab,nbc}.c game/src/game/cloth.c game/src/game/jmt.c game/src/game/jdn.c game/src/math/*.c game/src/game/{pselect,menu,acb}.c game/src/runtime/ctype.c game/src/mwScreenEngine/*.cpp game/src/mw/mwScreenEngineGlue.cpp)
 [[ $DISC = MKD_GAMECUBE ]] && GAME+=(game/src/game/{sound_assets,sound_settings}.c)     # numbers of its own; tools/sounds.py reads the PS2's
-HOST=(src/main.c src/renderer.c src/msl.c)   # these see SDL and not the game headers
+HOST=(src/main.c src/renderer.c src/msl.c src/windows_host.c)   # these see SDL and not the game headers
 SRC=($GW $GAME ${${(f)"$(print -l src/*.c src/*.cpp)"}:|HOST})
 SRC=(${SRC:#src/snapshot.c}); HOST+=(src/snapshot.c)
 print -l $SRC | xargs -P 8 -I{} ./compile.sh {} $F
 
-for f in $HOST; do clang -c -g -O2 $=SAN -Wall $=SDL -Isrc -D$DISC=1 $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
+for f in $HOST; do $=CC -c -g -O2 $=SAN $WINFLAGS -Wall $=SDL -Isrc -D$DISC=1 $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
 if [[ -s $failed ]]; then echo "not linked"; exit 1; fi
 grep -l "implicit-function\|int-conversion\|error:" $OBJ/*.log
-python3 stubs.py $OBJ > $OBJ/stubs.c && clang $=SAN -c -g -w -fno-builtin $OBJ/stubs.c -o $OBJ/stubs.o
-clang $=SAN $OBJ/*.o -o ${OUT:-scorpion} $(pkg-config --libs sdl3)
+python3 stubs.py $OBJ > $OBJ/stubs.c && $=CC $=SAN -c -g -w -fno-builtin $OBJ/stubs.c -o $OBJ/stubs.o
+$=CC $=SAN $OBJ/*.o -o ${OUT:-scorpion} $=LIBS || exit 1
+if [[ $TARGET = windows ]]; then       # what the program needs besides Windows goes next to it, so that it also starts with a double click
+  if [[ -n ${WINSDL:-} ]]; then cp $WINSDL/bin/SDL3.dll ${OUT:h}/; else ldd $OUT | grep -i " $MINGW_PREFIX/" | while read -r name arrow file rest; do cp -u $file ${OUT:h}/; done; fi
+fi

@@ -62,8 +62,8 @@ struct Reader {
             Off a = word(at + 4 + 4 * i), type = word(a), value = word(a + 4);
             SEBaseAttribute_T* one = (SEBaseAttribute_T*)game_alloc(sizeof *one);
             one->type = type; one->value = value;
-            if (type == 4 || type == 7) one->value = (unsigned long)text(value);
-            if (type == 5 || type == 6) one->value = (unsigned long)element(value);
+            if (type == 4 || type == 7) one->value = (size_t)text(value);
+            if (type == 5 || type == 6) one->value = (size_t)element(value);
             list->attributes[i] = one;
         }
         return list;

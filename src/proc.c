@@ -27,6 +27,7 @@ static int outcome;
 static float result;
 static void* scheduler_sp;
 
+static void* aproc_stack_low;
 #if defined(__aarch64__) && defined(__APPLE__)
 void native_switch(void** save, void* to);
 __asm__(".text\n.p2align 2\n.globl _native_switch\n_native_switch:\n"
@@ -45,8 +46,33 @@ static void* fresh_stack(unsigned char* top, void (*entry)(void)) {
     f[11] = (void*)entry;
     return f;
 }
+#elif defined(__x86_64__) && defined(_WIN32)
+/* Windows also keeps where the stack begins and ends, and looks at it. */
+void native_switch(void** save, void* to);
+__asm__(".text\n.p2align 4\n.globl native_switch\nnative_switch:\n"
+        "pushq %rbx\npushq %rbp\npushq %rdi\npushq %rsi\npushq %r12\npushq %r13\npushq %r14\npushq %r15\n"
+        "pushq %gs:0x08\npushq %gs:0x10\npushq %gs:0x1478\n"
+        "subq $160, %rsp\n"
+        "movaps %xmm6, (%rsp)\nmovaps %xmm7, 16(%rsp)\nmovaps %xmm8, 32(%rsp)\nmovaps %xmm9, 48(%rsp)\nmovaps %xmm10, 64(%rsp)\n"
+        "movaps %xmm11, 80(%rsp)\nmovaps %xmm12, 96(%rsp)\nmovaps %xmm13, 112(%rsp)\nmovaps %xmm14, 128(%rsp)\nmovaps %xmm15, 144(%rsp)\n"
+        "movq %rsp, (%rcx)\nmovq %rdx, %rsp\n"
+        "movaps (%rsp), %xmm6\nmovaps 16(%rsp), %xmm7\nmovaps 32(%rsp), %xmm8\nmovaps 48(%rsp), %xmm9\nmovaps 64(%rsp), %xmm10\n"
+        "movaps 80(%rsp), %xmm11\nmovaps 96(%rsp), %xmm12\nmovaps 112(%rsp), %xmm13\nmovaps 128(%rsp), %xmm14\nmovaps 144(%rsp), %xmm15\n"
+        "addq $160, %rsp\n"
+        "popq %gs:0x1478\npopq %gs:0x10\npopq %gs:0x08\n"
+        "popq %r15\npopq %r14\npopq %r13\npopq %r12\npopq %rsi\npopq %rdi\npopq %rbp\npopq %rbx\nret\n"
+        ".globl native_begin\nnative_begin:\nsubq $32, %rsp\ncallq *%rbx\nud2\n");
+void native_begin(void);
+static void* fresh_stack(unsigned char* top, void (*entry)(void)) {
+    unsigned char* end = (unsigned char*)((size_t)top & ~(size_t)15);
+    void** f = (void**)(end - 48 - 12 * 8 - 160);       /* 48: what a function may use above its return address */
+    for (int i = 0; i < 38; i++) f[i] = 0;
+    f[20] = f[21] = aproc_stack_low; f[22] = end;
+    f[30] = (void*)entry; f[31] = (void*)native_begin;
+    return f;
+}
 #else
-#error "stack switching is only written for Apple silicon so far"
+#error "stack switching is only written for Apple silicon and for 64-bit Windows so far"
 #endif
 
 #ifdef ASAN
@@ -98,6 +124,7 @@ static void dispatch_on_stack(int size) {
 #ifdef ASAN
             __asan_unpoison_memory_region(aproc->stack_top - size, size);
 #endif
+            aproc_stack_low = aproc->stack_top - size;
             to = fresh_stack(aproc->stack_top, stack_entry);
         }
         on_stack = 1;
