@@ -115,7 +115,13 @@ void save_open(int for_real) {
 
 int save_read(size_t from, void* to, size_t n) {
     if (shut) return 0;
-    if (all == 0 || HEAD + from + n > size) return 0;
+    if (all == 0) return 0;
+    if (HEAD + from + n > size) {       /* save_news() leaves out the zeros at the end, which can be the last part of a Konquest region */
+        if (from < REGIONS_AT) return 0;
+        size_t there = HEAD + from < size ? size - HEAD - from : 0;
+        memcpy(to, all + HEAD + from, there); memset((char*)to + there, 0, n - there);
+        return 1;
+    }
     memcpy(to, all + HEAD + from, n);
     return 1;
 }

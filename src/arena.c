@@ -275,7 +275,7 @@ MkObj* add_scene_object(RpClump* clump, int type) {
     RpClumpForAllAtomics(clump, start_moving, object);
     owners = realloc(owners, count * sizeof *owners);
     lives = realloc(lives, count * sizeof *lives);
-    for (int i = first; i < count; i++) { owners[i] = object; lives[i] = object->hdr.instance; }
+    for (int i = first; i < count; i++) { owners[i] = object; lives[i] = object->hdr.instance; list[i].put_away = in_konquest && type == 0xA00D && !getenv("MKD_ALLITEMS"); }     /* Konquest's chests and items are drawn from when the game lists them: all houses stand in one place, each with its own */
     return object;
 }
 
@@ -941,6 +941,18 @@ void arena_update(const float eye[4][4]) {
         int drawn = 0;
         for (int k = 0; k < list[i].material_count; k++) drawn |= !list[i].hidden && !list[i].materials[k].hidden && (list[i].order < 0x12 || list[i].materials[k].color[3] > 0);
         tour_stiff(atomics[i], owners[i]->oid, (float*)list[i].bones[0], list[i].bone_count * 16, drawn);
+    }
+    if (in_konquest && getenv("MKD_PEOPLE")) for (int i = 0; i < count; i++) if (i == 0 || owners[i] != owners[i - 1]) {       /* what is drawn though the game does not list it */
+        extern int exec_tick_ctr; extern int get_game_state(void);
+        static struct { unsigned oid; int inside, most; } told[64];
+        static int n;
+        int drawn = 0, same = 0, inside = get_game_state() == 0x14, k;
+        for (int j = i; j < count && owners[j] == owners[i]; j++) drawn |= !list[j].hidden;
+        if (!drawn || in_game_list(owners[i])) continue;
+        for (int j = 0; j < i; j++) same += owners[j]->oid == owners[i]->oid && (j == 0 || owners[j] != owners[j - 1]) && !list[j].hidden && !in_game_list(owners[j]);
+        for (k = 0; k < n && (told[k].oid != owners[i]->oid || told[k].inside != inside); k++) {}
+        if (k == n && n < 64) { told[n].oid = owners[i]->oid; told[n].inside = inside; told[n++].most = 0; }
+        if (k < n && same + 1 > told[k].most) { told[k].most = same + 1; printf("unlisted %d: kind %x, %d of them, indoors %d, at %.1f %.1f %.1f\n", exec_tick_ctr, owners[i]->oid, same + 1, inside, owners[i]->pos.value.x, owners[i]->pos.value.y, owners[i]->pos.value.z); }
     }
     if (in_konquest && getenv("MKD_PEOPLE")) for (int i = 0; i < count; i++) if (owners[i]->oid == 0xA002 && (i == 0 || owners[i] != owners[i - 1])) {
         extern void tour_person(MkObj*, float, int);

@@ -245,6 +245,7 @@ unsigned int tour_buttons(void) {
     if (find_mkproc_pid(0x9002) || find_mkproc_pid(0xA028) || g_game_info.flag_bits.controllers_disabled || g_game_info.pads[0].flag_bits.disabled) now[3] = -1;      /* a question, a journey, a scene */
     static int waits; waits = free_for > 10 || now[3] > 0 ? 0 : waits + 1;
     if (waits > 1000) { if (waits > 1100) waits = 0; return PAD_DOWN; }      /* a text that comes again while he stands there: he walks away */
+    { extern int get_game_state(void); static int in; int is = get_game_state() == 0x14; if (is != in) printf("house %d: %s\n", exec_tick_ctr, (in = is) ? "in" : "out"); }
     if (getenv("MKD_TOUR")[0] == 'w' && now[3] == 0) return stroll(hero);
     if (now[3] != 0) free_for = 0;
     if (now[3] != 0) return beat % 24 < 4 ? PAD_3 : 0;     /* somebody speaks */
