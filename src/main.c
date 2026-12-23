@@ -15,10 +15,14 @@ enum { ON_TV = 1 };
 #else
 enum { ON_TV = 0 };
 #endif
+#ifdef MKD_ICLOUD
+#include <unistd.h>
+#endif
 #include "host_data.h"
 #include "msl.h"
 #include "savefile.h"
 #include "scene.h"
+#include "snapshot.h"
 
 static float eye_matrix[4][4];
 static int in_arena;
@@ -208,6 +212,12 @@ static unsigned int remote_buttons(void) {
     if (abs(x) > 20000 && abs(x) > abs(y)) b |= x > 0 ? PAD_RIGHT : PAD_LEFT;
     if (abs(y) > 20000 && abs(y) >= abs(x)) b |= y > 0 ? PAD_DOWN : PAD_UP;
     return b;
+}
+/* The game does not notice: afterwards its memory is as it was. */
+static void load_pointer(void) {
+    snapshot_take(SNAPSHOT_CLEAN);
+    stage_pointer("data/scorpion.ssf"); cursor_make();
+    snapshot_restore(SNAPSHOT_CLEAN);
 }
 /* For tests: tick:x:y or tick:x:y:what with the finger's place in hundredths, moving evenly from one to the next; 0:0 is lifted;
    what: c a click, b Back, s Play/Pause, for four ticks. */
@@ -415,7 +425,7 @@ int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Appl
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
-#ifdef SDL_PLATFORM_TVOS
+#if defined(SDL_PLATFORM_TVOS) || defined(MKD_ICLOUD)      /* an app, with its data inside */
     if (chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the app's files\n");
 #endif
     int sized = 0;
@@ -491,7 +501,7 @@ int main(int argc, char** argv) {
     if (!file) file = "data/scorpion.ssf";
     renderer_filter(filter);
     fighting = one != 0 || select;
-    if (fighting) { if (!engine_start()) return 1; screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
+    if (fighting) { if (!engine_start()) return 1; if (!ON_TV && (!shot || getenv("MKD_CURSOR"))) load_pointer(); screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
     if (!fighting && !stage_start(file, stance, palette)) return 1;
     if (!fighting && second && !stage_start(second, second_stance, second_palette)) return 1;
     SceneLights* lights = stage_lights();
@@ -567,6 +577,7 @@ int main(int argc, char** argv) {
     }
     if (!shot && !bench) {
         SDL_AddEventWatch(leaving, 0);
+        cursor_show();
         if (fighting) sound_start();
         Uint64 last = SDL_GetTicksNS();
         int ticks = 0, pictures = 0, late = 0, uneven = 0, moved = 1;

@@ -4,4 +4,5 @@
 void save_open(int for_real);       /* once, at the start; otherwise nothing is written, unless MKD_SAVES names a folder */
 int save_read(size_t from, void* to, size_t size);      /* 0: nothing was saved there yet */
 int save_write(size_t at, const void* what, size_t size);
+int save_news(const void* empty, size_t size);          /* 1: profiles from the player's other devices were added */
 #endif

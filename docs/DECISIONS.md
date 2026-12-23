@@ -353,8 +353,23 @@ Profiles and options are saved when the original saves them, with one change: af
 
 - The game still thinks it writes to a memory card with room for eight profiles, as on the PS2. Behind it is one file of about 12 KB, `profiles.mkd`, in the folder the system gives programs for this: `~/Library/Application Support/Mortal Kombat Deception Definitive Edition` on a Mac, `%APPDATA%` on Windows. With either disc the file is the same.
 - Each save writes a new file first and keeps the one before as `profiles.mkd.old`. A damaged file is put aside and the older one is used.
-- An Apple TV gives apps no lasting files, so there the same data goes into the app's settings, which may hold 500 KB.
+- An Apple TV gives apps no lasting files, so there the same data goes into the app's settings, which may hold 500 KB. Konquest's places in the file are mostly empty, but with eight profiles they would take all of that, so anything over 32 KB is compressed there.
 - We skip the screen that lists what was found on the memory cards at the start, because there is only one place to look.
+
+### Sharing saves
+
+A build made with `MKD_ICLOUD=1` shares profiles between a Mac and an Apple TV. It needs an app signed by a paid developer account, so it is off unless you ask for it, and everyone else's build stays as it was.
+
+- **Where.** iCloud's key-value store: 1 MB for each app, kept by the system, there without a connection. Two apps share it if they have the same `MKD_APP_ID` and team. Apple documents it for App Store apps.
+- **No device overwrites another's data.** That store keeps only the last thing written under a name, so each device writes under its own name and joins what it finds under the others' (`src/savesync.c`). Joining gives the same result in any order.
+- **What is joined how.** Wins and koins are counted for each device separately and added up. Koffins and unlocked things are open if they are open on any device. Icon, buttons and other choices are taken from the latest change.
+- **Konquest** is one story and cannot be added up. If one device had seen the other's story, the newer one stays. If both went on without knowing of each other, the later one stays and the other becomes a second profile, with everything that profile had then.
+- **Koins spent twice.** If two devices without a connection spend the same koins, the balance stops at zero and there is no debt.
+- **The first time** all devices' profiles are put together. Two with the same name are both kept, and one is shown with a number. With more than eight, the rest wait until a place is free. Each device keeps its file as it was before, as `profiles.mkd.alone`.
+- **Deleting** a profile deletes it on the other devices too, unless one of them has played with it in the meantime. Only deleting in the game counts: a lost or damaged file brings the profiles back from the others.
+- **When.** Other devices' changes come in at the start, in the main menu, and on the profile screens while nobody uses a profile. To the game it looks as if a memory card was put in again. Changes made here go out with every save.
+- **Options** stay on each device, because a television and a computer need different ones.
+- **Tested** between a Mac and an Apple TV through the real iCloud, in both directions and with koins won on both at once. `tools/savesync_test.c` plays random games on up to four made-up devices. `MKD_SYNC=folder` uses a folder in place of iCloud, together with `MKD_SAVES`. `MKD_ICLOUD_TEST=1` with `MKD_SAVES` uses the real iCloud under other names, apart from the player's profiles, and `MKD_ICLOUD_TEST=clear` removes those again.
 
 ### Videos
 
@@ -374,6 +389,7 @@ The original has nothing like them. Both only press the buttons a controller has
 
 - **Pointing.** The menus do not know what is where on the screen. Each line only knows which line is above, below and beside it. So the port notes where each line is drawn, and follows those steps from the selected line to find every line that can be reached. The one under the mouse is then entered by its last step, which gives one sound and the menu's own animation, not one for every line on the way.
 - **Clicking** is the main button, and only counts on the selected line. A click beside a list does nothing. The signs at the bottom, such as Done and Cancel, press their own button. On an option, the arrows turn it back or on, and a click between them turns it on; at the last value it goes back one, so On and Off take turns. A volume goes to where you click, and can be dragged.
+- **The pointer** is Scorpion's spear. When the game starts, `src/cursor.c` draws it from the model on your own disc, sharp for ordinary and fine screens, and hands it to the system. The system then moves it, so it does not lag behind the hand, and it costs nothing while playing. It disappears when the mouse rests, and in fights. `MKD_CURSOR=name` with `--shot` saves its pictures. If the model cannot be read, the system's own pointer stays.
 - **Going back** is a different button on different screens, and on the two discs. A right click, or Back on the remote, looks up which one it is.
 - **The Krypt.** The middle of the picture opens the stone ahead. The sides, the top and the bottom walk that way. When it asks whether to pay, only Yes and No can be clicked.
 - **Chess Kombat.** The cursor jumps straight to the piece or square under the mouse, if the rules let it go there. While traps are set, a click sets one, and Finished has to be clicked as well.

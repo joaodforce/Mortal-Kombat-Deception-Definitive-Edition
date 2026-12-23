@@ -80,7 +80,13 @@ void sprites_behind(void);
 void screen_shape(float wide_over_high);
 void menus_fill(int on);
 
+/* cursor.c: the mouse pointer */
+void cursor_part(const NativeMesh* mesh, const SceneMaterial* materials, int count);
+void cursor_make(void);
+void cursor_show(void);
+
 /* game side (stage.c) */
+void stage_pointer(const char* file);       /* the model of the mouse pointer; it stays in the game's memory */
 int stage_start(const char* file, const char* stance, int palette);
 void stage_step(float frames);      /* 60ths of a second */
 void stage_pose(float animation_frame);

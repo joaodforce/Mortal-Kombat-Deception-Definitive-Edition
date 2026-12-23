@@ -1,0 +1,33 @@
+# The Mac app around the objects that build.sh compiles. build.sh gives this file to xcodegen.
+name: MKDeception
+options: {createIntermediateGroups: true}
+targets:
+  MKDeception:
+    type: application
+    platform: macOS
+    deploymentTarget: "14.0"
+    sources:
+      - path: empty.c
+      - {path: ../data, type: folder, buildPhase: resources}
+      - {path: ../icons/mkd.icns, buildPhase: resources}
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: MK Deception
+        CFBundleIconFile: mkd
+        CFBundleShortVersionString: "1.0"
+        LSApplicationCategoryType: public.app-category.games
+        NSHighResolutionCapable: true
+        GCSupportsControllerUserInteraction: true
+        NSBluetoothAlwaysUsageDescription: Game controllers
+    settings:
+      PRODUCT_NAME: MK Deception
+      PRODUCT_BUNDLE_IDENTIFIER: ${MKD_APP_ID}
+      DEVELOPMENT_TEAM: ${MKD_TEAM}
+      CODE_SIGN_STYLE: Automatic
+      CODE_SIGN_ENTITLEMENTS: saves.entitlements
+      ARCHS: arm64
+      OTHER_LDFLAGS: -filelist ${MKD_OBJECTS} ${MKD_LIBS} -lc++
+      DEAD_CODE_STRIPPING: NO
+      STRIP_INSTALLED_PRODUCT: NO
+      DEBUG_INFORMATION_FORMAT: dwarf
