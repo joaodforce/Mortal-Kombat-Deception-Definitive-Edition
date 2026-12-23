@@ -186,6 +186,20 @@ Fighters' scripts also give some pieces a small depth bonus, so that a layer lyi
 
 The PS2's graphics chip counts 128 as full strength, so a highlight can reach almost twice the lamp's colour before it is cut off. We cut it off at the same point, after the highlight has its shape. Cutting it off earlier made shiny metal about half as bright.
 
+## The picture follows the window
+
+A MacBook's screen is taller than 16:9, and the game used to leave black bars there. The picture now takes the window's shape, from 4:3 on.
+
+- Its height always shows what the original shows, and a wider window adds scenery at the sides. So a MacBook sees a little less at the sides than a 16:9 television, and nothing above or below the original's view, where arenas may have gaps.
+- Bars, names and menus are placed when their screen begins. If the window changes later, the scene fills it at once and these stay together in the middle until the next screen. The main menu is placed again right away.
+- While somebody drags the window's edge, the old picture is shown as large as fits. The new size comes a few pictures after the window stops changing.
+- Online matches stay 16:9 for both players, and the Apple TV keeps its size.
+- For tests, `MKD_RESIZE=300,1.585` changes the shape in tick 300 of a run with `--shot`.
+
+## How far one sees
+
+An arena's table says how far its scenery and sky are drawn. The Sky Temple's death trap looks up from the ground, where the sky's top is further away than that, and its script asks for 3000 units. We ignored that, so a black circle was cut into the sky. We now draw as far as the script asks.
+
 ## Reflections on weapons
 
 Drawn weapons reflect a small picture with two bright bands. The PS2 always computes the position for a picture 128 wide, but this one is 32 wide, so most directions get its dark edge and only a few flash. We do the same. Spreading the picture over all directions made blades almost white.

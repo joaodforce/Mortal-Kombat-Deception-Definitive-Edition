@@ -188,6 +188,9 @@ double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* 
 int renderer_width(void);
 void renderer_narrow(float widest, int exact);     /* exact: a narrower window shows it with bars above and below; a wider window shows the picture in its middle, this wide for its height; 0: all of it */
 float renderer_shape(void);
+void renderer_resize(float shape);                       /* width over height */
+void renderer_follow_window(void);
+float screen_laid_for(void);                            /* sprites.c: the shape the game placed its flat things for */
 void renderer_point(float* x, float* y);     /* from a place in the window to one in the picture, both 0 to 1 */
 int renderer_height(void);
 void renderer_stop(void);

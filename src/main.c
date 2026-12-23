@@ -440,7 +440,7 @@ void native_quit(void) { quitting = 1; }       /* the main menu's QUIT GAME; the
 
 static int moved_on(void) {
     if (!flow_changed()) return 0;
-    if (menus) renderer_narrow(flow_shape(), flow_together());
+    if (menus) renderer_narrow(flow_shape(), flow_shape() != 0);
     return 1;
 }
 
@@ -639,6 +639,7 @@ int main(int argc, char** argv) {
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
         if (turn_every && draw_from && i > draw_from && i % turn_every == 0) filter_turn();
+        if (draw_from && getenv("MKD_RESIZE")) { int at = 0; float shape = 0; sscanf(getenv("MKD_RESIZE"), "%d,%f", &at, &shape); if (i == at) renderer_resize(shape); }      /* for tests: as if the window changed */
         if (draw_from && i >= draw_from && i + 1 < before && (!every || i % every == 0)) {       /* as in play: a picture for every tick */
             game_view(vp, lights, renderer_shape());
             if (in_arena) arena_camera(eye_matrix);
@@ -740,6 +741,7 @@ int main(int argc, char** argv) {
             if (quitting) break;
             if (fighting) show_mouse();
             stepped = SDL_GetTicksNS(); moved = ticks - moved;
+            if (!ON_TV) renderer_follow_window();
             if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
             if (in_arena) arena_camera(eye_matrix);
             if (in_arena) arena_update(eye_matrix);
