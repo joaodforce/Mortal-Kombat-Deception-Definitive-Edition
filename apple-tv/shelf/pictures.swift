@@ -14,7 +14,7 @@ let shots = [
     Shot(name: "versus", tick: 420, options: ["--fight", "SCORPION", "SUB-ZERO", "--arena", "data/dragonmountain.ssf"], part: (0.17, 0.21, 0.66), stops: 0.5),
     Shot(name: "konquest", tick: 800, options: ["--screen", "12"], part: (0.01, 0.175, 0.64), stops: 0.4),
     Shot(name: "chess", tick: 900, options: ["--screen", "8"], part: (0.16, 0.10, 0.70), stops: 0.3),
-    Shot(name: "puzzle", tick: 720, options: ["--screen", "9", "--input", "any22"], part: (0.14, 0.18, 0.62), stops: 0.3),
+    Shot(name: "puzzle", tick: 1680, options: ["--screen", "9", "--input", "any22"], part: (0.03, 0.05, 0.94), stops: 1.0),
     Shot(name: "krypt", tick: 420, options: ["--screen", "11"], part: (0.30, 0.22, 0.60), stops: 1.6),
 ]
 let width = 1680.0, height = 945.0      // as large as the home screen shows them on a 4K television
