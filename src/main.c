@@ -503,7 +503,7 @@ int main(int argc, char** argv) {
         static char inside[1024];
         snprintf(inside, sizeof inside, "%s/%s", getenv("TMPDIR"), shot); shot = inside;
     }
-    if (!shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
+    if (!ON_TV && !shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
         fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
     }
     if (one == 0 && !file && !second && !select) { select = 1; begin = 0; }      /* just the game */

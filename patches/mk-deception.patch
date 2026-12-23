@@ -5158,7 +5158,7 @@ index dcf701a0..c8b08579 100644
 +OUTLIVES StorageDevice storage_status[STORAGE_MAX_DEVICES];
 +OUTLIVES ProfileUnlockSummary gp_data;
 diff --git a/src/game/menu.c b/src/game/menu.c
-index c3c33b3b..ee7e2272 100644
+index c3c33b3b..3a1d9ced 100644
 --- a/src/game/menu.c
 +++ b/src/game/menu.c
 @@ -1,3 +1,4 @@
@@ -5166,17 +5166,19 @@ index c3c33b3b..ee7e2272 100644
  #include "game/menu.h"
  
  #include "game/attract.h"
-@@ -33,6 +34,9 @@
+@@ -33,6 +34,11 @@
  #include "platform/disc_error.h"
  #include "game/krypt.h"
  #include "game/konquest.h"
 +#ifdef MKD_NATIVE
 +#include "saves.h"
++int shortcut_before_menu(void);      /* src/shortcut.c */
++void shortcut_at_menu(void);
 +#endif
  
  struct SoundtrackTitleEntry {
      const char* meta;
-@@ -88,13 +92,16 @@ static int progressive_scan_on;
+@@ -88,13 +94,16 @@ static int progressive_scan_on;
  int need_to_reload_systemart;
  int lan_networking_selected;
  int target_game_mode;
@@ -5194,7 +5196,7 @@ index c3c33b3b..ee7e2272 100644
  
  static ModeSelectPortrait portrait_list[] = {
      { "msel_goro.sec", 0x1E },
-@@ -606,7 +613,10 @@ static void cconfig_set_default(int player) {
+@@ -606,7 +615,10 @@ static void cconfig_set_default(int player) {
      }
  }
  
@@ -5206,7 +5208,7 @@ index c3c33b3b..ee7e2272 100644
      PlyrInfo* p1;
      PlyrInfo* p2;
      struct ControllerConfigPdata* pdata;
-@@ -707,7 +717,10 @@ static float p_version_code(void) {
+@@ -707,7 +719,10 @@ static float p_version_code(void) {
      return -1.0f;
  }
  
@@ -5218,7 +5220,7 @@ index c3c33b3b..ee7e2272 100644
      GameSettings saved_settings;
      struct VersionCodePdata* version_pdata;
      struct OptionsSoundPdata* sound_pdata;
-@@ -1071,6 +1084,9 @@ float p_main_menu(void) {
+@@ -1071,6 +1086,9 @@ float p_main_menu(void) {
      }
  
      check_for_2_profile_in_main();
@@ -5228,7 +5230,32 @@ index c3c33b3b..ee7e2272 100644
  
      set_mode_of_play(0xD);
      push_game_state(9);
-@@ -1178,6 +1194,11 @@ float p_main_menu(void) {
+@@ -1087,6 +1105,9 @@ float p_main_menu(void) {
+     init_plyr_info_struct(p2);
+     init_bet_info_struct();
+ 
++#ifdef MKD_NATIVE
++    if (shortcut_before_menu() == 0) {
++#endif
+     setup_sound_banks(1);
+     wait_for_sound_banks_to_load();
+     unload_section_slot(0x90046);
+@@ -1098,8 +1119,14 @@ float p_main_menu(void) {
+ 
+     enable_main_menu_timeout();
+     target_game_mode = MENU_TARGET_IDLE;
++#ifdef MKD_NATIVE
++    }
++#endif
+ 
+     for (;;) {
++#ifdef MKD_NATIVE
++        shortcut_at_menu();
++#endif
+         mode = target_game_mode;
+         if (mode != MENU_TARGET_IDLE) {
+             pop_game_state();
+@@ -1178,6 +1205,11 @@ float p_main_menu(void) {
              case 5:
                  gamelogic_jump(6, p_main_menu);
                  break;
