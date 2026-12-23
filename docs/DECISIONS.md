@@ -201,6 +201,8 @@ Flat effects such as sparks turn to face the camera. They look up where it is in
 
 A script can hide a fighter, as when the statue in Golden Desert lands on them. `src/stage.c` passes that on to the renderer.
 
+Jade's boomerang and Ashrah's wooden doll are models with a single bone that the game never sets up. RenderWare then draws the model as one stiff piece, and so does `src/arena.c`; for a while it left them out.
+
 ## The PS2's lighter picture
 
 The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Deep Blacks in Game Options, Video leaves it out.
