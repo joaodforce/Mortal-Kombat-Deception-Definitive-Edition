@@ -191,6 +191,14 @@ Drawn weapons reflect a small picture with two bright bands. The PS2 always comp
 
 `src/msl.c` follows the rules of Midway's sound library, and the game's own code decides what to play. The sounds stay in the disc's compressed format until they are played. Numbers in the C code are the GameCube's and are translated; numbers in the PS2 disc's scripts are its own. `tools/sounds.py` finds most translations by name; the arenas' music is in one bank on the GameCube and one for each arena on the PS2, so those are matched by their order. The GameCube also keeps the music of character select, Puzzle Kombat and the Dragon King's fight together in one bank that the PS2 does not have. There, each is in the bank of its own part of the game. Yin Yang Island's C code asks for its music that way: one tune by day, one in the dark.
 
+## Weapon trails
+
+The PS2 shows a trail's picture at full strength from its first moment to its last. The script fades the trail in and out, but the PS2's trail models take neither light nor material colour, so the fade changes nothing there. Only the GameCube's models fade, which left our trails at a third of their strength. The picture is multiplied by its own alpha and then added to the scene; without the alpha the flames of Scorpion's sword come out too red and too bright. Checked with the material in the PS2 version's memory and with its pictures of the same swings.
+
+## Lightning on the Sky Temple
+
+Each stroke lights up the whole place. The arena's script turns its lamps up (`bgnd_light_set_color`) and swaps the floor's second layer for one with the pillars' shadows. Our lamps are not RenderWare's, so the call has to be passed on to them (`native_lamp_color` in `src/arena.c`), and a second layer is looked up every tick like the first. The floor then reaches the PS2's brightness, about twice the usual. The bolts and the flames in the bowls already had the PS2's colours.
+
 ## Glows from hits and projectiles
 
 There are at most two at a time, as in the original; a third puts out the oldest. Colour, reach and place come from the fighter's script. On scenery the light weakens with distance from each vertex. On a fighter it has one strength for the whole body, and the arena's own lamps are dimmed by up to half while it lasts. That rule is in the GameCube source, and pictures of an ice ball arriving on the PS2 version fit it. The ice ball itself is lit by nothing: only its painted colours count.
@@ -205,7 +213,7 @@ Which lamps and fog reach an object follows its `light_flags`, as in the origina
 
 ## Moving scenery, blood and flat effects
 
-The GameCube program starts several small services once, between its menus and a fight. The port starts fights its own way, so each has to be started by hand: pictures that scroll across scenery, such as clouds, water and flames, blood that stays on the floor, and the zones that set off a death trap. `prepare_arena_effects` and `start_uv_scroll_proc` do this.
+The GameCube program starts several small services once, between its menus and a fight. The port starts fights its own way, so each has to be started by hand: pictures that scroll across scenery, such as clouds, water and flames, blood that stays on the floor, and the zones that set off a death trap. `prepare_arena_effects` and `start_uv_scroll_proc` do this. The Slaughterhouse's grinder is started by the game's own code, but the camera that follows it has another number in the PS2's script than in the GameCube's, so the port looks it up by name. We compared the script numbers of all arenas: only the Slaughterhouse's differ.
 
 Flat effects such as sparks turn to face the camera. They look up where it is in RenderWare's frame, which has to be marked as changed whenever a finishing move places the camera directly.
 
@@ -217,6 +225,19 @@ Jade's boomerang and Ashrah's wooden doll are models with a single bone that the
 
 The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Deep Blacks in Game Options, Video leaves it out.
 
+The PS2 also keeps only 5 bits per colour, and dropping the rest makes every shade about 4 out of 255 darker. We draw with full precision, so for a while our picture was that much too light everywhere, and its colours paler. `level` in `src/renderer.c` now takes it off. In the same view of the Sky Temple's lower stage, the dark shades that fill most of the picture are the PS2's.
+
+## CRT look
+
+João compared the port with a real PS2 on a CRT: our colours were muted, and fire and lightning hardly glowed. In the same arena the PS2 sends out the same dark picture as we draw, so it is the television that makes it vivid. CRT Look in Game Options, Video does what the television does, from Off in steps of 10% to 100%.
+
+- **Brighter middle shades and stronger colours.** This is most of what João's recording of the CRT shows: the floor of the Beetle Lair is middle grey instead of nearly black, and its banners are a strong red. Black and white stay as they are, and hues are kept. At 100% the picture comes near the recording, judged by eye; a phone's camera changes shades too, so it cannot be measured exactly.
+- **A tube's darker shadows.** We work out the light a tube would give (a power of 2.4) before that. Without HDR, a screen darkens shadows itself, so only the difference is added.
+- **A little glow.** Only really bright places, such as fire and lightning, light up what is around them, worked out on a picture a quarter as large (`tube_glow` in `src/renderer.c`). The first version let everything glow, and João found that it looked greasy and blurred.
+- **It starts at 20%** on a Mac and a PC. On the Apple TV it starts off, as some arenas leave little time to spare there and its cost is not measured yet.
+- There are no scan lines and no softening.
+- It takes about 1 ms more per picture at 4K on a MacBook Air, and 0.3 to 0.5 ms at 1920x1080 on a GTX 960.
+
 ## Texture filter
 
 The game's textures were drawn for a television, most of them 128 or 256 dots wide. On a sharp screen their edges show as steps. The graphics chip makes each texture twice as wide and high the first time it is drawn, by a method that follows edges, and sharpens it lightly (`finer` in `src/renderer.c`). A new dot never gets a colour outside those of its four neighbours before the sharpening.
@@ -227,6 +248,19 @@ The game's textures were drawn for a television, most of them 128 or 256 dots wi
 - **It is on from the start** on a Mac and a PC, and off on the Apple TV, where the cost is not measured yet. The settings keep "no choice yet" apart from ON and OFF, so this can change without overruling anyone.
 
 We also tried Real-ESRGAN, an AI model, on the 3,541 textures of fighters, arenas and Konquest. The result took 388 MB, could not be checked by eye, wiped away some of the grain of sand and stone, and was barely noticeable in play. So we dropped it.
+
+## HDR
+
+On a screen with room above white, HDR in Game Options, Video lets fire, sparks, sword trails, magic and the brightest highlights shine brighter than white. It is off by default. Turning it on opens a setup with seven strengths and an example of each. Everything else keeps its brightness and colour.
+
+- The original never went beyond white, so the port has to choose what shines. Nearly all its light effects are added to the picture instead of drawn over it, and what adds is light. The same rule covers all arenas and finishing moves, with no list to keep.
+- The picture is still mixed exactly as without HDR, in the same steps up to white. Its fourth channel, unused before, collects how much light was added at each dot, and what is drawn in front takes that away again. A picture that let the colours themselves go beyond white was tried and dropped: smoke in front of a fire then came out brighter than it should.
+- Only at the end does each dot get brighter, by that amount and by how bright it already is. So thin haze stays as it is, and the brightest dots approach the screen's limit without reaching it.
+- Added light alone left fire and weapon trails too modest, so flames, embers, lava, lightning and weapon trails shine several times stronger, Scorpion's flaming sword trail most of all. They are found by the names of their pictures (`glare_of` in `src/assets.c`).
+- The eyes of Scorpion, Sub-Zero and Smoke glow, in all of their costumes. Only the part of the head's picture that the eyes are painted on does (`give_eyes`), so nothing shows from behind or on the rest of the head. Without HDR they are as in the original.
+- Videos stay as they are. With HDR off, or on a screen without room above white, nothing here applies.
+- It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. 
+- SDL does not tell an Apple TV's HDR, and tvOS gives no usable brightness for the television. The port asks tvOS whether the television has HDR, and the setup asks the player to raise a square until it no longer stands out from the brightest white. The picture itself goes out the same way as on a Mac.
 
 ## One fix to the original picture
 
@@ -242,7 +276,7 @@ These are the game's own code. The menu engine reads the disc's screen files, so
   - Clouds and mist repeat further out, plain shades reach the edge, and painted scenery goes on in a mirror. On the options pages the building stands at the right edge, and the mountains and the lake go on to the left.
   - `Places` in `src/screens.cpp` says which picture does what, and `native_widen` in `src/sprites.c` does it.
   - Windows wider than 16:9 show the menus at 16:9 in the middle. The scenery would need too much mirroring to fill them.
-  - Fights, the opponent tower and the champion picture fill any width. Endings, title pages and Kontent's full pages stay 4:3, because each is one finished picture. Over a fight, the pause menu's dimming covers the full width.
+  - Fights, the opponent tower and the champion picture fill any width. Endings, title pages and Kontent's full pages stay 4:3, because each is one finished picture. An ending watched from Kontent is played on that wide page, in the middle, where the whole width of its picture shows, as in the original's widescreen mode. Over a fight, the pause menu's dimming covers the full width.
 - **Arcade mode** is the original's from the tower to the ending and the credits, with its difficulty steps, continue screen, clock and koins.
 - We compared one fight with an idle player against the PS2 version at the default difficulty. The computer took health at about the same pace: a quarter to a half in 40 seconds.
 - All 26 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
@@ -279,7 +313,7 @@ Game Options, Gameplay ends with four lines the original does not have. Reset pu
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
 
-The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds two lines: Deep Blacks, off by default, which leaves out the PS2's lighter picture, and [Texture Filter](#texture-filter).
+The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds four lines: Deep Blacks, off by default, which leaves out the PS2's lighter picture, [CRT Look](#crt-look), [Texture Filter](#texture-filter) and [HDR](#hdr).
 
 ### The arcade tower
 

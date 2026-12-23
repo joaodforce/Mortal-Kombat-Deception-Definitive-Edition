@@ -60,6 +60,8 @@ static SceneLights* scene_lights;
 /* The lamp that throws the fighters' shadows; arena scripts may move it (shadow.c in the game). */
 RwMatrix ShadowDirectionMatrix;
 float ShadowStrength;
+static int is_trail(const RwTexture* t) { size_t n = t ? strlen(t->name) : 0; return n > 6 && !strcasecmp(t->name + n - 6, "_trail"); }
+
 int UpdateShadowCameraLightSource(const float* angles) {
     YXZ_angles_to_MKMATRIX((const Vec*)angles, &ShadowDirectionMatrix);
     return 1;
@@ -605,6 +607,16 @@ static void publish_levels(void) {
     g_game_info.section = &section; g_game_info.misc = misc;
 }
 
+/* A script gives one of the place's lamps another colour, as each stroke of lightning does. The numbers are those load_light gives the lamps. */
+void native_lamp_color(int lamp, float red, float green, float blue) {
+    float color[3] = {red, green, blue};
+    if (scene_lights == 0) return;
+    if (lamp == 0x2005) { memcpy(scene_lights->color[0], color, 12); memcpy(scene_lights->shine_color, color, 12); }
+    else if (lamp == 0x2006) memcpy(scene_lights->color[1], color, 12);
+    else if (lamp == 0x2007) memcpy(scene_lights->scenery_color[0], color, 12);
+    else if (lamp == 0x2008) memcpy(scene_lights->scenery_shine_color, color, 12);
+}
+
 /* Lights that the game's code puts in place when the fight moves to another level. */
 void load_back_in_lights(LightDef** defs, MkPtr** which) {
     extern MkPtr *bgnd_light_list, *plyr_light_list;
@@ -895,6 +907,13 @@ void arena_update(const float eye[4][4]) {
                 m->materials[k].pixels = picture->unk04; m->materials[k].width = picture->unk0C; m->materials[k].height = picture->unk10;
                 m->materials[k].sampling = material->texture->filter_flags;
             }
+            if (m->materials[k].shadow && effects == 4) {       /* so does a second layer: lightning puts the pillars' shadows on the Sky Temple's floor */
+                RwTexture* layer = RpMatFXMaterialGetDualTexture(material);
+                if (layer && layer->raster) {
+                    m->materials[k].shadow = layer->raster->unk04; m->materials[k].shadow_width = layer->raster->unk0C; m->materials[k].shadow_height = layer->raster->unk10;
+                    m->materials[k].shadow_sampling = layer->filter_flags;
+                }
+            }
             if (m->scenery) {       /* scripts colour koins and portals */
                 float full = fminf(material->surface.diffuse, 1);
                 m->materials[k].color[0] = material->color.red / 255.0f * full;
@@ -904,7 +923,9 @@ void arena_update(const float eye[4][4]) {
                    (portals, koins, the beam), and 255 on houses, trees and moving pictures such as water, flames and the Nexus's sky */
                 m->materials[k].full_at_255 = in_konquest && (MK_MATERIAL_PLUGIN(material)->flags & 0x10000000 || (!m->sky && atomic->geometry->flags & 0x20 && !(plug->flags & 0x800)));
                 m->materials[k].unlit = in_konquest && !m->sky && !(atomic->geometry->flags & 0x20);
-            } else if (m->blend_from == 2) {        /* trails fade by their colour */
+            } else if (m->blend_from == 2 && is_trail(material->texture)) {      /* the PS2's models of trails take no light and no colour: at full strength from the first moment to the last, whatever the script fades */
+                m->materials[k].color[0] = m->materials[k].color[1] = m->materials[k].color[2] = 1;
+            } else if (m->blend_from == 2) {        /* others fade by their colour */
                 m->materials[k].color[0] = material->color.red / 255.0f;
                 m->materials[k].color[1] = material->color.green / 255.0f;
                 m->materials[k].color[2] = material->color.blue / 255.0f;

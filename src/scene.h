@@ -19,6 +19,9 @@ typedef struct SceneMaterial {
     const unsigned char* mirror;    /* a picture reflected instead of the round highlight, such as ice */
     int mirror_width, mirror_height, iced;     /* iced: all over, not only where the picture is glossy */
     float slide[4];                 /* how far moving textures have scrolled */
+    float glare;                    /* HDR: shines by itself, this many times as strong as added light does; flames, lava, weapon trails */
+    float eyes[4], gaze[4];         /* HDR: the part of the picture that eyes are painted on (from u, v to u, v), their colour, and how strong */
+    int only_red;                   /* of that part, only what is red */
     int unlit, full_at_255;         /* scenery: only the colours painted on it; those have 255 as full strength and not 128 */
 } SceneMaterial;
 
@@ -167,7 +170,15 @@ void renderer_changed(const unsigned char* pixels);     /* a picture that was dr
 int renderer_save(const char* path);
 void renderer_filter(int on);           /* the textures twice as fine, or as they are; at any time */
 void renderer_say(const char* words);
+int renderer_knows_room(void);      /* whether the screen says how much brighter than white it gets; hdr_room() is what the player says */
+int renderer_bright(void);          /* HDR is on, and the screen has it */
+void renderer_hdr_square(float level);      /* the setup's square of this brightness in the brightest white; 0: none */
+float hdr_room(void), hdr_glow(void);       /* hdrsetup.c */
+void hdr_setup_open(void), hdr_setup_draw(void), native_menu_layer(int on);
+unsigned int hdr_setup(unsigned int held);
+void renderer_hdr(float strength);     /* light brighter than white where the screen has room for it; 0: none */
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
+void renderer_crt(float strength);     /* the shades, colours and glow of a television with a tube: 0 for none, 1 for all of it */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);
 void renderer_narrow(float widest);     /* a wider window shows the picture in its middle, this wide for its height; 0: all of it */

@@ -456,6 +456,10 @@ protected:
     LineCopy(SEScreen_t* s, unsigned int was, unsigned int number, const char* was_name, const char* name) : screen(s), was(was), number(number), was_name(was_name), name(name) { if (s->animScenes) first_scene = s->animScenes->count; }
 };
 
+enum { CRT_LOOK = 0x3725, CRT_STEPS = 0x37DE };
+static const struct { unsigned int number; const char *name, *text; } video_options[] = {{CRT_LOOK, "CRT_LOOK", "CRT LOOK"}, {0x3717, "TEXTURE_FILTER", "TEXTURE FILTER"}, {0x3724, "HDR", "HDR"}};
+enum { VIDEO_OPTIONS = sizeof video_options / sizeof *video_options };
+
 /* A line of our own in Game Options, Gameplay: a copy of the DEATH TRAPS line, which is ON or OFF too, put below the last
    one, with its reflection in the water. What was read is left as it is where nothing matches. */
 class ExtraOption : LineCopy {
@@ -473,8 +477,8 @@ class ExtraOption : LineCopy {
 public:
     enum { FIRST = 0x332C, LAST = 0x3333 };
     /* The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's place. None of
-       it means anything here. Its WIDESCREEN line, which is ON or OFF, becomes DEEP BLACKS, at the top, and a copy below it
-       TEXTURE FILTER. The copy stands for what was progressive scan's number. */
+       it means anything here. Its WIDESCREEN line, which is ON or OFF, becomes DEEP BLACKS, at the top, and copies below it
+       the others. TEXTURE FILTER stands for what was progressive scan's number; the numbers after it are our own. */
     static void video_page(SEScreen_t* s) {
         enum { WIDESCREEN = 0x3716, TOP = 98, SET_FOCUS = 0x3E8 };
         for (int water = 0; water < 2; water++) {
@@ -493,17 +497,20 @@ public:
             if (water) continue;
             line->flags |= kObjectFlagVisible | kObjectFlagEnabled;      /* the GameCube disc has the line but does not show it */
             line->transform->translation.y = TOP;
-            ExtraOption filter(s, line, parent);
+            SEObject_t* last = line;
+            for (int i = 0; i < VIDEO_OPTIONS; i++) ExtraOption(s, line, parent, &last, video_options[i].number, video_options[i].name);
             rename(line, "WIDESCREEN", "DEEP_BLACKS");
         }
     }
-    ExtraOption(SEScreen_t* s, SEObject_t* like, SEObject_t* parent) : LineCopy(s, 0x3716, 0x3717, "WIDESCREEN", "TEXTURE_FILTER") {
+    ExtraOption(SEScreen_t* s, SEObject_t* like, SEObject_t* parent, SEObject_t** last, unsigned int number, const char* name) : LineCopy(s, 0x3716, number, "WIDESCREEN", name) {
         if (s->animScenes == 0) return;
         SEObject_t* added = (SEObject_t*)copy((SEBaseElement_t*)like);
         wire();
-        added->transform->translation.y += 29;
+        if (number == CRT_LOOK) added->classInfo->params->attributes[1]->value = CRT_STEPS;       /* the words to choose from */
+        added->transform->translation.y = (*last)->transform->translation.y + 29;
         parent->children = with(parent->children, (SEBaseElement_t*)added); join(like, added); show_again(s->objects, like, added);
-        lead(added, UP, like); lead(added, DOWN, like); lead(like, UP, added); lead(like, DOWN, added);
+        lead(added, UP, *last); lead(added, DOWN, like); lead(like, UP, added); lead(*last, DOWN, added);
+        *last = added;
         keep_scenes();
     }
     static void rename(SEObject_t* in, const char* from, const char* to) {
@@ -721,7 +728,7 @@ extern "C" void native_menu_line_chosen(const void* line) { option_list.chosen((
 
 extern "C" char* extra_option_text(const char* name) {
     if (!strcmp(name, "DEEP_BLACKS")) return (char*)"DEEP BLACKS";
-    if (!strcmp(name, "TEXTURE_FILTER")) return (char*)"TEXTURE FILTER";
+    for (int i = 0; i < VIDEO_OPTIONS; i++) if (!strcmp(name, video_options[i].name)) return (char*)video_options[i].text;
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;

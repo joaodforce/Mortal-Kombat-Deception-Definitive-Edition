@@ -382,6 +382,25 @@ static void game_view(float vp[4][4], SceneLights* lights, float shape) {
     float eye[4][4] = {{0}}, window[2];
     fight_camera(eye, window);
     if (getenv("MKD_EYE")) for (int i = 0; i < 4; i++) printf("eye %g %g %g window %g %g\n", eye[i][0], eye[i][1], eye[i][2], window[0], window[1]);
+    if (getenv("MKD_FACE")) {        /* for tests: side,distance,half height of the view,turn,lift: close to a fighter's head */
+        int side = 0; float away = 1, half = 0.2f, turned = 0, lift = 0;
+        sscanf(getenv("MKD_FACE"), "%d,%f,%f,%f,%f", &side, &away, &half, &turned, &lift);
+        SceneModel* p = stage_model(side);
+        if (p) {
+            float top[3] = {0, -99, 0}, a = turned * 0.0174533f;
+            for (unsigned v = 0; v < p->mesh->vertex_count; v++) {
+                NativeVertex* q = &p->mesh->vertices[v]; float m[3] = {0}, at[3];
+                for (int w = 0; w < 3; w++) for (int k = 0; k < 3; k++) m[k] += q->weight[w] * (q->pos[0] * p->bones[q->bone[w]][0][k] + q->pos[1] * p->bones[q->bone[w]][1][k] + q->pos[2] * p->bones[q->bone[w]][2][k] + p->bones[q->bone[w]][3][k]);
+                for (int k = 0; k < 3; k++) at[k] = m[0] * p->world[0][k] + m[1] * p->world[1][k] + m[2] * p->world[2][k] + p->world[3][k];
+                if (at[1] > top[1]) memcpy(top, at, 12);
+            }
+            float* z = p->world[2]; float f[3] = {-(z[0] * cosf(a) + z[2] * sinf(a)), 0, -(z[2] * cosf(a) - z[0] * sinf(a))};
+            float r[3] = {f[2], 0, -f[0]};
+            memcpy(eye[0], r, 12); eye[1][0] = 0; eye[1][1] = 1; eye[1][2] = 0; memcpy(eye[2], f, 12);
+            for (int k = 0; k < 3; k++) eye[3][k] = top[k] - f[k] * away; eye[3][1] += lift - 0.12f;
+            window[1] = half / away;
+        }
+    }
     window[0] = window[1] * shape;
     look_through(eye, window, vp, lights);
     memcpy(viewed, vp, sizeof viewed);
@@ -420,8 +439,10 @@ static bool SDLCALL leaving(void* user, SDL_Event* e) {
 }
 
 int deep_blacks;        /* asked for at the start; else the Video page says */
+float hdr_asked;        /* and for HDR, how strong */
+int crt_asked = -1;     /* the same for the CRT look, in percent */
 int filter_asked;       /* the same for the texture filter */
-int filter_at_first = !ON_TV;    /* until someone chooses; what it costs an Apple TV is not measured yet */
+int filter_at_first = !ON_TV, crt_at_first = ON_TV ? 0 : 2;    /* until someone chooses; what they cost an Apple TV is not measured yet */
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
@@ -449,6 +470,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--lit-finishers")) { finishers_go_dark = 0; continue; }
         else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(deep_blacks = 1); continue; }
+        else if (!strcmp(argv[i], "--crt")) renderer_crt((crt_asked = atoi(v)) / 100.0f);
         else if (!strcmp(argv[i], "--texture-filter")) { filter_asked = 1; filter = atoi(v) != 0; }
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;
@@ -456,6 +478,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--cpu")) computer = atoi(v);
         else if (!strcmp(argv[i], "--skill")) hard = atoi(v);
         else if (!strcmp(argv[i], "--report")) report = atoi(v);
+        else if (!strcmp(argv[i], "--hdr")) renderer_hdr(hdr_asked = atof(v));
         else if (!strcmp(argv[i], "--shot")) shot = v;
         else if (!strcmp(argv[i], "--every")) every = atoi(v);
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);

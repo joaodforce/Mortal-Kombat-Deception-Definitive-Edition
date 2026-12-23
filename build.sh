@@ -11,7 +11,7 @@ if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsew
   LIBS+=" -Wl,--image-base=0x400000,--disable-dynamicbase,--disable-high-entropy-va -Xlinker --stack=8388608,8388608 -mwindows"       # every address in 32 bits, see compat/runtime/wide.h; the whole stack is there from the start, because without probes a function with much on it steps over the page that makes it grow
 elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, because it also signs the app
   OBJ+=-appletv; CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; WINFLAGS=()
-  SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3 -framework CoreFoundation"      # stubs.py would make placeholders for what is not named here
+  SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3 -framework CoreFoundation -framework Foundation -framework AVFoundation"      # stubs.py would make placeholders for what is not named here
 else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main"; WINFLAGS=(); fi       # the game's own C++ new and delete must stay its own: seen from outside, they would replace the system's
 [[ $TARGET = appletv ]] && LIBS+=" -lcompression"
 if [[ -n ${MKD_ICLOUD:-} ]]; then OBJ+=-icloud; LIBS+=" -framework Foundation -framework CoreFoundation"; ICLOUD=(-DMKD_ICLOUD=1); else ICLOUD=(); fi     # saves are shared through iCloud; the app must be signed for it, see mac-app/
@@ -28,6 +28,7 @@ SRC=(${SRC:#src/snapshot.c}); HOST+=(src/snapshot.c)
 print -l $SRC | xargs -P 8 -I{} ./compile.sh {} $F
 
 for f in $HOST; do $=CC -c -g -O2 $=SAN $WINFLAGS -Wall $=SDL -Isrc -D$DISC=1 $ICLOUD $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
+[[ $TARGET != appletv ]] || $=CC -c -g -O2 -fobjc-arc -Wall src/tvhdr.m -o $OBJ/src_tvhdr.o || { echo FAIL tvhdr; echo tvhdr >> $failed; }
 [[ -z $ICLOUD ]] || $=CC -c -g -O2 -fobjc-arc -Wall $=SDL -Isrc src/icloud.m -o $OBJ/src_icloud.o || { echo FAIL icloud; echo icloud >> $failed; }
 if [[ -s $failed ]]; then echo "not linked"; exit 1; fi
 grep -l "implicit-function\|int-conversion\|error:" $OBJ/*.log

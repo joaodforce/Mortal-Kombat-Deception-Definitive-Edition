@@ -143,9 +143,12 @@ void filter_turn(void) {
 
 /* Between ticks, when no process is running. */
 void flow_step(void) {
-    extern int deep_blacks, filter_asked;
+    extern int deep_blacks, filter_asked, crt_asked;
+    extern float hdr_asked;
     Kept k;
     renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
+    if (crt_asked < 0) renderer_crt(get_crt_look() / 10.0f);
+    renderer_hdr(hdr_asked > 0 ? hdr_asked : hdr_glow());
     if (!filter_asked) renderer_filter(get_texture_filter());
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0) return;
