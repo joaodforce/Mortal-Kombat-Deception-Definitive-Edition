@@ -446,6 +446,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--select")) { select = 1; begin = 2; continue; }        /* against the computer */
         else if (!strcmp(argv[i], "--versus")) { select = 1; begin = 3; continue; }        /* two people */
         else if (!strcmp(argv[i], "--screen")) { select = 1; begin = atoi(v); }
+        else if (!strcmp(argv[i], "--mode")) { select = 1; begin = 0; if (!shortcut_take(v)) { fprintf(stderr, "no such mode: %s\n", v); return 2; } }      /* as from an Apple TV's Top Shelf */
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--lit-finishers")) { finishers_go_dark = 0; continue; }
         else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(deep_blacks = 1); continue; }
@@ -583,10 +584,12 @@ int main(int argc, char** argv) {
         int ticks = 0, pictures = 0, late = 0, uneven = 0, moved = 1;
         float longest = 0, spent[3] = {0}, most[3] = {0};
         for (int run = 1; run;) {
+            static int back;
             SDL_Event e;
             if (window_test) { static int last_turn; if (turn_every && ticks / turn_every > last_turn) { last_turn = ticks / turn_every; filter_turn(); } pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
                 plug(&e); press(&e); point(&e);
+                if (ON_TV && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) back = 0;      /* an address from the Top Shelf */
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) filter_turn();
                 if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
                 if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
@@ -596,7 +599,6 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_EVENT_MOUSE_WHEEL) distance = SDL_clamp(distance * (1 - e.wheel.y * 0.05f), 0.8f, 12);
             }
             if (SDL_GetAtomicInt(&away)) { SDL_WaitEventTimeout(0, 100); last = SDL_GetTicksNS(); continue; }
-            static int back;
             if (SDL_SetAtomicInt(&was_away, 0) && fighting && !menu_running() && !fight_paused()) back = 300;      /* come back to a paused fight; the game only pauses once the fighters stand ready */
             Uint64 now = SDL_GetTicksNS(), stepped, gathered;
             float step = SDL_min(steady((now - last) / 1e9f) * 60, 4);
