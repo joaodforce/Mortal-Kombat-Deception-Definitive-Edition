@@ -276,7 +276,7 @@ int renderer_start(int w, int h, int show_window) {
     gpu = SDL_CreateGPUDevice(SHADERS, getenv("MKD_GPU_DEBUG") != 0, 0);
     if (gpu == 0) return fail("graphics device");
     if (show_window) {
-        window = SDL_CreateWindow("Mortal Kombat: Deception (native prototype)", 1280, 720,
+        window = SDL_CreateWindow("Mortal Kombat: Deception", 1280, 720,
                                   SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (show_window == 2 ? SDL_WINDOW_HIDDEN : 0));
         if (window == 0 || !SDL_ClaimWindowForGPUDevice(gpu, window)) return fail("window");
     }
