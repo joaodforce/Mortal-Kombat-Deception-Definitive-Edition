@@ -8293,7 +8293,7 @@ index 7f00a1e8..a6c99368 100644
      g_game_info.feature_flags_word = 0;
      atm_reset_current_page(0);
 diff --git a/src/runtime/script_functions.c b/src/runtime/script_functions.c
-index f4c15883..397ff079 100644
+index f4c15883..2e478d66 100644
 --- a/src/runtime/script_functions.c
 +++ b/src/runtime/script_functions.c
 @@ -1,3 +1,6 @@
@@ -8443,6 +8443,43 @@ index f4c15883..397ff079 100644
  }
  
  static void _yinyang_stop_lensflare(void) {
+@@ -8197,11 +8226,17 @@ static void _npc_switch_camera_focus(void) {
+     npc_switch_camera_focus(current_args->slots[0].i);
+ }
+ 
++#ifdef MKD_GAMECUBE
++#define NPC_FLAGS(f) __builtin_bitreverse32(f)      /* the console counted a word's flags from the other end */
++#else
++#define NPC_FLAGS(f) (f)
++#endif
++
+ static void _npc_at_waypoint_set_flags(void) {
+     struct ScriptRawArgs* args;
+ 
+     args = current_args;
+-    npc_at_waypoint_set_flags(args->slots[0].i, args->slots[1].i);
++    npc_at_waypoint_set_flags(NPC_FLAGS(args->slots[0].i), args->slots[1].i);
+ }
+ 
+ static void _kill_dynamic_pui(void) {
+@@ -8447,7 +8482,7 @@ static void _npc_set_his_flags(void) {
+     struct ScriptRawArgs* args;
+ 
+     args = current_args;
+-    npc_set_his_flags(args->slots[0].pointer, args->slots[1].i, args->slots[2].i);
++    npc_set_his_flags(args->slots[0].pointer, NPC_FLAGS(args->slots[1].i), args->slots[2].i);
+ }
+ 
+ static void _npc_ignore_his_events(void) {
+@@ -8465,7 +8500,7 @@ static void _npc_set_flags(void) {
+     struct ScriptRawArgs* args;
+ 
+     args = current_args;
+-    npc_set_flags(args->slots[0].i, args->slots[1].i);
++    npc_set_flags(NPC_FLAGS(args->slots[0].i), args->slots[1].i);
+ }
+ 
+ static void _npc_enable_event(void) {
 diff --git a/src/runtime/utils.c b/src/runtime/utils.c
 index 0990f54e..ecdf07b9 100644
 --- a/src/runtime/utils.c

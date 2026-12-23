@@ -220,12 +220,22 @@ static int koffins(u8* s, uint32_t size) {
     return 1;
 }
 
+/* What Konquest's chests unlock: as many of the same rows as count on from one, then their texts. */
+static int chests(u8* s, uint32_t size) {
+    uint32_t n = 0;
+    while ((n + 1) * KOFFIN <= size && big(s + n * KOFFIN + 8) == n + 1) n++;
+    for (uint32_t i = 0; i < n; i++) if (big(s + i * KOFFIN + 20) >= size - n * KOFFIN || big(s + i * KOFFIN + 36) >= size - n * KOFFIN) return 0;
+    words(s, s + n * KOFFIN);
+    return n > 0;
+}
+
 enum { MAGIC = 0x53454320 };
 static void section(u8* s, uint32_t size) {
     if (size >= 28 && big(s) != MAGIC && (!strcmp(file_name, "krypt.ssf") || !strcmp(file_name, "galleryart.ssf"))) {
-        if (!koffins(s, size) && size > KOFFINS * KOFFIN) complain("is not a list of koffins", "a section");
-        return;         /* the smaller ones list Konquest's items, which nothing reads yet */
+        if (!koffins(s, size) && !chests(s, size)) complain("is not a list of koffins", "a section");
+        return;
     }
+    if (size >= 28 && big(s) != MAGIC && !strncmp(file_name, "kon_", 4) && chests(s, size)) return;
     if (size < 28 || big(s) != MAGIC) { complain("is not a list of items", "a section"); return; }
     uint32_t count = big(s + 16);
     if (28 + (size_t)count * 16 > size) { complain("has items outside of it", "a section"); return; }
@@ -240,7 +250,7 @@ static void section(u8* s, uint32_t size) {
         case 2: case 3: if (n > 9u + p[0]) words(p + 1 + p[0], p + 9 + p[0]); break;     /* a name, then the size it is shown in */
         case 4: model(p, n, name); break;
         case 5: animation(p, n, name); break;
-        case 1: case 6: case 8: words(p, p + n); break;
+        case 1: case 6: case 8: case 9: words(p, p + n); break;
         case 7: if (strstr(name, "_MET")) words(p + 32, p + n);
             else if (!strcmp(name, "SCREEN")) screens(p, n, name); else if (strcmp(name, "STRINGS")) complain("is not converted yet", name); break;
         default: complain("is of an unknown kind", name);

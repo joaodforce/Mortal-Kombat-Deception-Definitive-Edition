@@ -178,6 +178,8 @@ unsigned int tour_buttons(void) {
     static int free_for;
     extern MkProc* find_mkproc_pid(int);
     if (find_mkproc_pid(0x9002) || find_mkproc_pid(0xA028) || g_game_info.flag_bits.controllers_disabled || g_game_info.pads[0].flag_bits.disabled) now[3] = -1;      /* a question, a journey, a scene */
+    static int waits; waits = free_for > 10 || now[3] > 0 ? 0 : waits + 1;
+    if (waits > 1000) { if (waits > 1100) waits = 0; return PAD_DOWN; }      /* a text that comes again while he stands there: he walks away */
     if (now[3] != 0) free_for = 0;
     if (now[3] != 0) return beat % 24 < 4 ? PAD_3 : 0;     /* somebody speaks */
     static int without; without = o->visible ? 0 : without + 1;     /* sometimes he has to find out by himself */
