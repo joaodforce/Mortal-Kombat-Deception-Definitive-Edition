@@ -352,8 +352,23 @@ Profiles and options are saved when the original saves them, with one change: af
 
 - The game still thinks it writes to a memory card with room for eight profiles, as on the PS2. Behind it is one file of about 12 KB, `profiles.mkd`, in the folder the system gives programs for this: `~/Library/Application Support/Mortal Kombat Deception Definitive Edition` on a Mac, `%APPDATA%` on Windows. With either disc the file is the same.
 - Each save writes a new file first and keeps the one before as `profiles.mkd.old`. A damaged file is put aside and the older one is used.
-- An Apple TV gives apps no lasting files, so there the same data goes into the app's settings, which may hold 500 KB.
+- An Apple TV gives apps no lasting files, so there the same data goes into the app's settings, which may hold 500 KB. Konquest's places in the file are mostly empty, but with eight profiles they would take all of that, so anything over 32 KB is compressed there.
 - We skip the screen that lists what was found on the memory cards at the start, because there is only one place to look.
+
+### Sharing saves
+
+A build made with `MKD_ICLOUD=1` shares profiles between a Mac and an Apple TV. It needs an app signed by a paid developer account, so it is off unless you ask for it, and everyone else's build stays as it was.
+
+- **Where.** iCloud's key-value store: 1 MB for each app, kept by the system, there without a connection. Two apps share it if they have the same `MKD_APP_ID` and team. Apple documents it for App Store apps.
+- **No device overwrites another's data.** That store keeps only the last thing written under a name, so each device writes under its own name and joins what it finds under the others' (`src/savesync.c`). Joining gives the same result in any order.
+- **What is joined how.** Wins and koins are counted for each device separately and added up. Koffins and unlocked things are open if they are open on any device. Icon, buttons and other choices are taken from the latest change.
+- **Konquest** is one story and cannot be added up. If one device had seen the other's story, the newer one stays. If both went on without knowing of each other, the later one stays and the other becomes a second profile, with everything that profile had then.
+- **Koins spent twice.** If two devices without a connection spend the same koins, the balance stops at zero and there is no debt.
+- **The first time** all devices' profiles are put together. Two with the same name are both kept, and one is shown with a number. With more than eight, the rest wait until a place is free. Each device keeps its file as it was before, as `profiles.mkd.alone`.
+- **Deleting** a profile deletes it on the other devices too, unless one of them has played with it in the meantime. Only deleting in the game counts: a lost or damaged file brings the profiles back from the others.
+- **When.** Other devices' changes come in at the start, in the main menu, and on the profile screens while nobody uses a profile. To the game it looks as if a memory card was put in again. Changes made here go out with every save.
+- **Options** stay on each device, because a television and a computer need different ones.
+- **Tested** with `tools/savesync_test.c`, which plays random games on up to four made-up devices, and with the whole game on several made-up devices: `MKD_SYNC=folder` uses a folder in place of iCloud, together with `MKD_SAVES`.
 
 ### Videos
 

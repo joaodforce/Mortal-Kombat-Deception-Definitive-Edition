@@ -95,6 +95,18 @@ Use your own team's ten letters and digits, and your Apple TV's name. With a pai
 
 You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. We have only tested this with a made-up remote so far.
 
+## Sharing saves through iCloud
+
+With a paid Apple developer account, the Mac and the Apple TV can share player profiles, with their koins, unlocks and Konquest. On the Mac this makes a signed app next to `scorpion`:
+
+```sh
+brew install xcodegen
+MKD_TEAM=ABCDE12345 mac-app/build.sh
+MKD_ICLOUD=1 MKD_TEAM=ABCDE12345 apple-tv/build.sh "Living Room"
+```
+
+Play with `MK Deception.app` from then on, and leave it next to the `data` folder. Both devices must use the same Apple account. Options stay separate on each device. [How profiles are joined](docs/DECISIONS.md#sharing-saves).
+
 ## Controls
 
 | | Player 1 | Player 2 | Controller |

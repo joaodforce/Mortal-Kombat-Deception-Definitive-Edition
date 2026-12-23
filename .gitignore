@@ -29,5 +29,8 @@ __pycache__/
 /apple-tv/out/
 /apple-tv/*.xcodeproj/
 /apple-tv/Info.plist
+/mac-app/out/
+/mac-app/*.xcodeproj/
+/mac-app/Info.plist
 *.app/
 *.mobileprovision

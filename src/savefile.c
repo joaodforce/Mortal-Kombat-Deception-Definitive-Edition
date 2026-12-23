@@ -1,45 +1,77 @@
 /* The one file with the players' profiles and settings, in the place the system gives programs for such things.
-   It is written anew each time and only then takes the old one's place, which is kept next to it. */
+   It is written anew each time and only then takes the old one's place, which is kept next to it.
+   Next to it is also what savesync.c has to remember, if the profiles are shared with other devices. */
 #include <SDL3/SDL.h>
 #ifdef SDL_PLATFORM_TVOS
 #include <CoreFoundation/CoreFoundation.h>
+#include <compression.h>
 #endif
 #include <stdio.h>
 #include <string.h>
 #include "host_data.h"
 #include "savefile.h"
+#include "savesync.h"
+#include "cloud.h"
 
 enum { SAVE_VERSION = 1, HEAD = 16 };
 static const char mark[8] = "MKDSAVE";
 static unsigned char* all;      /* the head, then what the game keeps */
 static size_t size;
 static char path[1024];
-static int broken;
+static int broken, recovered;       /* the file was damaged; what is here is the one before it */
 
 static Uint32 sum(const unsigned char* p, size_t n) { Uint32 h = 2166136261u; while (n--) h = (h ^ *p++) * 16777619u; return h; }
 
 #ifdef SDL_PLATFORM_TVOS
-/* An Apple TV may clear away an app's files at any time. Its settings stay, and have room for 500 KB. */
-static CFStringRef key(const char* file) { return SDL_strcmp(SDL_strrchr(file, '.'), ".old") ? CFSTR("profiles") : CFSTR("profiles before"); }
+/* An Apple TV may clear away an app's files at any time. Its settings stay, and have room for 500 KB. Konquest's places are
+   mostly empty and would take that much with eight profiles, so what is large is packed. */
+enum { LARGE = 32 << 10, MOST = 32 << 20 };
+static const char packed_mark[8] = "MKDPACK";
+static CFStringRef key(const char* file) {
+    const char* end = SDL_strrchr(file, '.');
+    return !SDL_strcmp(end, ".old") ? CFSTR("profiles before") : !SDL_strcmp(end, ".alone") ? CFSTR("profiles alone") : !SDL_strcmp(end, ".sync") ? CFSTR("sync") : CFSTR("profiles");
+}
 static void* load(const char* file, size_t* n) {
     CFDataRef d = CFPreferencesCopyAppValue(key(file), kCFPreferencesCurrentApplication);
-    void* to = 0;
-    if (d && CFGetTypeID(d) == CFDataGetTypeID() && (to = SDL_malloc((*n = CFDataGetLength(d)) + 1))) memcpy(to, CFDataGetBytePtr(d), *n);
+    unsigned char* to = 0;
+    if (d && CFGetTypeID(d) == CFDataGetTypeID()) {
+        const unsigned char* from = CFDataGetBytePtr(d);
+        Uint64 full;
+        *n = CFDataGetLength(d);
+        if (*n > 16 && !memcmp(from, packed_mark, 8)) {
+            memcpy(&full, from + 8, 8);
+            if (full <= MOST && (to = SDL_malloc(full + 1)) && compression_decode_buffer(to, full, from + 16, *n - 16, 0, COMPRESSION_ZLIB) != full) { SDL_free(to); to = 0; }
+            *n = full;
+        } else if ((to = SDL_malloc(*n + 1))) memcpy(to, from, *n);
+    }
     if (d) CFRelease(d);
     return to;
 }
+static int keep(const char* file, const void* what, size_t n) {
+    unsigned char* packed = n > LARGE ? SDL_malloc(n + 16) : 0;
+    size_t small = packed ? compression_encode_buffer(packed + 16, n, what, n, 0, COMPRESSION_ZLIB) : 0;
+    if (small) { Uint64 full = n; memcpy(packed, packed_mark, 8); memcpy(packed + 8, &full, 8); }
+    CFDataRef d = CFDataCreate(0, small ? packed : what, small ? small + 16 : n);
+    SDL_free(packed);
+    if (d == 0) return 0;
+    CFPreferencesSetAppValue(key(file), d, kCFPreferencesCurrentApplication);
+    CFRelease(d);
+    return CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+}
 static int store(const char* file) {
     CFPropertyListRef last = CFPreferencesCopyAppValue(key(file), kCFPreferencesCurrentApplication);
-    CFDataRef d = CFDataCreate(0, all, size);
     if (last && !broken) CFPreferencesSetAppValue(CFSTR("profiles before"), last, kCFPreferencesCurrentApplication);
-    CFPreferencesSetAppValue(key(file), d, kCFPreferencesCurrentApplication);
     if (last) CFRelease(last);
-    CFRelease(d);
     broken = 0;
-    return CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+    return keep(file, all, size);
 }
 #else
 static void* load(const char* file, size_t* n) { return SDL_LoadFile(file, n); }
+static int keep(const char* file, const void* what, size_t n) {
+    char fresh[1060];
+    snprintf(fresh, sizeof fresh, "%s.new", file);
+    return SDL_SaveFile(fresh, what, n) && SDL_RenamePath(fresh, file);
+}
 static int store(const char* file) {
     char fresh[1040], old[1040];
     snprintf(fresh, sizeof fresh, "%s.new", file); snprintf(old, sizeof old, "%s.old", file);
@@ -73,13 +105,111 @@ void save_open(int for_real) {
     if (got > 0) return;
     snprintf(old, sizeof old, "%s.old", path);
     if (got < 0) { fprintf(stderr, "%s is damaged; taking the one before it\n", path); broken = 1; }
-    read_all(old);
+    recovered = read_all(old) > 0;
 }
 
 int save_read(size_t from, void* to, size_t n) {
     if (all == 0 || HEAD + from + n > size) return 0;
     memcpy(to, all + HEAD + from, n);
     return 1;
+}
+
+static void seal(void) {
+    memcpy(all, mark, 8);
+    Uint32 told[2] = {SAVE_VERSION, sum(all + HEAD, size - HEAD)};
+    memcpy(all + 8, told, 8);
+}
+
+/* Sharing with other devices */
+static Sync* shared;
+static void* passed_on;         /* what the others were last given */
+static size_t passed_size;
+
+static unsigned char* image(void) {      /* with room for everything; the file ends where nothing more was ever saved */
+    unsigned char* p = SDL_calloc(1, SAVED);
+    if (p && all) memcpy(p, all + HEAD, SDL_min(size - HEAD, SAVED));
+    return p;
+}
+static Uint64 clock_now(void) { SDL_Time t; return SDL_GetCurrentTime(&t) ? SDL_NS_TO_SECONDS(t) : 0; }
+static int sync_keep(void) {
+    char file[1040];
+    size_t n;
+    void* data = sync_pack(shared, 0, &n);
+    snprintf(file, sizeof file, "%s.sync", path);
+    int kept = data && keep(file, data, n);
+    SDL_free(data);
+    if (!kept) fprintf(stderr, "cannot keep what is needed to share saves: %s\n", SDL_GetError());
+    return kept;
+}
+static void sync_pass_on(void) {
+    size_t n;
+    char name[32];
+    void* data = sync_pack(shared, 1, &n);
+    if (data == 0 || (passed_on && n == passed_size && memcmp(data, passed_on, n) == 0)) { SDL_free(data); return; }
+    snprintf(name, sizeof name, "saves.%016llx", (unsigned long long)sync_device(shared));
+    cloud_put(name, data, n);
+    SDL_free(passed_on); passed_on = data; passed_size = n;
+}
+static int joined;
+static void join_one(const void* data, size_t n) {
+    int new = sync_merge(shared, data, n);
+    if (new < 0) fprintf(stderr, "another device's saves are damaged or from a newer version of the game; leaving them alone\n");
+    joined |= new > 0;
+}
+
+/* The game asks for this where a console would notice that a memory card was put in, when no profile is in use.
+   1: other profiles are in the file now. EMPTY is what the game saves when there is nothing yet. */
+int save_news(const void* empty, size_t n) {
+    static int asked;
+    int started = 0;
+    if (!asked) {
+        char file[1040];
+        size_t kept_size;
+        asked = 1;
+        if (path[0] == 0 || !cloud_start()) return 0;
+        snprintf(file, sizeof file, "%s.sync", path);
+        void* kept = load(file, &kept_size);
+        shared = kept ? sync_unpack(kept, kept_size) : 0;
+        SDL_free(kept);
+        started = 1 + (shared == 0);
+        if (shared == 0) {
+            Uint64 device = (Uint64)SDL_rand_bits() << 32 ^ SDL_rand_bits() ^ SDL_GetPerformanceCounter() ^ clock_now() << 20;
+            shared = sync_new(device | 2);
+        }
+    }
+    if (shared == 0 || (!cloud_news() && !started)) return 0;
+    unsigned char* now = image();
+    if (now == 0) return 0;
+    if (all == 0) memcpy(now, empty, SDL_min(n, SAVED));
+    if (started == 1 && all && !recovered) sync_seen(shared, now, STARTING, clock_now());
+    joined = 0;
+    cloud_each(join_one);
+    if (started == 2 && all) sync_seen(shared, now, STARTING, clock_now());      /* nothing is known here yet, but the others may know these profiles */
+    int changed = sync_show(shared, now), done = 0;
+    if (changed) {
+        char file[1040];
+        void* before;
+        snprintf(file, sizeof file, "%s.alone", path);
+        before = all ? load(file, &(size_t){0}) : 0;
+        int safe = all == 0 || before || keep(file, all, size);        /* the first time, everything as it was stays next to it */
+        SDL_free(before);
+        size_t end = SAVED;
+        while (end > n && now[end - 1] == 0) end--;
+        end = SDL_max(end, all ? size - HEAD : 0);
+        unsigned char* fresh = safe ? SDL_malloc(HEAD + end) : 0;
+        if (fresh && sync_keep()) {         /* first this, then the profiles: sync_seen can tell when only one was done */
+            memcpy(fresh + HEAD, now, end);
+            SDL_free(all); all = fresh; size = HEAD + end;
+            seal();
+            done = store(path);
+            if (!done) fprintf(stderr, "cannot save: %s\n", SDL_GetError());
+        } else SDL_free(fresh);
+        if (!done) { cloud_stop(); sync_free(shared); shared = 0; }        /* without a place to write, leave everything as it is until the next start */
+    } else if (joined || started) sync_keep();
+    SDL_free(now);
+    recovered = 0;
+    if (shared) sync_pass_on();
+    return done;
 }
 
 int save_write(size_t at, const void* what, size_t n) {
@@ -90,11 +220,14 @@ int save_write(size_t at, const void* what, size_t n) {
         all = more; size = HEAD + at + n;
     }
     memcpy(all + HEAD + at, what, n);
-    memcpy(all, mark, 8);
-    Uint32 told[2] = {SAVE_VERSION, sum(all + HEAD, size - HEAD)};
-    memcpy(all + 8, told, 8);
+    seal();
     if (path[0] == 0) return 1;     /* a test: remembered, not written */
     if (!store(path)) { fprintf(stderr, "cannot save: %s\n", SDL_GetError()); return 0; }
+    unsigned char* now = shared ? image() : 0;
+    if (now) {
+        if (sync_seen(shared, now, PLAYING, clock_now()) && sync_keep()) sync_pass_on();
+        SDL_free(now);
+    }
     return 1;
 }
 

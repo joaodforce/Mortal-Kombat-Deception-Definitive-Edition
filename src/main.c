@@ -15,6 +15,9 @@ enum { ON_TV = 1 };
 #else
 enum { ON_TV = 0 };
 #endif
+#ifdef MKD_ICLOUD
+#include <unistd.h>
+#endif
 #include "host_data.h"
 #include "msl.h"
 #include "savefile.h"
@@ -424,6 +427,11 @@ int finishers_go_dark = 1;       /* the arena darkens during a finishing move, a
 int main(int argc, char** argv) {
 #ifdef SDL_PLATFORM_TVOS
     if (chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the app's files\n");
+#elif defined(MKD_ICLOUD)
+    char beside[1024];      /* a Mac app, next to its data folder */
+    snprintf(beside, sizeof beside, "%s", SDL_GetBasePath());
+    char* app = strstr(beside, ".app/");
+    if (app) { app[4] = 0; *strrchr(beside, '/') = 0; if (chdir(beside)) fprintf(stderr, "cannot reach the data folder\n"); }
 #endif
     int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);
