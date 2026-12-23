@@ -12,7 +12,7 @@ if [[ $TARGET = windows ]]; then       # in MSYS2's CLANG64 shell, or from elsew
 elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, because it also signs the app
   if [[ -n ${MKD_SIMULATOR:-} ]]; then CC="xcrun -sdk appletvsimulator clang -target arm64-apple-tvos17.0-simulator"; OBJ+=-appletv-simulator
   else CC="xcrun -sdk appletvos clang -target arm64-apple-tvos17.0"; OBJ+=-appletv; fi; WINFLAGS=()
-  SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3 -framework CoreFoundation"      # stubs.py would make placeholders for what is not named here
+  SDLFLAGS=-F$TVSDL; LIBS="-F$TVSDL -framework SDL3 -framework CoreFoundation -framework Foundation -framework Security -framework TVServices"      # stubs.py would make placeholders for what is not named here
 else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main"; WINFLAGS=(); fi       # the game's own C++ new and delete must stay its own: seen from outside, they would replace the system's
 [[ $TARGET = appletv ]] && LIBS+=" -lcompression"
 if [[ -n ${MKD_ICLOUD:-} ]]; then OBJ+=-icloud; LIBS+=" -framework Foundation -framework CoreFoundation"; ICLOUD=(-DMKD_ICLOUD=1); else ICLOUD=(); fi     # saves are shared through iCloud; the app must be signed for it, see mac-app/
@@ -30,6 +30,7 @@ print -l $SRC | xargs -P 8 -I{} ./compile.sh {} $F
 
 for f in $HOST; do $=CC -c -g -O2 $=SAN $WINFLAGS -Wall $=SDL -Isrc -D$DISC=1 $ICLOUD $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
 [[ -z $ICLOUD ]] || $=CC -c -g -O2 -fobjc-arc -Wall $=SDL -Isrc src/icloud.m -o $OBJ/src_icloud.o || { echo FAIL icloud; echo icloud >> $failed; }
+[[ $TARGET != appletv ]] || $=CC -c -g -O2 -fobjc-arc -Wall -Isrc src/topshelf.m -o $OBJ/src_topshelf.o || { echo FAIL topshelf; echo topshelf >> $failed; }
 if [[ -s $failed ]]; then echo "not linked"; exit 1; fi
 grep -l "implicit-function\|int-conversion\|error:" $OBJ/*.log
 python3 stubs.py $OBJ > $OBJ/stubs.c && $=CC $=SAN -c -g -w -fno-builtin $OBJ/stubs.c -o $OBJ/stubs.o

@@ -13,7 +13,7 @@
 #include <string.h>
 #include <strings.h>
 
-extern "C" { void* game_alloc(size_t size); void game_free(void* p); }
+extern "C" { void* game_alloc(size_t size); void game_free(void* p); int has_top_shelf(void); }
 
 /* What the menus make with new lives in the game's memory, so that a snapshot holds it too. */
 void* operator new(size_t size) { return game_alloc(size); }
@@ -592,6 +592,7 @@ public:
 
 const struct { const char *name, *text; } extra_options[] = {      /* numbers 0x3334 on, in settings.c */
     {"DARK_FATALITIES", "DARK FATALITIES"}, {"SKIP_LOADING", "SKIP LOADING"}, {"DETAILED_TOWER", "DETAILED TOWER"}, {"PUZZLE_IN_FRONT", "PUZZLE IN FRONT"},
+    {"TOP_SHELF", "TOP SHELF"},      /* the last, because only an Apple TV has it */
 };
 enum { EXTRA_OPTIONS = sizeof extra_options / sizeof *extra_options };
 
@@ -680,7 +681,7 @@ public:
 } option_list;
 
 void add_options(SEScreen_t* s) {
-    for (int i = 0; i < EXTRA_OPTIONS; i++) ExtraOption add(s, ExtraOption::LAST + 1 + i, extra_options[i].name);
+    for (int i = 0; i < EXTRA_OPTIONS - !has_top_shelf(); i++) ExtraOption add(s, ExtraOption::LAST + 1 + i, extra_options[i].name);
     option_list.start(s);
     ExtraOption::video_page(s);
 }

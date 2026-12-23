@@ -305,7 +305,7 @@ index 2aed507b..e6dd5790 100644
      unsigned int field_08;
      int sound_variant;
 diff --git a/include/game/settings.h b/include/game/settings.h
-index c2fcc30e..d91f34cd 100644
+index c2fcc30e..0acbe57d 100644
 --- a/include/game/settings.h
 +++ b/include/game/settings.h
 @@ -20,8 +20,8 @@ typedef struct GameSettings {
@@ -323,7 +323,7 @@ index c2fcc30e..d91f34cd 100644
      int contrast;
  } GameSettings;
  
-+enum { EXTRA_SKIP_LOADING = 1, EXTRA_PLAIN_TOWER = 2, EXTRA_DEEP_BLACKS = 4, EXTRA_PUZZLE_BEHIND = 32, EXTRA_FILTER = 8 | 16, EXTRA_FILTER_ON = 8, EXTRA_FILTER_OFF = 8 | 16 };      /* no choice of filter yet: as is best for the device */
++enum { EXTRA_SKIP_LOADING = 1, EXTRA_PLAIN_TOWER = 2, EXTRA_DEEP_BLACKS = 4, EXTRA_PUZZLE_BEHIND = 32, EXTRA_NO_SHELF = 64, EXTRA_FILTER = 8 | 16, EXTRA_FILTER_ON = 8, EXTRA_FILTER_OFF = 8 | 16 };      /* no choice of filter yet: as is best for the device */
 +
  extern GameSettings game_settings;
  
@@ -7575,7 +7575,7 @@ index 8375705a..8df32870 100644
          source->mirror_a, 9, &bone_offset, &world_position);
      world_position.y = y_offset + g_game_info.ground_height;
 diff --git a/src/game/settings.c b/src/game/settings.c
-index c388376f..80df1493 100644
+index c388376f..30dda033 100644
 --- a/src/game/settings.c
 +++ b/src/game/settings.c
 @@ -1,3 +1,4 @@
@@ -7628,7 +7628,7 @@ index c388376f..80df1493 100644
  void set_game_option(int option_id, int value) {
      int index;
  
-@@ -118,6 +136,20 @@ void set_game_option(int option_id, int value) {
+@@ -118,6 +136,23 @@ void set_game_option(int option_id, int value) {
              game_settings.blood_level = value;
          }
          break;
@@ -7646,10 +7646,13 @@ index c388376f..80df1493 100644
 +    case 11:
 +        set_extra(EXTRA_PUZZLE_BEHIND, !value);
 +        break;
++    case 12:
++        set_extra(EXTRA_NO_SHELF, !value);
++        break;
      }
  }
  
-@@ -142,6 +174,14 @@ int get_game_option(int option_id) {
+@@ -142,6 +177,16 @@ int get_game_option(int option_id) {
          return game_settings.death_traps;
      case 7:
          return game_settings.blood_level;
@@ -7661,6 +7664,8 @@ index c388376f..80df1493 100644
 +        return (game_settings.extras & EXTRA_PLAIN_TOWER) == 0;
 +    case 11:
 +        return (game_settings.extras & EXTRA_PUZZLE_BEHIND) == 0;
++    case 12:
++        return (game_settings.extras & EXTRA_NO_SHELF) == 0;
      default:
          return 0;
      }
@@ -7875,7 +7880,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..d4733fca 100644
+index 6cdebcdd..651c3eef 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -8180,7 +8185,7 @@ index 6cdebcdd..d4733fca 100644
          return controller_get_texture_index_for_button(1, id - 0x1fbd);
      }
 -    if (id >= 0x332c && id <= 0x3333) {
-+    if (id >= 0x332c && id <= 0x3337) {       /* the last four are ours, src/screens.cpp */
++    if (id >= 0x332c && id <= 0x3338) {       /* the last five are ours, src/screens.cpp */
          return get_game_option(id);
      }
  
@@ -8202,7 +8207,7 @@ index 6cdebcdd..d4733fca 100644
  
  void mkGameVariables::SetInt(int id, int value) {
 -    if (id >= 0x332c && id <= 0x3333) {
-+    if (id >= 0x332c && id <= 0x3337) {       /* the last four are ours, src/screens.cpp */
++    if (id >= 0x332c && id <= 0x3338) {       /* the last five are ours, src/screens.cpp */
          set_game_option(id, value);
          return;
      }

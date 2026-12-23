@@ -93,7 +93,7 @@ MKD_REGISTER=1 MKD_TEAM=ABCDE12345 apple-tv/build.sh "Living Room"
 
 Use your own team's ten letters and digits, and your Apple TV's name. With a paid account the app runs for a year; then run this again. The app contains files from your discs, so do not share it. `MKD_REGISTER=1` lets Xcode register the app and your Apple TV with your developer account; leave it out after the first time.
 
-Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks for your profile's kode first.
+Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks for your profile's kode first. Top Shelf in Game Options, Gameplay turns them off.
 
 You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. We have only tested this with a made-up remote so far.
 

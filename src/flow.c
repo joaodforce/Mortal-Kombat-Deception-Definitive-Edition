@@ -144,9 +144,11 @@ void filter_turn(void) {
 /* Between ticks, when no process is running. */
 void flow_step(void) {
     extern int deep_blacks, filter_asked;
+    extern void set_top_shelf(int shown);
     Kept k;
     renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
     if (!filter_asked) renderer_filter(get_texture_filter());
+    if (running) set_top_shelf(!(game_settings.extras & EXTRA_NO_SHELF));
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0 && running && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
     if (next == 0) return;

@@ -221,6 +221,20 @@ int gamepad_here(void) {
     if (at) return ticks_done >= atoi(at);
     return !ON_TV || gamepads[0] || gamepads[1];
 }
+/* The Apple TV's home screen has shortcuts to the game (src/shortcut.c), and an option for them. For tests, MKD_TOP_SHELF=1 has the option elsewhere. */
+int has_top_shelf(void) { return ON_TV || getenv("MKD_TOP_SHELF"); }
+/* A test does not change the player's home screen, unless it asks to. */
+void set_top_shelf(int shown) {
+    static int was = -1;
+    if (shown == was || (getenv("MKD_SAVES") && !getenv("MKD_TOP_SHELF"))) return;
+    was = shown;
+#ifdef SDL_PLATFORM_TVOS
+    extern void shelf_shown(int);
+    shelf_shown(shown);
+#else
+    if (has_top_shelf()) fprintf(stderr, "Top Shelf: %s\n", shown ? "on" : "off");
+#endif
+}
 /* The game does not notice: afterwards its memory is as it was. */
 static void load_pointer(void) {
     snapshot_take(SNAPSHOT_CLEAN);

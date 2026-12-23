@@ -144,7 +144,8 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 - **`new` and `delete`.** The game's C++ code brings its own. Seen from outside the program, they replaced the system's as well, and Apple's shader compiler crashed on the game's memory. Now only `main` can be seen from outside, on the Mac too.
 - **Leaving.** The home screen can take over at any time. The game then stops drawing, and a fight is paused when you come back.
 - **Shortcuts.** The row above the home screen (Top Shelf) comes from a small extension, `apple-tv/shelf/`. Each picture opens an address such as `mkdeception://chess`, and `src/shortcut.c` takes the game there: whatever runs gives way to the main menu, which goes on at once as if the player had chosen that line. So a missing gamepad or profile is refused in the same place and words as in the menu. For Konquest with saved profiles, the kode entry opens and Konquest follows the right kode. A shortcut to what is already running only brings it back. Leaving Konquest this way saves whenever its pause menu would.
-- **The shortcuts' pictures** are drawn by the game itself from your discs while the app is built (`apple-tv/shelf/pictures.swift`), so the repository has only the recipe. The extension needs no rights of its own, so it needs no registration of its own either.
+- **The shortcuts' pictures** are drawn by the game itself from your discs while the app is built (`apple-tv/shelf/pictures.swift`), so the repository has only the recipe. The extension needs no registration of its own with Apple.
+- **Turning the shortcuts off.** The extension is a separate program and cannot read the game's settings. The usual shared place, an app group, has to be registered, so the choice goes into the app's part of the keychain, which the extension may read (`src/topshelf.m`). The home screen follows within a few seconds. For tests, `MKD_TOP_SHELF=1` shows the option on a Mac; with `MKD_SAVES`, an Apple TV's home screen changes only if that is set too.
 - **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place. See "Controls".
 
 ## Speed
@@ -269,7 +270,7 @@ The original keeps finishing moves out of its move list. We added a page for the
 
 ### Options of our own
 
-Game Options, Gameplay ends with four lines the original does not have. Reset puts them back to their defaults.
+Game Options, Gameplay ends with four lines the original does not have, and a fifth on the Apple TV. Reset puts them back to their defaults.
 
 | Line | Default | What it does |
 |---|---|---|
@@ -277,6 +278,7 @@ Game Options, Gameplay ends with four lines the original does not have. Reset pu
 | Skip Loading | Off | On goes through a short black screen in place of the loading pictures, which the original keeps up for a set time |
 | Detailed Tower | On | [The arcade tower with full models](#the-arcade-tower). Off is the original's |
 | Puzzle in Front | On | Puzzle Kombat's boards and pieces cover the fighters. Off draws them behind the fighters, as the original does |
+| Top Shelf | On | Only on the Apple TV: the home screen shows [the shortcuts](#apple-tv). Off shows the game's title picture there |
 
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
