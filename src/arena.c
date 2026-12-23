@@ -792,6 +792,9 @@ static int doorway(RpAtomic* a) {
     return t && !strcmp(t->name, "BL_Doorway");
 }
 
+/* The game took this out of the list of what it draws, or put it back. Konquest keeps the figures of people who are out of sight that way. */
+void arena_put_away(MkObj* o, int away) { for (int i = 0; i < count; i++) if (owners[i] == o) list[i].put_away = away; }
+
 /* Carries what the game's code did to each part over to the renderer. */
 extern MkObj* konquest_hero(void);
 void arena_update(const float eye[4][4]) {
@@ -820,7 +823,7 @@ void arena_update(const float eye[4][4]) {
         RpAtomic* atomic = atomics[i];
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
-        m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
+        m->hidden = m->put_away || (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
         m->flat_shadow = owners[i]->oid == 0x7F00;
         m->sky = owners[i] == g_game_info.sky ? 1 + in_konquest : 0;
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
@@ -933,6 +936,18 @@ void arena_update(const float eye[4][4]) {
     }
     if (table && table->flags70 & 1) scene_lights->shadow_floor = level->ground;
     if (getenv("MKD_STATE") && listed++ == 0) list_state();
+    if (in_konquest && getenv("MKD_PEOPLE")) for (int i = 0; i < count; i++) if (list[i].bones && list[i].bone_count > 8 && !list[i].flat_shadow) {      /* any figure that is drawn and does not stir */
+        extern int exec_tick_ctr; extern void tour_stiff(void*, unsigned, const float*, int, int);
+        int drawn = 0;
+        for (int k = 0; k < list[i].material_count; k++) drawn |= !list[i].hidden && !list[i].materials[k].hidden && (list[i].order < 0x12 || list[i].materials[k].color[3] > 0);
+        tour_stiff(atomics[i], owners[i]->oid, (float*)list[i].bones[0], list[i].bone_count * 16, drawn);
+    }
+    if (in_konquest && getenv("MKD_PEOPLE")) for (int i = 0; i < count; i++) if (owners[i]->oid == 0xA002 && (i == 0 || owners[i] != owners[i - 1])) {
+        extern void tour_person(MkObj*, float, int);
+        float seen = 0;
+        for (int k = 0; k < list[i].material_count; k++) if (!list[i].hidden && !list[i].materials[k].hidden && (list[i].order < 0x12 ? 1 : list[i].materials[k].color[3]) > seen) seen = list[i].order < 0x12 ? 1 : list[i].materials[k].color[3];      /* a solid figure is drawn whatever its alpha says */
+        tour_person(owners[i], seen, in_game_list(owners[i]));
+    }
 }
 
 /* For tools/check_parts.py: what the game's code left on each part. */

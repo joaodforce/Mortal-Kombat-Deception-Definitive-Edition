@@ -11,6 +11,7 @@
 #include "runtime/outlive.h"
 #include "runtime/cam.h"
 #include "runtime/mk_obj.h"
+#include "rw/rwcamera_internal.h"
 #include "scene.h"
 #include <math.h>
 #include <stdio.h>
@@ -21,6 +22,8 @@ extern MkObj* konquest_hero(void);
 extern void set_monk_position(float x, float y, float z, float angle);
 extern int get_konquest_game_mode(void);
 extern int exec_tick_ctr, mode_of_play;
+extern RwMatrix* camera_mat;
+extern RwCamera* Camera;
 
 /* What to walk to next: the beam (0), or something near it that does a thing when walked into or used. What was
    tried often waits. */
@@ -148,6 +151,67 @@ static unsigned int random_buttons(void) {
     return held;
 }
 
+/* MKD_TOUR=w: walks about, beside one inhabitant after another. */
+static unsigned int stroll(MkObj* hero) {
+    static int t = -1, turn; static unsigned int seed = 99, held;
+    if (++t % 900 == 0) {
+        int n = 0, i = 0; KonquestNpc* to = 0;
+        for (MkPtr* p = konquest_pdata->npc_list; p; p = p->next) if (p->instance == p->hdr->instance && ((KonquestNpc*)p->hdr)->data->position.x < 900 && ((KonquestNpc*)p->hdr)->path && ((KonquestNpc*)p->hdr)->path->waypoint_count > 1) n++;
+        for (MkPtr* p = konquest_pdata->npc_list; p; p = p->next) if (p->instance == p->hdr->instance && ((KonquestNpc*)p->hdr)->data->position.x < 900 && ((KonquestNpc*)p->hdr)->path && ((KonquestNpc*)p->hdr)->path->waypoint_count > 1 && i++ == turn % n) to = (KonquestNpc*)p->hdr;
+        turn += 7;
+        if (to) { set_monk_position(to->data->position.x + 4, hero->pos.value.y, to->data->position.z + 4, 0); printf("stroll %d: beside %s at %.1f %.1f, %d walk\n", exec_tick_ctr, to->name, to->data->position.x, to->data->position.z, n); }
+    }
+    if (getenv("MKD_LOOK")) return t % 160 < 60 ? PAD_LOOK_LEFT : t % 160 >= 80 && t % 160 < 140 ? PAD_LOOK_RIGHT : 0;     /* stands and looks from side to side */
+    if (t % 80 == 0) { seed = seed * 1103515245u + 12345u; held = (seed >> 16 & 3) == 0 ? PAD_LEFT : (seed >> 16 & 3) == 1 ? PAD_RIGHT : (seed >> 18 & 3) == 0 ? 0 : PAD_UP; }
+    static int busy; busy = getenv("MKD_BUSY") != 0;      /* bumps into people, strikes and talks */
+    return held | (seed >> 20 & 1 ? PAD_UP : 0) | (busy && t % 80 < 4 ? seed >> 22 & 1 ? PAD_3 : seed >> 23 & 1 ? PAD_1 : PAD_4 : 0) | (busy && seed >> 24 & 1 ? PAD_THROW : 0);
+}
+
+void tour_stiff(void* who, unsigned oid, const float* bones, int n, int drawn) {
+    static struct { void* who; float sum; int still, tick; } was[4096];
+    int i = 0; float sum = 0; while (i < 4095 && was[i].who && was[i].who != who) i++;
+    if (was[i].tick == exec_tick_ctr) return;
+    for (int k = 0; k < n; k++) sum += bones[k] * (k % 7 + 1);
+    was[i].still = was[i].who == who && drawn && was[i].sum == sum ? was[i].still + 1 : 0;
+    was[i].who = who; was[i].sum = sum; was[i].tick = exec_tick_ctr;
+    if (was[i].still == 20) printf("figure %d: %p of kind %x does not stir, at %.1f %.1f, camera %.1f %.1f\n", exec_tick_ctr, who, oid, bones[12], bones[14], camera_mat->pos_row.value.x, camera_mat->pos_row.value.z);
+}
+
+/* MKD_PEOPLE=1: says when an inhabitant comes or goes at a blow within the picture, or stands there without belonging to anybody. */
+void tour_person(MkObj* o, float seen, int listed) {
+    static struct { MkObj* o; float seen, x, z; int stray, tick, in, still; float frame; } was[4096];
+    KonquestNpc* mine = 0;
+    for (MkPtr* p = konquest_pdata->npc_list; p; p = p->next) {
+        KonquestNpc* n = (KonquestNpc*)p->hdr;
+        if (p->instance == n->hdr.instance && n->animation && n->animation->object == o) mine = n;
+    }
+    RwMatrix* m = camera_mat;
+    float d[3] = {o->pos.value.x - m->pos_row.value.x, o->pos.value.y + 1 - m->pos_row.value.y, o->pos.value.z - m->pos_row.value.z};
+    float z = d[0] * m->at.x + d[1] * m->at.y + d[2] * m->at.z, x = -(d[0] * m->right.x + d[1] * m->right.y + d[2] * m->right.z);
+    x = z > 0.1f ? x / z / Camera->viewWindow.x * 0.75f : 9;      /* 1 is the edge of a 16:9 picture, 0.75 that of the original */
+    static int checked; int in = fabsf(x) < 1; if (exec_tick_ctr / 60 != checked) {
+        checked = exec_tick_ctr / 60;
+        for (MkPtr* p = konquest_pdata->npc_list; p; p = p->next) if (p->instance == p->hdr->instance) for (MkPtr* q = p->next; q; q = q->next) if (q->instance == q->hdr->instance && ((KonquestNpc*)p->hdr)->data == ((KonquestNpc*)q->hdr)->data) printf("people %d: %s is there twice\n", exec_tick_ctr, ((KonquestNpc*)p->hdr)->name);
+    }
+    if (mine && seen > 0 && in && hypotf(o->pos.value.x - mine->data->position.x, o->pos.value.z - mine->data->position.z) > 0.5f) printf("people %d: %s is %.1f from his own place\n", exec_tick_ctr, mine->name, hypotf(o->pos.value.x - mine->data->position.x, o->pos.value.z - mine->data->position.z));
+    int i = 0; while (i < 4095 && was[i].o && was[i].o != o) i++;
+    if (was[i].o != o) { was[i].o = o; was[i].seen = 0; was[i].stray = 0; was[i].tick = 0; was[i].in = 0; }
+    const char* name = mine ? mine->name : "nobody";
+    if (was[i].tick == exec_tick_ctr) return;
+    if (was[i].tick && in) {
+        if (seen > was[i].seen + 0.3f) printf("people %d: %p %s comes at a blow, %.2f to %.2f, x %.2f, %.1f away\n", exec_tick_ctr, (void*)o, name, was[i].seen, seen, x, z);
+        if (was[i].in && seen < was[i].seen - 0.3f) printf("people %d: %p %s goes at a blow, %.2f to %.2f, x %.2f, %.1f away\n", exec_tick_ctr, (void*)o, name, was[i].seen, seen, x, z);
+        if (seen > 0 && was[i].seen > 0 && hypotf(o->pos.value.x - was[i].x, o->pos.value.z - was[i].z) > 0.5f) printf("people %d: %p %s jumps by %.1f, x %.2f, %.1f away\n", exec_tick_ctr, (void*)o, name, hypotf(o->pos.value.x - was[i].x, o->pos.value.z - was[i].z), x, z);
+    }
+    AnimPdata* a = mine && mine->animation->proc && mine->animation->proc->instance ? (AnimPdata*)pdata_of_proc(mine->animation->proc) : 0;
+    was[i].still = seen > 0 && in && (!a || a->frame == was[i].frame) ? was[i].still + 1 : 0; was[i].frame = a ? a->frame : 0;
+    if (was[i].still && was[i].still % 60 == 0) printf("people %d: %s is stiff for %d, state %d, flags %x, frame %.1f of %.1f, step %.2f, wait %d, x %.2f, %.1f away\n", exec_tick_ctr, name, was[i].still, mine ? mine->state : -1, mine ? mine->flags : 0, a ? a->frame : -1, a ? a->high_frame : -1, a ? a->step : -1, mine ? (int)mine->wait_ticks : 0, x, z);
+    if (mine && seen > 0 && in && !mine->model_visible) printf("people %d: %s is seen but not counted as visible\n", exec_tick_ctr, name);
+    int stray = seen > 0 && in && (!mine || !listed) ? was[i].stray + 1 : 0;
+    if (stray == 2 || stray && stray % 300 == 0) printf("people %d: %p %s stands there for %d, seen %.2f, listed %d, at %.1f %.1f, x %.2f, %.1f away\n", exec_tick_ctr, (void*)o, name, stray, seen, listed, o->pos.value.x, o->pos.value.z, x, z);
+    was[i].stray = stray; was[i].seen = seen; was[i].x = o->pos.value.x; was[i].z = o->pos.value.z; was[i].tick = exec_tick_ctr; was[i].in = in;
+}
+
 unsigned int tour_buttons(void) {
     static int beat, stuck, last[6] = {-1, -1, -1, -1, -1, -1};
     static char script[64];
@@ -181,6 +245,7 @@ unsigned int tour_buttons(void) {
     if (find_mkproc_pid(0x9002) || find_mkproc_pid(0xA028) || g_game_info.flag_bits.controllers_disabled || g_game_info.pads[0].flag_bits.disabled) now[3] = -1;      /* a question, a journey, a scene */
     static int waits; waits = free_for > 10 || now[3] > 0 ? 0 : waits + 1;
     if (waits > 1000) { if (waits > 1100) waits = 0; return PAD_DOWN; }      /* a text that comes again while he stands there: he walks away */
+    if (getenv("MKD_TOUR")[0] == 'w' && now[3] == 0) return stroll(hero);
     if (now[3] != 0) free_for = 0;
     if (now[3] != 0) return beat % 24 < 4 ? PAD_3 : 0;     /* somebody speaks */
     static int without; without = o->visible ? 0 : without + 1;     /* sometimes he has to find out by himself */
