@@ -103,6 +103,7 @@ void fight_prepare(unsigned int seed);           /* before the arena */
 void fight_walls(void);
 int fight_start(const char* first, const char* second, int first_look, int second_look, int practice, int computer);   /* computer: 1 for the first fighter, 2 for the second, 3 for both */
 void fight_buttons(int pad, unsigned int buttons);
+void fight_new_screen(void);
 void fight_step(void);              /* a 60th of a second */
 void fight_report(int tick);
 void fight_middle(float at[3], float* apart);

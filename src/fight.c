@@ -1,5 +1,6 @@
 /* Two fighters run by the game's own code: its loader, control loop, moves and reactions (p_game_loop without the
    screens around it). */
+#include "runtime/outlive.h"
 #include "game/mcardmsg.h"
 #include "assets.h"
 #include "runtime/mtRand2.h"
@@ -47,9 +48,15 @@ extern int stage_adopt(int which, MkObj* object, AnimPdata* anim);
 extern void stage_publish(void);
 extern GlobalPlayerEntry global_player_data[];
 
-static unsigned int held[2];        /* what each pad holds now, in the game's own button bits */
+static OUTLIVES unsigned int held[2];        /* what each pad holds now, in the game's own button bits */
+
+static OUTLIVES unsigned int stale[2];       /* of these, what was already down when the screen came up */
 
 void fight_buttons(int pad, unsigned int buttons) { held[pad] = buttons; }
+
+/* Each press is for one screen. The console took a while to load the next one, and by then the button was up again. Here the
+   next screen is there at once: one press led from the logo past the opening and the title straight into the main menu. */
+void fight_new_screen(void) { stale[0] = held[0]; stale[1] = held[1]; }
 static float sticks[2][2][2];
 void fight_sticks(int pad, const float left[2], const float right[2]) { memcpy(sticks[pad][0], left, 8); memcpy(sticks[pad][1], right, 8); }
 
@@ -198,7 +205,8 @@ void fight_step(void) {
         pad->prev_buttons = pad->buttons;
         pad->buttons = held[i] & 0xFFFF;
         if (mode_of_play == 7) walk_with(pad, i); else pad->stick_pack = 0;
-        pad->edge = pad->buttons & ~pad->prev_buttons;
+        stale[i] &= held[i];
+        pad->edge = pad->buttons & ~pad->prev_buttons & ~stale[i];
         if (pad->edge && pad->player == 0) assign_player(i);        /* whoever presses something first is player one, or two */
     }
     particles_tick();
