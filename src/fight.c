@@ -176,7 +176,41 @@ void fight_step(void) {
     stage_publish();
 }
 
-/* For tests: MKD_FINISH=who,kind[,wait] has fighter who (0 or 1) win quickly and then do finish move kind (1, 2, or 3 on oneself; 0 leaves it to the buttons), after so
+/* For tests: presses what the moves list says for a finishing move, from the middle of the distance it gives. */
+static void finish_by_buttons(int by, int which) {
+    extern int finisher_inputs(PlyrPdata* pdata, int which, int* directions, int* button, float* from, float* to);
+    PlyrInfo* p[2] = {&g_game_info.plyr0, &g_game_info.plyr1};
+    static int began, told, d[12], button, n, pressed;
+    static float from, to;
+    if (told) return;
+    if (began == 0) {
+        if (!finisher_inputs(p[by]->pdata, which, d, &button, &from, &to)) { printf("%s has no finisher %d\n", global_player_data[p[by]->player_index].name, which + 1); told = 1; return; }
+        if (g_game_info.flag_bits.controllers_disabled || (which < 2 ? p[by] : p[!by])->pdata->state != 0) { g_game_info.pads[0].buttons = g_game_info.pads[1].buttons = 0; return; }
+        began = exec_tick_ctr + 30; g_game_info.field_200 = 0;
+        while (d[n]) n++;
+    }
+    int at = exec_tick_ctr - began;
+    if (pressed == 0 && which < 2) {       /* until the last button, as directions also walk */
+        float x = p[!by]->mirror_a->pos.value.x - p[by]->mirror_a->pos.value.x, z = p[!by]->mirror_a->pos.value.z - p[by]->mirror_a->pos.value.z;
+        float want = (from + to) / 2 / sqrtf(x * x + z * z);
+        p[!by]->mirror_a->pos.value.x = p[by]->mirror_a->pos.value.x + x * want; p[!by]->mirror_a->pos.value.z = p[by]->mirror_a->pos.value.z + z * want;
+    }
+    int swap = is_a_to_the_right_of_b(p[by]->mirror_a, p[!by]->mirror_a) != 0, pad = p[by]->pad_index;
+    unsigned int bits[] = {0, swap ? PAD_LEFT : PAD_RIGHT, swap ? PAD_RIGHT : PAD_LEFT, PAD_UP, PAD_DOWN};
+    static const unsigned int attack[] = {PAD_1, PAD_2, PAD_3, PAD_4};
+    g_game_info.pads[0].buttons = g_game_info.pads[1].buttons = 0;
+    if (at >= 0 && at < 6 * n) {
+        if (at % 6 < 3) g_game_info.pads[pad].buttons = bits[d[at / 6]];
+        if (which < 2) g_game_info.pads[pad].buttons |= PAD_BLOCK;      /* or two directions in a row make a dash */
+    } else if (at >= 6 * n) {       /* the button once the fighter stands still, but within the 50 ticks there are */
+        if (pressed == 0 && (which == 2 || p[by]->pdata->state == 0 || at > 46)) pressed = at;
+        if (pressed && at < pressed + 3) g_game_info.pads[pad].buttons = attack[button];
+    }
+    g_game_info.pads[pad].edge = g_game_info.pads[pad].buttons & ~g_game_info.pads[pad].prev_buttons;
+    if (at > 90) { told = 1; printf("%s finisher %d %s (%d)\n", global_player_data[p[by]->player_index].name, which + 1, g_game_info.field_200 == which + 1 ? "works" : "FAILED", g_game_info.field_200); }
+}
+
+/* For tests: MKD_FINISH=who,kind[,wait] has fighter who (0 or 1) win quickly and then do finish move kind (1, 2, or 3 on oneself; 0 leaves it to the buttons; 11 to 13 press the buttons in the moves list), after so
    many ticks: at 0 the camera may still be on its way round, and the move's own starts from there. */
 static void finish_for_tests(void) {
     static int who = -1, kind, wait, since;
@@ -188,11 +222,14 @@ static void finish_for_tests(void) {
     if (who < 0) return;
     if (p[!who]->life > 0.03f) p[!who]->life = 0.03f;
     if (p[who]->life < 0.5f) p[who]->life = 0.5f;
+    static int pressing;
+    if (kind > 10 && (pressing || p[!who]->pdata->state == 0x4203)) { pressing = 1; finish_by_buttons(kind == 13 ? !who : who, kind - 11); return; }
     if (getenv("MKD_CLOSE") && p[0]->mirror_a && p[1]->mirror_a && p[0]->pdata && p[1]->pdata && !f_fatality_available && !g_game_info.flag_bits.controllers_disabled && sqrtf(xz_distance_between_players()) > 1.3f) {     /* the loser never gets away */
         RwV3d *a = &p[who]->mirror_a->pos.value, *b = &p[!who]->mirror_a->pos.value;
         b->x += (a->x - b->x) * 0.1f; b->z += (a->z - b->z) * 0.1f;
     }
     if (f_fatality_was_done || !f_fatality_available) return;
+    if (kind > 10) return;
     if (kind == 0) { static int told; if (told++) return; for (int i = 0; i < 2; i++) { struct FatalityDefinition* d = p[i]->pdata->runtime_data->fatality_definition; printf("distances %d: first %.2f to %.2f, second %.2f to %.2f\n", i, d->primary_min, d->primary_max, d->secondary_min, d->secondary_max); }
         printf("finish now: tick %d, %.2f apart\n", exec_tick_ctr, sqrtf(xz_distance_between_players())); return; }
     int by = kind == 3 ? !who : who;

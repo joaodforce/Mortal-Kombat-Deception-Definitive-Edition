@@ -72,9 +72,9 @@ The game starts as the original does, with its logos and title. A second player 
 | `--select` | Straight to character select against the computer |
 | `--versus` | Character select for two players |
 | `--skill 0` to `--skill 4` | With `--fight`: how hard the computer fights, 2 being the original's default. In the menus, use Game Options |
-| `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data` |
+| `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data`. Without `--arena` it is the Sky Temple |
 | `--deep-blacks` | Darker blacks than the PS2 version |
-| `--lit-finishers` | The arena stays lit during finishing moves |
+| `--lit-finishers` | The arena stays lit during finishing moves. To keep it that way, turn off Dark Fatalities in Game Options, Gameplay |
 
 ## Apple TV
 
@@ -105,14 +105,7 @@ In menus, cross (K, or keypad 5) chooses and triangle (I, or keypad 8) goes back
 
 Controllers go to player 1 first, then player 2. Esc quits.
 
-Fatalities work as in the original: when the opponent is dizzy, enter the whole sequence within 0.83 seconds, from the right distance.
-
-| | Sequence | Distance |
-|---|---|---|
-| Scorpion 1 | toward, down, toward, toward, attack 1 | A few steps back |
-| Scorpion 2 | toward, away, toward, away, attack 1 | Close |
-| Sub-Zero 1 | toward, away, down, toward, attack 2 | Close |
-| Sub-Zero 2 | away, down, toward, down, attack 1 | A few steps back |
+Fatalities work as in the original: when the opponent is dizzy, enter the whole sequence within 0.83 seconds, from the right distance. Every fighter's fatalities and hara-kiri are on the last page of the move list in the pause menu; from the first page, press left.
 
 ## More
 

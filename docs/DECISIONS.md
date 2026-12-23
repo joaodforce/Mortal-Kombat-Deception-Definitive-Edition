@@ -176,7 +176,7 @@ There are at most two at a time, as in the original; a third puts out the oldest
 
 When an arena goes dark for a finishing move, only the first few brightness steps of an 8-bit picture are left. Red, green and blue round to whole steps at different places, so a brown wall broke up into red, green and purple patches. The picture is now drawn with 10 bits per colour, and the last step to 8 bits varies the rounding from dot to dot. No dot moves by more than a few steps out of 255.
 
-The darkness itself is the original's: it pulls black fog in to 10 units around the camera. `finishers_go_dark` in `src/main.c` turns it off.
+The darkness itself is the original's: it pulls black fog in to 10 units around the camera. [Dark Fatalities](#dark-fatalities) in the options turns it off.
 
 Which lamps and fog reach an object follows its `light_flags`, as in the original. An arena without its flags gets neither, which is how finishing moves once stayed lit in matches started from the menus.
 
@@ -199,6 +199,22 @@ These are the game's own code. The menu engine reads the disc's screen files, so
 - All 26 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
 - Letters are enlarged on modern screens. Each is kept to its own part of the picture, or slivers of its neighbours would show.
 - Entries for parts that are not ported yet are still in the menus. Choosing one leads back to the main menu. So does the PS2's Area 51 demo, which is a separate PS2 program.
+
+### Finishing moves in the move list
+
+The original keeps finishing moves out of its move list. We added a page for them after the special moves, with the two fatalities, the hara-kiri and the distance for each.
+
+- The inputs are not a list of our own. `finisher_inputs` in the game's `moves.c` reads them from the tables the game compares button presses with, and the distances from each fighter's own numbers. So the page cannot disagree with the game.
+- The distances of all fatalities fall into three groups: 0 to 2, 2 to 4 and 5 to 9. The page calls them close, sweep distance and far.
+- The page's sign is on the discs, unused, drawn in the lettering of the other signs.
+- We checked all 78 inputs by pressing them in a fight: `MKD_FINISH=0,11` presses what the page says for the first fatality, `12` the second and `13` the hara-kiri.
+
+### Dark Fatalities
+
+The original darkens the arena during finishing moves. Game Options, Gameplay has a line of ours to turn that off. It is on by default and Reset turns it on again.
+
+- The line is a copy of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so it looks, sounds and lights up like the others.
+- It is saved in a place in the profile file that the original leaves at zero. Older files therefore stay valid and keep the original look.
 
 ### Saving
 
@@ -244,7 +260,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits.
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower.
-- `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri.
+- `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
 - `--draw-from N` draws every tick from N on, as in play. Use it for anything that changes over time: a test that draws only its last picture missed a fog colour that was never sent to the shader.
 - `MKD_SCRIPT=1`, `MKD_STATE=1`, `MKD_VERBOSE=1` and `MKD_SOUNDS=1` list script calls, arena parts, materials and sounds.

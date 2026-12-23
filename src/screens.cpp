@@ -203,6 +203,133 @@ struct Reader {
     }
 };
 
+/* A line of our own in Game Options, Gameplay: a copy of the DEATH TRAPS line, which is ON or OFF too, put below the last
+   one, with its reflection in the water. What was read is left as it is where nothing matches. */
+class ExtraOption {
+    enum { FIRST = 0x332C, LIKE = 0x3332, LAST = 0x3333, NEW = 0x3334, UP = 0x3EE, DOWN = 0x3EF, APART = 29, WATER = 350, MOST = 80 };
+    SEScreen_t* screen;
+    struct { SEBaseElement_t *from, *to; } copies[MOST];
+    int count = 0, first_scene = 0, scene_from[MOST], scenes = 0;
+
+    template <class T> static T* again(const T* from, size_t size) { if (from == 0) return 0; T* t = (T*)game_alloc(size); memcpy((void*)t, (const void*)from, size); return t; }
+    static size_t list_size(const SEElements_t* l) { return sizeof *l + l->count * sizeof(void*); }
+    static bool holds(const SEObject_t* o) { return o && (o->typeTag == kScreenTagOBJ || o->typeTag == kScreenTagGROP); }
+    static int place(const SEElements_t* l, const void* e) { for (int i = 0; l && i < l->count; i++) if (l->entries[i] == e) return i; return -1; }
+    static SEElements_t* with(const SEElements_t* l, SEBaseElement_t* e) { SEElements_t* t = (SEElements_t*)game_alloc(list_size(l) + sizeof(void*)); memcpy(t, l, list_size(l)); t->entries[t->count++] = e; return t; }
+
+    SEObject_t* row(SEObject_t* in, unsigned int option, bool in_water, SEObject_t** parent = 0) {
+        if (!holds(in)) return 0;
+        SEAttributes_t* a = in->classInfo ? in->classInfo->params : 0;
+        if (a && a->count > 2 && a->attributes[2]->type == 9 && a->attributes[2]->value == option && in->transform && in->transform->translation.y > WATER == in_water) return in;
+        for (int i = 0; in->children && i < in->children->count; i++)
+            if (SEObject_t* found = row((SEObject_t*)in->children->entries[i], option, in_water, parent)) { if (parent && *parent == 0) *parent = in; return found; }
+        return 0;
+    }
+
+    SEBaseElement_t* copy(SEBaseElement_t* from) {
+        if (from == 0 || count == MOST) return from;
+        SEBaseElement_t* to;
+        if (from->typeTag == kScreenTagPOLY) to = (SEBaseElement_t*)again((SEPoly_t*)from, sizeof(SEPoly_t));
+        else if (from->typeTag == kScreenTagTEXT) {
+            SEText_t* t = again((SEText_t*)from, sizeof *t);
+            if (t->string0 && !strcmp(t->string0, "DEATH_TRAPS")) t->string0 = (char*)"DARK_FATALITIES";       /* mkScreenEngineResourceLibrary::GetString has it */
+            to = (SEBaseElement_t*)t;
+        } else if (holds((SEObject_t*)from)) {
+            SEObject_t* o = again((SEObject_t*)from, sizeof *o);
+            o->transform = again(o->transform, sizeof(SETransform));
+            if (o->children) { o->children = again(o->children, list_size(o->children)); for (int i = 0; i < o->children->count; i++) o->children->entries[i] = copy(o->children->entries[i]); }
+            if (o->classInfo) { o->classInfo = again(o->classInfo, sizeof *o->classInfo); o->classInfo->params = settings(o->classInfo->params); }
+            to = (SEBaseElement_t*)o;
+        } else return from;
+        copies[count].from = from; copies[count++].to = to;
+        return to;
+    }
+    SEBaseElement_t* copied(void* from) { for (int i = 0; i < count; i++) if (copies[i].from == from) return copies[i].to; return 0; }
+
+    SEAttributes_t* settings(SEAttributes_t* from) {
+        if (from == 0) return 0;
+        SEAttributes_t* to = again(from, sizeof *from + from->count * sizeof(void*));
+        for (unsigned int i = 0; i < to->count; i++) {
+            SEBaseAttribute_T* a = to->attributes[i] = again(to->attributes[i], sizeof(SEBaseAttribute_T));
+            if (a->type == 9 && a->value == LIKE) a->value = NEW;
+            if (a->type == 5 || a->type == 6) if (SEBaseElement_t* e = copied((void*)a->value)) a->value = (size_t)e;
+        }
+        return to;
+    }
+    /* the copy of a movement of the line's own parts, such as lighting up; others stay shared */
+    int scene(int number) {
+        SEElements_t* moved = number >= 0 && number < first_scene ? screen->animScenes->scenes[number].m_elements : 0;
+        if (moved == 0 || moved->count == 0 || copied(moved->entries[0]) == 0) return number;
+        for (int i = 0; i < scenes; i++) if (scene_from[i] == number) return first_scene + i;
+        if (scenes == MOST) return number;
+        scene_from[scenes] = number;
+        return first_scene + scenes++;
+    }
+    void events(SEObject_t* o) {
+        if (o->events == 0) return;
+        o->events = again(o->events, sizeof *o->events + o->events->count * sizeof(void*));
+        for (int i = 0; i < o->events->count; i++) if (SEEvent_t* from = (SEEvent_t*)o->events->events[i]) {
+            SEEvent_t* e = again(from, sizeof *from + from->actionCount * sizeof(SEAction_t));
+            for (unsigned int k = 0; k < e->actionCount; k++) {
+                SEAttributes_t* a = e->actions[k].attrs = settings(e->actions[k].attrs);
+                unsigned int does = e->actions[k].actionType;
+                if ((does == 0x3F8 || does == 0x3FC || does == 0x3FD) && a && a->count && a->attributes[0]->type == 1) a->attributes[0]->value = scene((int)a->attributes[0]->value);
+            }
+            o->events->events[i] = (ScreenEvent*)e;
+        }
+    }
+    static void lead(SEObject_t* from, unsigned int event, SEObject_t* to) {
+        for (int i = 0; from->events && i < from->events->count; i++) {
+            SEEvent_t* e = (SEEvent_t*)from->events->events[i];
+            if (e && e->id == event && e->actionCount && e->actions[0].attrs && e->actions[0].attrs->count) e->actions[0].attrs->attributes[0]->value = (size_t)to;
+        }
+    }
+    void join(SEObject_t* like, SEObject_t* added) {     /* the movements that take in every line */
+        for (int i = 0; i < first_scene; i++) {
+            ScreenAnimScene* s = &screen->animScenes->scenes[i];
+            int at = place(s->m_elements, like);
+            if (at < 0) continue;
+            int now = s->m_elements->count;
+            s->m_elements = with(s->m_elements, (SEBaseElement_t*)added);
+            for (int t = 0; t < s->m_data->trackCount; t++) {
+                SEAnimEffects_t* old = s->m_data->tracks[t].effects;
+                for (int k = 0; k < old->count; k++) if (old->effects[k]->m_elementIndex == (unsigned int)at) {
+                    SEAnimEffects_t* more = (SEAnimEffects_t*)game_alloc(sizeof *more + (old->count + 1) * sizeof(void*));
+                    memcpy(more, old, sizeof *old + old->count * sizeof(void*));
+                    more->effects[more->count] = again(old->effects[k], sizeof(ScreenAnimEffect));
+                    more->effects[more->count++]->m_elementIndex = now;
+                    s->m_data->tracks[t].effects = more;
+                    break;
+                }
+            }
+        }
+    }
+
+public:
+    ExtraOption(SEScreen_t* s) : screen(s) {
+        SEObject_t *parents[2] = {0, 0}, *like[2], *last[2], *added[2], *top = row(s->objects, FIRST, false);
+        for (int i = 0; i < 2; i++) { like[i] = row(s->objects, LIKE, i, &parents[i]); last[i] = row(s->objects, LAST, i); }
+        if (s->animScenes == 0 || top == 0 || like[0] == 0 || last[0] == 0) return;
+        first_scene = s->animScenes->count;
+        for (int i = 0; i < 2; i++) if (like[i] && last[i]) {
+            added[i] = (SEObject_t*)copy((SEBaseElement_t*)like[i]);
+            added[i]->transform->translation.y = last[i]->transform->translation.y + (i ? -APART - 1 : APART);
+        } else added[i] = 0;
+        for (int i = 0; i < count; i++) if (holds((SEObject_t*)copies[i].to)) events((SEObject_t*)copies[i].to);
+        for (int i = 0; i < 2; i++) if (added[i]) { parents[i]->children = with(parents[i]->children, (SEBaseElement_t*)added[i]); join(like[i], added[i]); }
+        lead(added[0], UP, last[0]); lead(added[0], DOWN, top); lead(last[0], DOWN, added[0]); lead(top, UP, added[0]);
+        SEAnimBlock_t* all = (SEAnimBlock_t*)game_alloc(sizeof *all + (first_scene + scenes) * sizeof(ScreenAnimScene));
+        memcpy((void*)all, (void*)s->animScenes, sizeof *all + (first_scene - 1) * sizeof(ScreenAnimScene));
+        for (int i = 0; i < scenes; i++) {
+            ScreenAnimScene* a = &all->scenes[all->count++];
+            memcpy((void*)a, (void*)&all->scenes[scene_from[i]], sizeof *a);
+            a->m_elements = again(a->m_elements, list_size(a->m_elements));
+            for (int k = 0; k < a->m_elements->count; k++) if (SEBaseElement_t* e = copied(a->m_elements->entries[k])) a->m_elements->entries[k] = e;
+        }
+        s->animScenes = all;
+    }
+};
+
 }
 
 int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, void* unused) {
@@ -231,6 +358,7 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         Reader r = {file + at, 0, 0, 0, 0};
         SEScreen_t** to = &made->screens[i];
         *to = r.screen();
+        if (!strcmp(made->names[i], "op_options")) ExtraOption add(*to);
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);

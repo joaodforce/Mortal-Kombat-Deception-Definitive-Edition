@@ -68,6 +68,19 @@ index 777d657..1079040 100644
  void drone_ai_set_avoidance_area(struct Vec* position, float duration);
  int can_big_boss_make_special_vo_call(unsigned int cooldown_ticks);
  extern float give_some_distance(void);
+diff --git a/include/game/settings.h b/include/game/settings.h
+index c2fcc30..6755efd 100644
+--- a/include/game/settings.h
++++ b/include/game/settings.h
+@@ -21,7 +21,7 @@ typedef struct GameSettings {
+     int chess_loading_image;
+     int puzzle_loading_image;
+     int field_4C;
+-    int field_50;
++    int lit_finishers;      /* ours, in a place the game leaves at 0: the arena does not darken */
+     int color_red;
+     int color_blue;
+     int color_green;
 diff --git a/include/game/storage_types.h b/include/game/storage_types.h
 index 7c983e2..c0eebae 100644
 --- a/include/game/storage_types.h
@@ -611,7 +624,7 @@ index 26a015c..3f266ef 100644
  
  #endif
 diff --git a/src/game/acb.c b/src/game/acb.c
-index e0c8d4d..f5e0214 100644
+index e0c8d4d..3b64e80 100644
 --- a/src/game/acb.c
 +++ b/src/game/acb.c
 @@ -26,7 +26,18 @@
@@ -634,7 +647,52 @@ index e0c8d4d..f5e0214 100644
  static const char movelist_charmap[] = "lrRLYBAX...../.:.";
  #endif
  
-@@ -262,6 +273,16 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
+@@ -235,6 +246,44 @@ static void add_move_desc(int style_index, const char* name, const char* button_
+     style->max_move++;
+ }
+ 
++#ifdef MKD_NATIVE
++/* Ours, on the original's own STYLE_FATALITY sign: the original has no list of its finishing moves. */
++enum { FINISHERS = 4 };
++static void add_finishers(MovelistPdata* list) {
++    extern int finisher_inputs(PlyrPdata* pdata, int which, int* directions, int* button, float* from, float* to);
++    static const char* const names[2][3] = {{"FATALITY 1", "FATALITY 2", "HARA-KIRI"}, {"FATALITY AS NOOB", "FATALITY AS SMOKE", "HARA-KIRI"}};
++    static const int attack_keys[] = {7, 4, 6, 5};      /* the four attacks' places in movelist_charmap */
++    static char inputs[3][32];
++    int directions[12], button, half_screen_w;
++    float from, to;
++    ScreenObj* sign;
++
++    for (int which = 0; which < 3; which++) {
++        char* at = inputs[which];
++        if (!finisher_inputs(list->plyr->pdata, which, directions, &button, &from, &to)) continue;
++        for (int i = 0; directions[i] != 0; i++) {
++            if (i > 0) *at++ = ',';
++            *at++ = " /:({"[directions[i]];
++        }
++        *at++ = '+'; *at++ = movelist_charmap[attack_keys[button]];
++        *at = 0;
++        /* every fatality has one of three: 0 to 2, 2 to 4 or 5 to 9 */
++        add_move_desc(FINISHERS, names[list->plyr->pdata->character_id == 27][which],
++                      which == 2 ? "ANY DISTANCE" : from < 1.0f ? "CLOSE" : from < 4.0f ? "SWEEP DISTANCE" : "FAR", inputs[which], 0);
++    }
++    if (list->styles[FINISHERS].max_move == 0) return;
++    sign = load_named_2d_pfxobj(0x10005, 0x9012, "STYLE_FATALITY", 0, 5);
++    if (sign == 0) return;
++    movelist_set_pfx_byte_flags(sign, 1, 1);
++    list->styles[FINISHERS].pfx_obj = sign;
++    list->styles[FINISHERS].pfx_inst = sign->instance;
++    mk_insert((MkHdr*)sign, &list->obj_list);
++    half_screen_w = screen_width / 2;
++    sign->x = half_screen_w - 0x4C;
++    sign->y = screen_height - 0x188;
++}
++#endif
++
+ static void init_movelist(MovelistPdata* movelist_pdata) {
+     int row_count;
+     int style_slot;
+@@ -262,6 +311,16 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
      move_table = table_container->move_table;
      if (move_table != 0) {
          row_count = get_row_count_for_table_by_pointer(cmo, move_table);
@@ -651,6 +709,16 @@ index e0c8d4d..f5e0214 100644
          for (row_index = 0; row_index < row_count; row_index++) {
  #ifdef VERSION_GQNE5D
              row_rewrite_src = move_table[row_index].rewrite_src;
+@@ -316,6 +375,9 @@ static void init_movelist(MovelistPdata* movelist_pdata) {
+             named_pfx->y = screen_height - 0x188;
+         }
+     }
++#ifdef MKD_NATIVE
++    add_finishers(movelist_pdata);
++#endif
+     movelist_change_style(0);
+     movelist_change_move(0);
+ }
 diff --git a/src/game/ai.c b/src/game/ai.c
 index 9359200..d39a1e5 100644
 --- a/src/game/ai.c
@@ -1217,10 +1285,17 @@ index 89a1a42..574d02b 100644
  static void fade_ending_screen_images(int image, int ticks);
  static float p_early_out_monitor(void);
 diff --git a/src/game/fatality.c b/src/game/fatality.c
-index 2526bd8..394a031 100644
+index 2526bd8..7f76859 100644
 --- a/src/game/fatality.c
 +++ b/src/game/fatality.c
-@@ -22,6 +22,9 @@
+@@ -1,5 +1,6 @@
+ #include "runtime/mk_obj.h"
+ #include "math/gxMath.h"
++#include "game/settings.h"
+ #include "game/projectile.h"
+ #include "runtime/anim_api_ext.h"
+ #include "game/pfxscript.h"
+@@ -22,6 +23,9 @@
  #include "game/fatality.h"
  #include "game/moves.h"
  #include "game/reactions.h"
@@ -1230,7 +1305,7 @@ index 2526bd8..394a031 100644
  #include "game/ejb.h"
  #include "game/fx.h"
  #include "game/pfxscript_api.h"
-@@ -310,7 +313,7 @@ typedef struct FatalityEmitterBind {
+@@ -310,7 +314,7 @@ typedef struct FatalityEmitterBind {
      Vec position;
  } FatalityEmitterBind;
  
@@ -1239,7 +1314,7 @@ index 2526bd8..394a031 100644
  int _veil_flipped_bones[9] = {6, 7, 8, 3, 4, 5, 0, 1, 2};
  MkFlippedBoneMap veil_flipped_bones = {
      9, _veil_flipped_bones
-@@ -318,6 +321,21 @@ MkFlippedBoneMap veil_flipped_bones = {
+@@ -318,6 +322,21 @@ MkFlippedBoneMap veil_flipped_bones = {
  
  static FatalityState fatality_state;
  
@@ -1261,7 +1336,7 @@ index 2526bd8..394a031 100644
  static float p_3d_distance_handler(void);
  
  static void start_3d_projectile_iceball(MkProcEntryFn entry);
-@@ -542,7 +560,7 @@ float start_suicide(void) {
+@@ -542,7 +561,7 @@ float start_suicide(void) {
              if (section_script != 0 && section_script->fatality_script != 0 &&
                  g_game_info.misc->fatality_script != 0) {
                  cmdscript_set_parameters(
@@ -1270,7 +1345,7 @@ index 2526bd8..394a031 100644
                  cmdscript_setup_execution(
                      g_game_info.cmdscript, g_game_info.misc->fatality_script);
                  cmdscript_execute(g_game_info.cmdscript);
-@@ -582,7 +600,7 @@ float start_suicide(void) {
+@@ -582,7 +601,7 @@ float start_suicide(void) {
              FATALITY_SLEEP(1.0f);
              fatality_state.player_info = fatality_state.context;
              cmdscript_set_parameters(
@@ -1279,7 +1354,7 @@ index 2526bd8..394a031 100644
              if (plyr_pdata->character_id == 0x1B) {
                  if (plyr_pdata->sidekick_active == 0) {
                      cmdscript_setup_execution(
-@@ -649,6 +667,7 @@ static int init_fatality_world(void) {
+@@ -649,6 +668,7 @@ static int init_fatality_world(void) {
      memset(fatality_state.range34.reset34, 0, sizeof(fatality_state.range34.reset34));
      memset(fatality_state.reset84, 0, sizeof(fatality_state.reset84));
      memset(fatality_state.resetAC, 0, sizeof(fatality_state.resetAC));
@@ -1287,7 +1362,7 @@ index 2526bd8..394a031 100644
  
      if (fatality_state.victim_proc != 0 &&
          fatality_state.victim_anim_proc != 0 &&
-@@ -701,7 +720,7 @@ static void run_fatality_sequence(
+@@ -701,7 +721,7 @@ static void run_fatality_sequence(
      section_script = g_game_info.section->misc;
      if (section_script != 0 && section_script->fatality_script != 0 &&
          g_game_info.misc->fatality_script != 0) {
@@ -1296,7 +1371,7 @@ index 2526bd8..394a031 100644
          cmdscript_setup_execution(
              g_game_info.cmdscript,
              g_game_info.misc->fatality_script);
-@@ -743,7 +762,7 @@ static void run_fatality_sequence(
+@@ -743,7 +763,7 @@ static void run_fatality_sequence(
  
      if (victim_script != 0) {
          victim_cmdscript = get_cmdscript_for_proc(fatality_state.victim_proc);
@@ -1305,7 +1380,7 @@ index 2526bd8..394a031 100644
          victim_cmdscript->unk28 = victim_script;
          xfer_player_proc(
              fatality_state.victim_proc,
-@@ -753,7 +772,7 @@ static void run_fatality_sequence(
+@@ -753,7 +773,7 @@ static void run_fatality_sequence(
          }
      }
  
@@ -1314,13 +1389,13 @@ index 2526bd8..394a031 100644
      cmdscript_setup_execution(plyr_pdata->cmo, main_script);
      cmdscript_execute(plyr_pdata->cmo);
  }
-@@ -762,6 +781,17 @@ void fade_fatality_screen(void) {
+@@ -762,6 +782,17 @@ void fade_fatality_screen(void) {
      float far_clip;
      float step;
  
 +#ifdef MKD_NATIVE
 +    extern int finishers_go_dark;
-+    if (!finishers_go_dark) {       /* the player likes the arena lit; the move still takes its time */
++    if (!finishers_go_dark || game_settings.lit_finishers) {       /* the player likes the arena lit; the move still takes its time */
 +        int tick;
 +        for (tick = 0; tick < 30; tick++) {
 +            FATALITY_SLEEP(1.0f);
@@ -1332,7 +1407,7 @@ index 2526bd8..394a031 100644
      g_game_info.sky = 0;
      background_color.red = 0;
      background_color.alpha = 0;
-@@ -925,6 +955,9 @@ void clone_weapon_to_secondary(
+@@ -925,6 +956,9 @@ void clone_weapon_to_secondary(
      GlobalMoveset* style;
  
      style = source->pdata->weapon_styles[2];
@@ -1342,7 +1417,7 @@ index 2526bd8..394a031 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          style->mirror_slots.weapon[1].primary.obj = weapon;
-@@ -945,6 +978,9 @@ MkObj* clone_my_weapon(
+@@ -945,6 +979,9 @@ MkObj* clone_my_weapon(
      WeaponDefinition* definition, PlyrInfo* source) {
      MkObj* weapon;
  
@@ -1352,7 +1427,7 @@ index 2526bd8..394a031 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          obj_create_sobjs(weapon);
-@@ -2047,7 +2083,7 @@ static float call_fatality_script_function(void) {
+@@ -2047,7 +2084,7 @@ static float call_fatality_script_function(void) {
  }
  
  FatalityState* get_fatality_state_ptr(void) {
@@ -1361,7 +1436,7 @@ index 2526bd8..394a031 100644
  }
  
  MkObj* fatality_ashrah_get_doll(
-@@ -2072,6 +2108,7 @@ MkObj* fatality_ashrah_get_doll(
+@@ -2072,6 +2109,7 @@ MkObj* fatality_ashrah_get_doll(
              doll, fatality_state.attacker_object, destination_bone,
              angles, scale, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -1369,7 +1444,7 @@ index 2526bd8..394a031 100644
      }
      return doll;
  }
-@@ -2081,7 +2118,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2081,7 +2119,7 @@ MkObj* fatality_boraicho_get_torch(
      MkObj* torch = load_named_model_for_player(
          "TORCH", fatality_state.player->plyr_num,
          fatality_state.player->plyr_num, 0);
@@ -1378,7 +1453,7 @@ index 2526bd8..394a031 100644
      RpMaterial* material;
      FatalityFakeBoneMatcher* matcher;
      int destination_bone;
-@@ -2100,6 +2137,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2100,6 +2138,7 @@ MkObj* fatality_boraicho_get_torch(
              torch, fatality_state.attacker_object, destination_bone,
              angles, 0, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -1386,7 +1461,7 @@ index 2526bd8..394a031 100644
          if (fatality_state.context->flags_14_bits.alternate_costume) {
              obj_create_sobjs(torch);
              material = obj_find_material_by_id(torch, 1);
-@@ -2134,8 +2172,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
+@@ -2134,8 +2173,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
  }
  
  MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
@@ -1397,7 +1472,7 @@ index 2526bd8..394a031 100644
      const int* bone_tags;
      MkObj* jug;
      RpMaterial* material;
-@@ -2208,6 +2246,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+@@ -2208,6 +2247,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
              0,
              0.0f);
          fatality_state.range34.fields34.bone_matcher = matcher;
@@ -1760,7 +1835,7 @@ index c3c33b3..1a08c03 100644
  #define MENU_TARGET_OPTIONS 15
  #define MENU_TARGET_CREATE_PROFILE 18
 diff --git a/src/game/moves.c b/src/game/moves.c
-index 678b5d2..3e401a8 100644
+index 678b5d2..d782b85 100644
 --- a/src/game/moves.c
 +++ b/src/game/moves.c
 @@ -4897,8 +4897,15 @@ float p_swap_levels(void) {
@@ -1779,6 +1854,76 @@ index 678b5d2..3e401a8 100644
      current_level++;
      if (current_level >= row_count - 1) {
          current_level = 0;
+@@ -5616,3 +5623,69 @@ void kobra_teleport_position(void) {
+     clear_my_face_opponent_flag();
+     bgnd_clear_danger_zone_callback(plyr_pdata);
+ }
++
++#ifdef MKD_NATIVE
++/* The finishing moves as the tables above have them, for the moves list. */
++typedef struct FinisherTables { int character; MovesScanWord *attack[4], *suicide; int suicide_attack; } FinisherTables;       /* check_for_suicide has which */
++static const FinisherTables finisher_tables[] = {
++    {0, {scan_scorpion_1, scan_scorpion_2, scan_scorpion_3, 0}, scan_scorpion_suicide, 0},
++    {1, {scan_baraka_1, scan_baraka_2, scan_baraka_3, 0}, scan_baraka_suicide, 3},
++    {3, {scan_subzero_1, scan_subzero_2, scan_subzero_3, scan_subzero_4}, scan_subzero_suicide, 1},
++    {4, {scan_mileena_1, scan_mileena_2, scan_mileena_3, scan_mileena_4}, scan_mileena_suicide, 0},
++    {5, {scan_nightwolf_1, scan_nightwolf_2, 0, scan_nightwolf_4}, scan_nightwolf_suicide, 2},
++    {6, {scan_ermac_1, scan_ermac_2, scan_ermac_3, scan_ermac_4}, scan_ermac_suicide, 2},
++    {7, {scan_ashrah_1, scan_ashrah_2, scan_ashrah_3, scan_ashrah_4}, scan_ashrah_suicide, 1},
++    {8, {scan_sindel_1, 0, scan_sindel_3, 0}, scan_sindel_suicide, 3},
++    {9, {scan_limei_1, scan_limei_2, scan_limei_3, scan_limei_4}, scan_limei_suicide, 2},
++    {10, {scan_boraicho_1, scan_boraicho_2, scan_boraicho_3, scan_boraicho_4}, scan_boraicho_suicide, 1},
++    {11, {scan_hotaru_1, scan_hotaru_2, 0, scan_hotaru_4}, scan_hotaru_suicide, 1},
++    {12, {scan_kenshi_1, scan_kenshi_2, scan_kenshi_3, scan_kenshi_4}, scan_kenshi_suicide, 3},
++    {14, {scan_skab_1, scan_skab_2, scan_skab_3, scan_skab_4}, scan_skab_suicide, 1},
++    {15, {scan_tanya_1, scan_tanya_2, scan_tanya_3, scan_tanya_4}, scan_tanya_suicide, 2},
++    {16, {scan_liukang_1, scan_liukang_2, scan_liukang_3, scan_liukang_4}, scan_liukang_suicide, 2},
++    {18, {scan_kira_1, 0, scan_kira_3, scan_kira_4}, scan_kira_suicide, 2},
++    {19, {scan_kabal_1, scan_kabal_2, scan_kabal_3, scan_kabal_4}, scan_kabal_suicide, 1},
++    {20, {scan_kobra_1, scan_kobra_2, 0, scan_kobra_4}, scan_kobra_suicide, 1},
++    {21, {scan_jade_1, scan_jade_2, scan_jade_3, scan_jade_4}, scan_jade_suicide, 1},
++    {22, {scan_dairou_1, scan_dairou_2, scan_dairou_3, 0}, scan_dairou_suicide, 0},
++    {23, {scan_raiden_1, scan_raiden_2, scan_raiden_3, scan_raiden_4}, scan_raiden_suicide, 0},
++    {24, {scan_cassius_1, scan_cassius_2, scan_cassius_3, scan_cassius_4}, scan_cassius_suicide, 1},
++    {25, {scan_shujinko_1, scan_shujinko_2, scan_shujinko_3, scan_shujinko_4}, scan_shujinko_suicide, 2},
++    {30, {scan_goro_1, scan_goro_2, scan_goro_3, 0}, scan_goro_suicide, 3},
++    {31, {scan_shaokahn_1, scan_shaokahn_2, scan_shaokahn_3, 0}, scan_shao_kahn_suicide, 0},
++    {27, {scan_noob_1, scan_noob_2, scan_noobsmoke_3, scan_noob_4}, scan_noobsmoke_suicide, 3},
++};
++static const FinisherTables smoke_tables = {27, {scan_smoke_1, scan_smoke_2, scan_noobsmoke_3, scan_smoke_4}, scan_noobsmoke_suicide, 3};
++
++/* Which: 0 and 1 for the fatalities, 2 for the hara-kiri. Gives the directions (1 towards, 2 away, 3 up, 4 down; 0 ends
++   them), the attack button (0 to 3) and between which distances it works. 0 if the fighter has none. */
++int finisher_inputs(PlyrPdata* pdata, int which, int* directions, int* button, float* from, float* to) {
++    static MovesEntryFn const does[] = {do_my_fatality, do_my_2nd_fatality, do_my_suicide};
++    static const int unlocked_by[] = {0x4243, 0x4244, 0x4245};
++    const FinisherTables* tables = 0;
++    const FatalityDefinition* definition = pdata->runtime_data->fatality_definition;
++    unsigned int i;
++
++    for (i = 0; i < sizeof(finisher_tables) / sizeof(finisher_tables[0]); i++) {
++        if (finisher_tables[i].character == pdata->character_id) tables = &finisher_tables[i];
++    }
++    if (tables == 0 || definition == 0 || !is_special_move_available(pdata, unlocked_by[which])) return 0;
++    if (pdata->character_id == 27 && which == 1) tables = &smoke_tables;    /* the first is Noob's, the second Smoke's */
++    *from = which == 0 ? definition->primary_min : which == 1 ? definition->secondary_min : 0.0f;
++    *to = which == 0 ? definition->primary_max : which == 1 ? definition->secondary_max : 0.0f;
++    for (*button = which == 2 ? tables->suicide_attack : 0; *button < 4; ++*button) {
++        const MovesScanWord* word = which == 2 ? tables->suicide : tables->attack[*button];
++        while (word != 0 && word->value != 0xFFFFFFFFu) {
++            unsigned int action = word[2].value;
++            int count = 0;
++            for (word += 3; (word->value & 0x80000000u) && word->value != 0xFFFFFFFFu; word++) {
++                if (count < 11) directions[count++] = word->value & 7;
++            }
++            directions[count] = 0;
++            if (action == (unsigned int)does[which]) return 1;
++        }
++        if (which == 2) break;
++    }
++    return 0;
++}
++#endif
 diff --git a/src/game/ncs.c b/src/game/ncs.c
 index 60f7c4e..99cc2f8 100644
 --- a/src/game/ncs.c
@@ -2379,7 +2524,7 @@ index 8375705..8df3287 100644
          source->mirror_a, 9, &bone_offset, &world_position);
      world_position.y = y_offset + g_game_info.ground_height;
 diff --git a/src/game/settings.c b/src/game/settings.c
-index c388376..bc0ff2a 100644
+index c388376..ff6c40b 100644
 --- a/src/game/settings.c
 +++ b/src/game/settings.c
 @@ -1,3 +1,4 @@
@@ -2401,6 +2546,35 @@ index c388376..bc0ff2a 100644
  
  static float p_save_game_settings(void);
  static int find_first_potential_device_for_game_settings(void);
+@@ -53,6 +54,7 @@ void reset_default_gameplay_settings(void) {
+     game_settings.damage_level = 5;
+     game_settings.blood_level = 3;
+     game_settings.death_traps = 1;
++    game_settings.lit_finishers = 0;
+ }
+ 
+ void reset_default_audio_settings(void) {
+@@ -118,6 +120,11 @@ void set_game_option(int option_id, int value) {
+             game_settings.blood_level = value;
+         }
+         break;
++    case 8:
++        if (value >= 0 && value <= 1) {
++            game_settings.lit_finishers = !value;
++        }
++        break;
+     }
+ }
+ 
+@@ -142,6 +149,8 @@ int get_game_option(int option_id) {
+         return game_settings.death_traps;
+     case 7:
+         return game_settings.blood_level;
++    case 8:
++        return !game_settings.lit_finishers;
+     default:
+         return 0;
+     }
 diff --git a/src/game/sound.c b/src/game/sound.c
 index 2a642cd..2be516f 100644
 --- a/src/game/sound.c
@@ -2595,7 +2769,7 @@ index 8bee04c..ab97a52 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcd..8e54881 100644
+index 6cdebcd..dee43be 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -2698,7 +2872,19 @@ index 6cdebcd..8e54881 100644
          fade_to_black(8, 1);
          snd_stop_all();
          break;
-@@ -2349,16 +2371,16 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
+@@ -1765,6 +1787,11 @@ char* mkScreenEngineResourceLibrary::GetString(char* name) {
+     if (result == 0 && parent != 0) {
+         result = parent->GetString(name);
+     }
++#ifdef MKD_NATIVE
++    if (result == 0 && strcmp(name, "DARK_FATALITIES") == 0) {
++        return (char*)"DARK FATALITIES";     /* src/screens.cpp */
++    }
++#endif
+     return result;
+ }
+ 
+@@ -2349,16 +2376,16 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
  
          value.word = info->colorScale.x *
                  (255.0f * info->colorTranslation.x + (float)(unsigned int)this->verts[i].rgba[0]);
@@ -2719,7 +2905,7 @@ index 6cdebcd..8e54881 100644
      }
  
      pfx2d_render(pfx);
-@@ -2536,6 +2558,9 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
+@@ -2536,6 +2563,9 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
  
      if (mkobj != 0) {
          mkobj->flags.hidden = 0;
@@ -2729,7 +2915,25 @@ index 6cdebcd..8e54881 100644
          render_mkobj(mkobj);
          render_transl_atomics();
          mkobj->flags.hidden = 1;
-@@ -5312,6 +5337,10 @@ char* mkGameVariables::GetString(int id) {
+@@ -4880,7 +4910,7 @@ int mkGameVariables::GetInt(int id) {
+     if (id >= 0x1fbd && id <= 0x1fc3) {
+         return controller_get_texture_index_for_button(1, id - 0x1fbd);
+     }
+-    if (id >= 0x332c && id <= 0x3333) {
++    if (id >= 0x332c && id <= 0x3334) {       /* the last is ours, src/screens.cpp */
+         return get_game_option(id);
+     }
+ 
+@@ -5020,7 +5050,7 @@ int mkGameVariables::GetInt(int id) {
+ }
+ 
+ void mkGameVariables::SetInt(int id, int value) {
+-    if (id >= 0x332c && id <= 0x3333) {
++    if (id >= 0x332c && id <= 0x3334) {       /* the last is ours, src/screens.cpp */
+         set_game_option(id, value);
+         return;
+     }
+@@ -5312,6 +5342,10 @@ char* mkGameVariables::GetString(int id) {
          return get_current_soundtrack_description();
      case 0x1feb:
          return get_current_soundtrack_title();
@@ -2740,7 +2944,7 @@ index 6cdebcd..8e54881 100644
      case 0x47:
          break;
      case 0x1f96:
-@@ -5506,13 +5535,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
+@@ -5506,13 +5540,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
          get_left_mcard_text_matrix(profile_test_matrix_a);
          *out = profile_test_matrix_a;
          rows = 1;
@@ -2756,7 +2960,7 @@ index 6cdebcd..8e54881 100644
          break;
      case 0x300c:
          get_storage_device_name_list(create_profile_storage_location_name_list);
-@@ -5669,7 +5698,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5669,7 +5703,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          get_modeselect_portrait_list(pair);
          break;
      case 0x1fe2:
@@ -2765,7 +2969,7 @@ index 6cdebcd..8e54881 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5678,7 +5707,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5678,7 +5712,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          columnsOut = 1;
          break;
      case 0x1fe3:
@@ -2774,7 +2978,7 @@ index 6cdebcd..8e54881 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5812,7 +5841,11 @@ static float p_screen_engine_tick(void) {
+@@ -5812,7 +5846,11 @@ static float p_screen_engine_tick(void) {
      dt = kMsPerSec / rr;
  
      if (screen_manager.m_activeCount < 0) {
@@ -2786,7 +2990,7 @@ index 6cdebcd..8e54881 100644
          screen_manager.Dispose(1);
          fxbanks_unload_by_owner(8);
          return kSleepNegOne;
-@@ -5955,6 +5988,9 @@ void* get_screen_pdata(void) {
+@@ -5955,6 +5993,9 @@ void* get_screen_pdata(void) {
      return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
  }
  
@@ -2796,7 +3000,7 @@ index 6cdebcd..8e54881 100644
  void screen_engine_render(void) {
      int saved_x;
      int saved_y;
-@@ -5967,6 +6003,9 @@ void screen_engine_render(void) {
+@@ -5967,6 +6008,9 @@ void screen_engine_render(void) {
      get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
      pfxsystem_widescreen_offset(0, 0);
      current_render_state = 0;
@@ -2806,7 +3010,7 @@ index 6cdebcd..8e54881 100644
      screen_manager.Render();
  
      state = current_render_state;
-@@ -5980,6 +6019,9 @@ void screen_engine_render(void) {
+@@ -5980,6 +6024,9 @@ void screen_engine_render(void) {
  
      current_render_state = 0;
      pfxsystem_widescreen_offset(saved_x, saved_y);
@@ -3529,6 +3733,19 @@ index c442409..748c08a 100644
      _mwMemFree(stack - (MKPROC_BIGSTACK_BYTES - MKPROC_BIGSTACK_RESERVE), 0, 0);
  }
  
+diff --git a/src/runtime/mk_struct.c b/src/runtime/mk_struct.c
+index 7f00a1e..4a49dcb 100644
+--- a/src/runtime/mk_struct.c
++++ b/src/runtime/mk_struct.c
+@@ -164,7 +164,7 @@ void mk_system_init(void) {
+     g_game_info.play_seconds = 0;
+     init_port_info_struct();
+     game_settings.field_4C = 0;
+-    game_settings.field_50 = 0;
++    game_settings.lit_finishers = 0;
+     init_cmdscript_system();
+     g_game_info.feature_flags_word = 0;
+     atm_reset_current_page(0);
 diff --git a/src/runtime/script_functions.c b/src/runtime/script_functions.c
 index f4c1588..397ff07 100644
 --- a/src/runtime/script_functions.c

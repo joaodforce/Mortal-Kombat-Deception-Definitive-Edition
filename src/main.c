@@ -379,6 +379,7 @@ int main(int argc, char** argv) {
     if (!fighting && !stage_start(file, stance, palette)) return 1;
     if (!fighting && second && !stage_start(second, second_stance, second_palette)) return 1;
     SceneLights* lights = stage_lights();
+    if (one && !arena && !select) arena = "data/skytemple.ssf";     /* a fight needs somewhere to stand */
     if (select) { menus = 1; save_open(!shot && !bench && !window_test); flow_start(begin); moved_on(); arena = 0; }
     if (arena && !arena_load(arena, lights)) return 1;
     in_arena = arena != 0 || select;
