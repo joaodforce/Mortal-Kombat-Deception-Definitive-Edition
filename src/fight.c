@@ -318,6 +318,7 @@ static void win_for_tests(void) {
 static int puzzle_test(int which) { int v[2] = {-1, -1}; if (getenv("MKD_PUZZLE")) sscanf(getenv("MKD_PUZZLE"), "%d,%d", &v[0], &v[1]); return v[which]; }
 int native_puzzle_arena(void) { return puzzle_test(0); }
 int native_puzzle_super(void) { return puzzle_test(1); }
+int native_chess_winner(void) { static int turns; return getenv("MKD_WIN") && ++turns % 4 == 0 ? atoi(getenv("MKD_WIN")) : -1; }      /* after three turns */
 int native_puzzle_winner(int tick) { return getenv("MKD_WIN") && tick == 60 ? atoi(getenv("MKD_WIN")) : -1; }
 
 /* For tests: MKD_PUSH=degrees moves the second fighter that way until the arena's walls stop them. */

@@ -211,6 +211,7 @@ void flow_step(void) {
     if (next == 0 && running && !together && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
     if (next == 0 && running == p_online_page && !together) { lobby_step(); if (lobby_left()) next = p_main_menu; }
     if (next == 0) return;
+    if (together && next == p_main_menu && mode_of_play == 12) { mode_of_play = 9; next = p_bg_pselect; }      /* after a match of chess, which ends in the menu, comes the next */
     if (together && (next == p_main_menu || next == p_attract_mode)) { left = 1; return; }
     MainProcEntryFn entry = there_is(next);
     keep(&k);
