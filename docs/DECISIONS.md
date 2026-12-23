@@ -242,13 +242,14 @@ The original keeps finishing moves out of its move list. We added a page for the
 
 ### Options of our own
 
-Game Options, Gameplay ends with three lines the original does not have. Reset puts them back to their defaults.
+Game Options, Gameplay ends with four lines the original does not have. Reset puts them back to their defaults.
 
 | Line | Default | What it does |
 |---|---|---|
 | Dark Fatalities | On | The original darkens the arena during finishing moves. Off keeps it lit |
 | Skip Loading | Off | On goes through a short black screen in place of the loading pictures, which the original keeps up for a set time |
 | Detailed Tower | On | [The arcade tower with full models](#the-arcade-tower). Off is the original's |
+| Puzzle in Front | On | Puzzle Kombat's boards and pieces cover the fighters. Off draws them behind the fighters, as the original does |
 
 - The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
@@ -295,7 +296,7 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 
 - **Shape.** The board is laid out for 480 lines as on the GameCube, with the PS2's pictures, so its pieces are square. The PS2 has 448 lines, which makes everything about 7% taller on a TV.
 - **Wide windows.** The boards stay in the middle, and the place behind them grows evenly to fill the width, so a little of its top and bottom is cut. The Puzzle Champion picture shows its full width, a part of which the console cut, with black at the sides. Filling the width would have cut the logo.
-- **Order of drawing.** The boards lie behind the fighters, so there is a third list of flat pictures, drawn before the scene.
+- **Order of drawing.** The original draws the boards and pieces behind the fighters, who sometimes hide the playing field. We draw them in front, and the option Puzzle in Front turns that off. The place itself always stays behind the fighters, and so do the boards during a fatality, when they are only a dark backdrop. `sprites()` in `src/scene.h` lists the layers.
 - **All twelve fighters** are open from the start, like the fighters of the other modes.
 - **Idle players.** When nobody presses a button for a whole round, the match ends and the title loop starts. The original does this too.
 - **The GameCube's weights** in the Beetle Lair are blank. "1 TON" is written only on the PS2's.

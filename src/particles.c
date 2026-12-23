@@ -83,7 +83,7 @@ void particle_render(PfxVm* vm) {
                 q[k].color[2] = bright(c->b + near * vm->light_color.b); q[k].color[3] = bright(c->a + near * vm->light_color.a);
             }
         }
-        sprite_add(flat, vm->render_texture, 5, vm->render_blend_mode == 1 ? 2 : 6, q);
+        sprite_add(flat ? 4 : 0, vm->render_texture, 5, vm->render_blend_mode == 1 ? 2 : 6, q);
     }
 }
 
