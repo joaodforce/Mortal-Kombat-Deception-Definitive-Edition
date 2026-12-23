@@ -25,7 +25,9 @@ __pycache__/
 /log.txt
 
 # The Apple TV app: it holds files from the discs and is signed with your certificate
-/apple-tv/SDL3/
+/apple-tv/SDL3*/
+/apple-tv/shelf/pictures/
+/apple-tv/shelf/Info.plist
 /apple-tv/out/
 /apple-tv/*.xcodeproj/
 /apple-tv/Info.plist

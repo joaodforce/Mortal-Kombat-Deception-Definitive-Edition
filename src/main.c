@@ -213,6 +213,14 @@ static unsigned int remote_buttons(void) {
     if (abs(y) > 20000 && abs(y) >= abs(x)) b |= y > 0 ? PAD_DOWN : PAD_UP;
     return b;
 }
+/* Fights, Chess and Konquest need more buttons than the Apple TV's remote has, so the main menu asks. Elsewhere there is a keyboard.
+   For tests, MKD_GAMEPAD_AT=tick is a television where a gamepad is connected at that tick. */
+static int ticks_done;
+int gamepad_here(void) {
+    const char* at = getenv("MKD_GAMEPAD_AT");
+    if (at) return ticks_done >= atoi(at);
+    return !ON_TV || gamepads[0] || gamepads[1];
+}
 /* The game does not notice: afterwards its memory is as it was. */
 static void load_pointer(void) {
     snapshot_take(SNAPSHOT_CLEAN);
@@ -446,6 +454,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--select")) { select = 1; begin = 2; continue; }        /* against the computer */
         else if (!strcmp(argv[i], "--versus")) { select = 1; begin = 3; continue; }        /* two people */
         else if (!strcmp(argv[i], "--screen")) { select = 1; begin = atoi(v); }
+        else if (!strcmp(argv[i], "--mode")) { select = 1; begin = 0; if (!shortcut_take(v)) { fprintf(stderr, "no such mode: %s\n", v); return 2; } }      /* as from an Apple TV's Top Shelf */
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--lit-finishers")) { finishers_go_dark = 0; continue; }
         else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(deep_blacks = 1); continue; }
@@ -494,7 +503,7 @@ int main(int argc, char** argv) {
         static char inside[1024];
         snprintf(inside, sizeof inside, "%s/%s", getenv("TMPDIR"), shot); shot = inside;
     }
-    if (!shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
+    if (!ON_TV && !shot && !bench && !window_test && !dump && getenv("SDL_AUDIODRIVER") && !strcmp(getenv("SDL_AUDIODRIVER"), "dummy")) {
         fprintf(stderr, "a silent test must not open a window: give --shot or --window-test\n"); return 2;
     }
     if (one == 0 && !file && !second && !select) { select = 1; begin = 0; }      /* just the game */
@@ -519,7 +528,7 @@ int main(int argc, char** argv) {
     for (int i = 0; fighting && i < before; i++) {
         unsigned int clicks = scripted_mouse(made_mouse, i) | scripted_remote(made_remote, i);
         for (int p = 0; p < 2; p++) fight_buttons(p, scripted(input[p], i) | (p == pointer_pad() ? clicks : 0));
-        fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
+        ticks_done = i; fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
@@ -583,10 +592,12 @@ int main(int argc, char** argv) {
         int ticks = 0, pictures = 0, late = 0, uneven = 0, moved = 1;
         float longest = 0, spent[3] = {0}, most[3] = {0};
         for (int run = 1; run;) {
+            static int back;
             SDL_Event e;
             if (window_test) { static int last_turn; if (turn_every && ticks / turn_every > last_turn) { last_turn = ticks / turn_every; filter_turn(); } pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
                 plug(&e); press(&e); point(&e);
+                if (ON_TV && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) back = 0;      /* an address from the Top Shelf */
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) filter_turn();
                 if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
                 if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
@@ -596,7 +607,6 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_EVENT_MOUSE_WHEEL) distance = SDL_clamp(distance * (1 - e.wheel.y * 0.05f), 0.8f, 12);
             }
             if (SDL_GetAtomicInt(&away)) { SDL_WaitEventTimeout(0, 100); last = SDL_GetTicksNS(); continue; }
-            static int back;
             if (SDL_SetAtomicInt(&was_away, 0) && fighting && !menu_running() && !fight_paused()) back = 300;      /* come back to a paused fight; the game only pauses once the fighters stand ready */
             Uint64 now = SDL_GetTicksNS(), stepped, gathered;
             float step = SDL_min(steady((now - last) / 1e9f) * 60, 4);
@@ -610,7 +620,7 @@ int main(int argc, char** argv) {
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
                     if (moved_on()) renderer_forget();
-                    ticks++;
+                    ticks_done = ++ticks;
                     if (report && ticks % report == 0) fight_report(ticks);
                 }
             } else if (step > 0) stage_step(step);

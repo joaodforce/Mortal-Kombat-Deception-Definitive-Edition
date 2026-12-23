@@ -5372,7 +5372,7 @@ index dcf701a0..c8b08579 100644
 +OUTLIVES StorageDevice storage_status[STORAGE_MAX_DEVICES];
 +OUTLIVES ProfileUnlockSummary gp_data;
 diff --git a/src/game/menu.c b/src/game/menu.c
-index c3c33b3b..ee7e2272 100644
+index c3c33b3b..3a1d9ced 100644
 --- a/src/game/menu.c
 +++ b/src/game/menu.c
 @@ -1,3 +1,4 @@
@@ -5380,17 +5380,19 @@ index c3c33b3b..ee7e2272 100644
  #include "game/menu.h"
  
  #include "game/attract.h"
-@@ -33,6 +34,9 @@
+@@ -33,6 +34,11 @@
  #include "platform/disc_error.h"
  #include "game/krypt.h"
  #include "game/konquest.h"
 +#ifdef MKD_NATIVE
 +#include "saves.h"
++int shortcut_before_menu(void);      /* src/shortcut.c */
++void shortcut_at_menu(void);
 +#endif
  
  struct SoundtrackTitleEntry {
      const char* meta;
-@@ -88,13 +92,16 @@ static int progressive_scan_on;
+@@ -88,13 +94,16 @@ static int progressive_scan_on;
  int need_to_reload_systemart;
  int lan_networking_selected;
  int target_game_mode;
@@ -5408,7 +5410,7 @@ index c3c33b3b..ee7e2272 100644
  
  static ModeSelectPortrait portrait_list[] = {
      { "msel_goro.sec", 0x1E },
-@@ -606,7 +613,10 @@ static void cconfig_set_default(int player) {
+@@ -606,7 +615,10 @@ static void cconfig_set_default(int player) {
      }
  }
  
@@ -5420,7 +5422,7 @@ index c3c33b3b..ee7e2272 100644
      PlyrInfo* p1;
      PlyrInfo* p2;
      struct ControllerConfigPdata* pdata;
-@@ -707,7 +717,10 @@ static float p_version_code(void) {
+@@ -707,7 +719,10 @@ static float p_version_code(void) {
      return -1.0f;
  }
  
@@ -5432,7 +5434,7 @@ index c3c33b3b..ee7e2272 100644
      GameSettings saved_settings;
      struct VersionCodePdata* version_pdata;
      struct OptionsSoundPdata* sound_pdata;
-@@ -1071,6 +1084,9 @@ float p_main_menu(void) {
+@@ -1071,6 +1086,9 @@ float p_main_menu(void) {
      }
  
      check_for_2_profile_in_main();
@@ -5442,7 +5444,32 @@ index c3c33b3b..ee7e2272 100644
  
      set_mode_of_play(0xD);
      push_game_state(9);
-@@ -1178,6 +1194,11 @@ float p_main_menu(void) {
+@@ -1087,6 +1105,9 @@ float p_main_menu(void) {
+     init_plyr_info_struct(p2);
+     init_bet_info_struct();
+ 
++#ifdef MKD_NATIVE
++    if (shortcut_before_menu() == 0) {
++#endif
+     setup_sound_banks(1);
+     wait_for_sound_banks_to_load();
+     unload_section_slot(0x90046);
+@@ -1098,8 +1119,14 @@ float p_main_menu(void) {
+ 
+     enable_main_menu_timeout();
+     target_game_mode = MENU_TARGET_IDLE;
++#ifdef MKD_NATIVE
++    }
++#endif
+ 
+     for (;;) {
++#ifdef MKD_NATIVE
++        shortcut_at_menu();
++#endif
+         mode = target_game_mode;
+         if (mode != MENU_TARGET_IDLE) {
+             pop_game_state();
+@@ -1178,6 +1205,11 @@ float p_main_menu(void) {
              case 5:
                  gamelogic_jump(6, p_main_menu);
                  break;
@@ -7848,7 +7875,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..86e8986d 100644
+index 6cdebcdd..d4733fca 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -7856,7 +7883,7 @@ index 6cdebcdd..86e8986d 100644
  #include "game/pselect_textures.h"
  #include "game/pfxscript_api.h"
  
-@@ -172,15 +173,15 @@ static const float kMsPerSec = 1000.0f;
+@@ -172,15 +173,20 @@ static const float kMsPerSec = 1000.0f;
  static int pause_screen_engine_proc;
  int pause_player;
  static int current_render_state;
@@ -7870,6 +7897,11 @@ index 6cdebcdd..86e8986d 100644
 -static int popup_type;
 -static int gameoption_exitwithsave;
 +OUTLIVES static int menu_mode_var;
++#ifdef MKD_NATIVE
++extern "C" int gamepad_here(void);                              /* src/main.c */
++extern "C" ScreenText* native_required(void);                   /* src/screens.cpp */
++extern "C" int native_menu_refuses(int mode);
++#endif
 +OUTLIVES static int menu_mode_sub_var;
 +OUTLIVES static int arena_focus_var;
 +OUTLIVES static int pprofile_stage_var;
@@ -7881,7 +7913,7 @@ index 6cdebcdd..86e8986d 100644
  static unsigned int s_nRepeatedStickBits;
  int ui_sound_table[] = {
      0x1AA3, 0x1AA4, 0x1AA5, 0x1AA6, 0x1AA7, 0x1AA8, 0x1AA9, 0x1B21,
-@@ -298,9 +299,9 @@ char* wager_p2_koin_count_string_matrix[] = {
+@@ -298,9 +304,9 @@ char* wager_p2_koin_count_string_matrix[] = {
      str_p2_platinum_coin_count
  };
  
@@ -7893,7 +7925,7 @@ index 6cdebcdd..86e8986d 100644
  
  char* view_profile_stats[] = {
      view_profile_stats_string1,
-@@ -454,13 +455,18 @@ void check_edge_event(int port, int switches, int player, int switchIndex, int e
+@@ -454,13 +460,18 @@ void check_edge_event(int port, int switches, int player, int switchIndex, int e
                        int repeat, int analog);
  unsigned int get_stick_bits(int port);
  
@@ -7914,7 +7946,7 @@ index 6cdebcdd..86e8986d 100644
                       eventId, 1, 1);
  }
  
-@@ -626,6 +632,9 @@ static inline void image_list_set_layout(
+@@ -626,6 +637,9 @@ static inline void image_list_set_layout(
      list->layout.z = 0.0f;
  }
  
@@ -7924,7 +7956,7 @@ index 6cdebcdd..86e8986d 100644
  static inline void ScreenTextRenderString(StringObj* obj, ScreenRenderInfo* info,
                                            RwMatrix* ltm) {
      unsigned char a;
-@@ -666,7 +675,11 @@ static inline void ScreenTextRenderString(StringObj* obj, ScreenRenderInfo* info
+@@ -666,7 +680,11 @@ static inline void ScreenTextRenderString(StringObj* obj, ScreenRenderInfo* info
          if (is_widescreen_mode() != 0) {
              pfxfont_string_render(&obj->pfx, (float)obj->x + 40.0f, obj->y);
          } else {
@@ -7936,7 +7968,7 @@ index 6cdebcdd..86e8986d 100644
          }
  
          obj->pfx.instance0.rgba[0] = r;
-@@ -1139,6 +1152,11 @@ PfxFontSlot* mkScreenEngineClient::load_custom_font(ScreenSet* set, char* fontNa
+@@ -1139,6 +1157,11 @@ PfxFontSlot* mkScreenEngineClient::load_custom_font(ScreenSet* set, char* fontNa
          fontName[0x3C] = 0;
      }
      face = load_named_tga_from_slot(this->slot, fontName);
@@ -7948,7 +7980,7 @@ index 6cdebcdd..86e8986d 100644
      sprintf(metName, "%s_MET", fontName);
      metrics = load_named_binary_block(this->slot, metName, &metSize);
      face->filter_flags = (face->filter_flags & 0xFFFFFF00) | 1;
-@@ -1166,6 +1184,11 @@ int ScreenText::InstanceText() {
+@@ -1166,6 +1189,11 @@ int ScreenText::InstanceText() {
      StringObj* created;
      ScreenColor color;
  
@@ -7960,7 +7992,19 @@ index 6cdebcdd..86e8986d 100644
      se = this->seData;
      created = create_wrapped_string(kScreenTextStringOid, this->font, this->string,
                                      se->posX, 480.0f - se->posY, se->wrapW,
-@@ -1485,6 +1508,12 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+@@ -1474,6 +1502,11 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+         movie_player_reset();
+         break;
+     case SE_ACT_SET_TARGET_GAME_MODE:
++#ifdef MKD_NATIVE
++        if (native_menu_refuses(params->GetInt(0))) {
++            break;
++        }
++#endif
+         player = action->m_flags - 1;
+         if (player >= 0) {
+             menu_player = player;
+@@ -1485,6 +1518,12 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
          screen_manager.Dispose(0);
          break;
      case 0x235a:
@@ -7973,7 +8017,7 @@ index 6cdebcdd..86e8986d 100644
          fade_to_black(8, 1);
          snd_stop_all();
          break;
-@@ -1680,6 +1709,9 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+@@ -1680,6 +1719,9 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
          break;
      case 0x2ee2:
      case 0x36b0:
@@ -7983,7 +8027,46 @@ index 6cdebcdd..86e8986d 100644
          reset_video_defaults();
          break;
      case 0x1f63:
-@@ -1756,6 +1788,9 @@ mkScreenEngineResourceLibrary::~mkScreenEngineResourceLibrary() {
+@@ -1703,6 +1745,38 @@ void mkScreenEngineClient::HandleAction(ScreenMgr* mgr, const ScreenAction* acti
+     }
+ }
+ 
++#ifdef MKD_NATIVE
++/* What the main menu's PROFILE REQUIRED bar says the next time it shows; 0: the original's text. */
++extern "C" void native_required_says(const char* what) {
++    ScreenText* bar = native_required();
++    Screen* screen = screen_manager.m_activeCount < 0 ? 0 : screen_manager.m_stack[screen_manager.m_activeCount];
++    if (bar == 0 || screen == 0) {
++        return;
++    }
++    if (what == 0) {
++        what = screen->m_set->m_resourceLib->GetString((char*)"PROFILE_REQUIRED");
++    }
++    if (what != 0) {
++        bar->SetString((char*)what);
++    }
++}
++
++/* The main menu stays, and the bar says what is missing: a gamepad for a fight, Chess or Konquest, or the original's
++   own profile for Konquest. The menu's line for Konquest always comes here (src/screens.cpp). */
++extern "C" int native_menu_refuses(int mode) {
++    int pad = (mode == 6 || mode == 7 || mode == 11 || mode == 8 || mode == 2) && !gamepad_here();
++    if (!pad && (mode != 2 || profile_code_state[0] == 7)) {
++        return 0;
++    }
++    if (menu_mode_var >= 0x65 && menu_mode_var <= 0x67) {
++        menu_mode_var = 1;      /* the list behind KOMBAT has already noted which of its lines was taken */
++    }
++    native_required_says(pad ? "GAMEPAD REQUIRED" : 0);
++    broadcast_screen_studio_event(0x927cf, 0);
++    return 1;
++}
++#endif
++
+ void set_target_game_mode(int menu_player_arg, int mode) {
+     target_game_mode = mode;
+     switch (mode) {
+@@ -1756,6 +1830,9 @@ mkScreenEngineResourceLibrary::~mkScreenEngineResourceLibrary() {
      hashtable_destroy(&this->strings);
  }
  
@@ -7993,7 +8076,7 @@ index 6cdebcdd..86e8986d 100644
  char* mkScreenEngineResourceLibrary::GetString(char* name) {
      ScreenResourceLibrary* parent;
      char* result;
-@@ -1765,6 +1800,11 @@ char* mkScreenEngineResourceLibrary::GetString(char* name) {
+@@ -1765,6 +1842,11 @@ char* mkScreenEngineResourceLibrary::GetString(char* name) {
      if (result == 0 && parent != 0) {
          result = parent->GetString(name);
      }
@@ -8005,7 +8088,7 @@ index 6cdebcdd..86e8986d 100644
      return result;
  }
  
-@@ -2281,6 +2321,28 @@ void ScreenPoly::GetPosition(int index, _MKV3D* pos) {
+@@ -2281,6 +2363,28 @@ void ScreenPoly::GetPosition(int index, _MKV3D* pos) {
      pos->z = 0.0f;
  }
  
@@ -8034,7 +8117,7 @@ index 6cdebcdd..86e8986d 100644
  void ScreenPoly::Render(ScreenRenderInfo* info) {
      Pfx2dVert* dst;
      mkScreenEngineMatrixStack* stack;
-@@ -2346,21 +2408,32 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
+@@ -2346,21 +2450,32 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
              dst->x = world.x;
          }
          dst->y = 480.0f - world.y;
@@ -8071,7 +8154,7 @@ index 6cdebcdd..86e8986d 100644
      pfx2d_render(pfx);
  }
  
-@@ -2520,6 +2593,9 @@ void ScreenModel::Dispose() {
+@@ -2520,6 +2635,9 @@ void ScreenModel::Dispose() {
      }
  }
  
@@ -8081,7 +8164,7 @@ index 6cdebcdd..86e8986d 100644
  void ScreenModel::Render(ScreenRenderInfo* info) {
      MkObj* mkobj;
  
-@@ -2536,6 +2612,10 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
+@@ -2536,6 +2654,10 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
  
      if (mkobj != 0) {
          mkobj->flags.hidden = 0;
@@ -8092,7 +8175,7 @@ index 6cdebcdd..86e8986d 100644
          render_mkobj(mkobj);
          render_transl_atomics();
          mkobj->flags.hidden = 1;
-@@ -4880,7 +4960,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -4880,7 +5002,7 @@ int mkGameVariables::GetInt(int id) {
      if (id >= 0x1fbd && id <= 0x1fc3) {
          return controller_get_texture_index_for_button(1, id - 0x1fbd);
      }
@@ -8101,7 +8184,7 @@ index 6cdebcdd..86e8986d 100644
          return get_game_option(id);
      }
  
-@@ -4984,9 +5064,9 @@ int mkGameVariables::GetInt(int id) {
+@@ -4984,9 +5106,9 @@ int mkGameVariables::GetInt(int id) {
      case 0x3714:
          return get_contrast_value();
      case 0x3717:
@@ -8114,7 +8197,7 @@ index 6cdebcdd..86e8986d 100644
      case 0x371a:
          return get_brightness_value();
      case 0x3718:
-@@ -5020,7 +5100,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -5020,7 +5142,7 @@ int mkGameVariables::GetInt(int id) {
  }
  
  void mkGameVariables::SetInt(int id, int value) {
@@ -8123,7 +8206,7 @@ index 6cdebcdd..86e8986d 100644
          set_game_option(id, value);
          return;
      }
-@@ -5117,6 +5197,16 @@ void mkGameVariables::SetInt(int id, int value) {
+@@ -5117,6 +5239,16 @@ void mkGameVariables::SetInt(int id, int value) {
      case 0x1ffa:
          controller_setup_p2_state(value);
          break;
@@ -8140,7 +8223,7 @@ index 6cdebcdd..86e8986d 100644
      case 0x3715:
          adjust_brightness(value);
          break;
-@@ -5176,7 +5266,7 @@ void set_popup_options_text(const char* text) {
+@@ -5176,7 +5308,7 @@ void set_popup_options_text(const char* text) {
  }
  
  char* mkGameVariables::GetString(int id) {
@@ -8149,7 +8232,7 @@ index 6cdebcdd..86e8986d 100644
      temp_string_buf[0] = 0;
  
      switch (id) {
-@@ -5312,6 +5402,10 @@ char* mkGameVariables::GetString(int id) {
+@@ -5312,6 +5444,10 @@ char* mkGameVariables::GetString(int id) {
          return get_current_soundtrack_description();
      case 0x1feb:
          return get_current_soundtrack_title();
@@ -8160,7 +8243,7 @@ index 6cdebcdd..86e8986d 100644
      case 0x47:
          break;
      case 0x1f96:
-@@ -5506,13 +5600,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
+@@ -5506,13 +5642,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
          get_left_mcard_text_matrix(profile_test_matrix_a);
          *out = profile_test_matrix_a;
          rows = 1;
@@ -8176,7 +8259,7 @@ index 6cdebcdd..86e8986d 100644
          break;
      case 0x300c:
          get_storage_device_name_list(create_profile_storage_location_name_list);
-@@ -5669,7 +5763,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5669,7 +5805,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          get_modeselect_portrait_list(pair);
          break;
      case 0x1fe2:
@@ -8185,7 +8268,7 @@ index 6cdebcdd..86e8986d 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5678,7 +5772,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5678,7 +5814,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          columnsOut = 1;
          break;
      case 0x1fe3:
@@ -8194,7 +8277,7 @@ index 6cdebcdd..86e8986d 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5812,7 +5906,11 @@ static float p_screen_engine_tick(void) {
+@@ -5812,7 +5948,11 @@ static float p_screen_engine_tick(void) {
      dt = kMsPerSec / rr;
  
      if (screen_manager.m_activeCount < 0) {
@@ -8206,7 +8289,7 @@ index 6cdebcdd..86e8986d 100644
          screen_manager.Dispose(1);
          fxbanks_unload_by_owner(8);
          return kSleepNegOne;
-@@ -5955,6 +6053,9 @@ void* get_screen_pdata(void) {
+@@ -5955,6 +6095,9 @@ void* get_screen_pdata(void) {
      return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
  }
  
@@ -8216,7 +8299,7 @@ index 6cdebcdd..86e8986d 100644
  void screen_engine_render(void) {
      int saved_x;
      int saved_y;
-@@ -5967,6 +6068,9 @@ void screen_engine_render(void) {
+@@ -5967,6 +6110,9 @@ void screen_engine_render(void) {
      get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
      pfxsystem_widescreen_offset(0, 0);
      current_render_state = 0;
@@ -8226,7 +8309,7 @@ index 6cdebcdd..86e8986d 100644
      screen_manager.Render();
  
      state = current_render_state;
-@@ -5980,6 +6084,9 @@ void screen_engine_render(void) {
+@@ -5980,6 +6126,9 @@ void screen_engine_render(void) {
  
      current_render_state = 0;
      pfxsystem_widescreen_offset(saved_x, saved_y);
@@ -8236,7 +8319,7 @@ index 6cdebcdd..86e8986d 100644
  }
  
  void screen_engine_cleanup(void) {
-@@ -6208,6 +6315,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
+@@ -6208,6 +6357,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
      check_stick_edge_event(port, plyr_idx + 1, 19, SE_EVT_CSTICK_LEFT);
  }
  
@@ -8247,7 +8330,7 @@ index 6cdebcdd..86e8986d 100644
  static float p_handle_screen_engine_controller(void) {
      ScreenCtrlPdata* ctrl;
      PlyrInfo* player;
-@@ -6235,6 +6346,9 @@ static float p_handle_screen_engine_controller(void) {
+@@ -6235,6 +6388,9 @@ static float p_handle_screen_engine_controller(void) {
              plyr_idx = player->plyr_num;
          }
          edge = g_game_info.pads[port].edge;
@@ -8274,6 +8357,33 @@ index 6a441865..50719877 100644
      return ok;
  }
 +#endif
+diff --git a/src/mwScreenEngine/ScreenMiscAction.cpp b/src/mwScreenEngine/ScreenMiscAction.cpp
+index 9f8fce05..b007f44b 100644
+--- a/src/mwScreenEngine/ScreenMiscAction.cpp
++++ b/src/mwScreenEngine/ScreenMiscAction.cpp
+@@ -9,6 +9,10 @@
+ #include "mwScreenEngine/ScreenUtil.h"
+ #include "mwScreenEngine/GameVariables.h"
+ 
++#ifdef MKD_NATIVE
++extern "C" void native_required_says(const char* what);       /* mwScreenEngineGlue.cpp */
++#endif
++
+ int ScreenVisibleAction::Update(ScreenMgr*, ScreenActionStack&,
+                                 int) {
+     ScreenParams* params;
+@@ -305,6 +309,11 @@ int ScreenSendObjectEventAction::Update(ScreenMgr* mgr, ScreenActionStack& stack
+     if (params != 0) {
+         if (m_arg == kArgBroadcastEvent) {
+             eventId = params->GetResourceID(0);
++#ifdef MKD_NATIVE
++            if (eventId == 0x927cf) {       /* the main menu asks for a profile; it last may have asked for a gamepad */
++                native_required_says(0);
++            }
++#endif
+             stack.StartLocal();
+             mgr->BroadcastEvent(eventId, 0, m_flags);
+             stack.EndLocal();
 diff --git a/src/mwScreenEngine/ScreenNode.cpp b/src/mwScreenEngine/ScreenNode.cpp
 index 02d924a7..176b2394 100644
 --- a/src/mwScreenEngine/ScreenNode.cpp
