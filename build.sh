@@ -16,7 +16,7 @@ elif [[ $TARGET = appletv ]]; then       # only the objects: Xcode links them, b
 elif [[ $TARGET = ios ]]; then       # the same for an iPhone or iPad
   if [[ -n ${MKD_SIMULATOR:-} ]]; then CC="xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator"; OBJ+=-ios-simulator
   else CC="xcrun -sdk iphoneos clang -target arm64-apple-ios17.0"; OBJ+=-ios; fi; WINFLAGS=()
-  SDLFLAGS=-F$IOSSDL; LIBS="-F$IOSSDL -framework SDL3 -framework CoreFoundation -framework Foundation -framework Metal"      # as for the Apple TV
+  SDLFLAGS=-F$IOSSDL; LIBS="-F$IOSSDL -framework SDL3 -framework CoreFoundation -framework Foundation -framework Metal -framework CoreGraphics -framework CoreText"      # as for the Apple TV
 else SDLFLAGS=$(pkg-config --cflags sdl3); LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main"; WINFLAGS=(); fi       # the game's own C++ new and delete must stay its own: seen from outside, they would replace the system's
 [[ $TARGET = appletv ]] && LIBS+=" -lcompression"
 if [[ -n ${MKD_ICLOUD:-} ]]; then OBJ+=-icloud; LIBS+=" -framework Foundation -framework CoreFoundation"; ICLOUD=(-DMKD_ICLOUD=1); else ICLOUD=(); fi     # saves are shared through iCloud; the app must be signed for it, see mac-app/
@@ -30,7 +30,7 @@ GAME=(game/src/runtime/{mk_proc,mk_pdata,mk_vtbl,mk_anim,mk_obj,mk_plugins,mk_st
 [[ $DISC = MKD_GAMECUBE ]] && GAME+=(game/src/game/{sound_assets,sound_settings}.c)     # numbers of its own; tools/sounds.py reads the PS2's
 HOST=(src/main.c src/maths.c src/rewind.c src/net.c src/tailnet.c src/door.c src/online.c src/cursor.c src/renderer.c src/msl.c src/savefile.c src/savesync.c src/cloud.c src/files.c src/movie_file.c src/movies.c src/windows_host.c)   # these see SDL and not the game headers
 SRC=($GW $GAME ${${(f)"$(print -l src/*.c src/*.cpp)"}:|HOST})
-SRC=(${SRC:#src/snapshot.c}); HOST+=(src/snapshot.c)
+SRC=(${SRC:#src/(snapshot|touch|touchart).c}); HOST+=(src/snapshot.c)
 print -l $SRC | xargs -P 8 -I{} ./compile.sh {} $F
 
 $=CC -c -g -O2 -fstack-protector-strong $=SAN $WINFLAGS third_party/monocypher/monocypher.c -o $OBJ/monocypher.o || echo monocypher >> $failed
@@ -38,6 +38,7 @@ for f in third_party/miniupnpc/src/*.c; do $=CC -c -g -O2 -w -fstack-protector-s
 for f in $HOST; do $=CC -c -g -O2 -fstack-protector-strong -ffp-contract=off $=SAN $WINFLAGS -Wall $=SDL -Isrc -Ithird_party -Ithird_party/miniupnpc/include -DMINIUPNP_STATICLIB -D$DISC=1 $ICLOUD $f -o $OBJ/src_${f:t:r}.o || { echo FAIL $f; echo $f >> $failed; }; done
 [[ -z $ICLOUD ]] || $=CC -c -g -O2 -fobjc-arc -Wall $=SDL -Isrc src/icloud.m -o $OBJ/src_icloud.o || { echo FAIL icloud; echo icloud >> $failed; }
 [[ $TARGET != appletv ]] || $=CC -c -g -O2 -fobjc-arc -Wall -Isrc src/topshelf.m -o $OBJ/src_topshelf.o || { echo FAIL topshelf; echo topshelf >> $failed; }
+[[ $TARGET != ios ]] || for f in touch touchart; do $=CC -c -g -O2 -Wall $=SDL -Isrc src/$f.c -o $OBJ/src_$f.o || { echo FAIL $f; echo $f >> $failed; }; done
 [[ $TARGET != ios || -z ${MKD_SIMULATOR:-} ]] || $=CC -c -g -O2 -fobjc-arc -Wall ios/simulator.m -o $OBJ/src_simulator.o || { echo FAIL simulator; echo simulator >> $failed; }
 if [[ -s $failed ]]; then echo "not linked"; exit 1; fi
 grep -l "implicit-function\|int-conversion\|error:" $OBJ/*.log

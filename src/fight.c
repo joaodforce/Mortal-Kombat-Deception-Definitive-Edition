@@ -83,6 +83,18 @@ static void walk_with(GcPadSlot* pad, int which) {
     pad->stick_axis_3 = at[0][0]; pad->stick_axis_2 = at[0][1]; pad->stick_axis_1 = at[1][0]; pad->stick_axis_0 = at[1][1];
 }
 int fight_paused(void) { return find_mkproc_pid(0x208B) != 0; }
+int touch_layout(void) {
+    extern int get_game_state(void);
+    int state = get_game_state();
+    if (flow_place() == PLACE_CHESS) return TOUCH_CHESS;
+    if (pointer_wanted() && (flow_place() != PLACE_MENU || state != 7)) return TOUCH_MENU;      /* a fight from the command line has no place */
+    if (flow_is_puzzle()) return TOUCH_PUZZLE;
+    return flow_place() == PLACE_KONQUEST && state >= 0x13 && state <= 0x15 ? TOUCH_KONQUEST : TOUCH_FIGHT;
+}
+int weapon_near(void) {
+    extern int native_weapon_near(PlyrInfo* player);
+    return g_game_info.plyr0.player_state == 2 && native_weapon_near(&g_game_info.plyr0);
+}
 int fight_person(void) { return g_game_info.plyr0.player_state == 2 ? 0 : g_game_info.plyr1.player_state == 2 ? 1 : -1; }
 
 const char* fighter_name(int number) { return global_player_data[number].name; }

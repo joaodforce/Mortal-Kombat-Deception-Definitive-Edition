@@ -10,6 +10,9 @@
 #include "saves.h"
 #include "game/plyrprofile.h"
 #include <stddef.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include <stdio.h>
 #include <string.h>
 
@@ -86,4 +89,9 @@ int bad_save_region_data_result_resolution(int* result, int device) { return 1; 
 int check_load_region_data_result(int* result, int device, int scratch, int flag) { return 1; }
 int bad_load_region_data_result_resolution(int* result, int device) { return 1; }
 
-char* get_device_reference_name(int device) { return device == 0 ? "This computer" : ""; }
+#if defined(__APPLE__) && TARGET_OS_IOS
+#define THIS "This device"
+#else
+#define THIS "This computer"
+#endif
+char* get_device_reference_name(int device) { return device == 0 ? THIS : ""; }

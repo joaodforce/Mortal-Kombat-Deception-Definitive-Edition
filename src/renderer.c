@@ -1353,6 +1353,63 @@ static void draw_notice(SDL_GPUCommandBuffer* c) {
     SDL_BlitGPUTexture(c, &b);
 }
 
+/* The buttons for playing on an iPhone's or iPad's screen. They are no part of the game's picture: they lie over it as sharp as the
+   screen is, at the same size whatever the picture does. */
+#ifdef SDL_PLATFORM_IOS
+#include "touch.h"
+static void draw_signs(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFormat format, Uint32 w, Uint32 h) {
+    enum { MOST = 24 };
+    static SDL_GPUGraphicsPipeline* made; static SDL_GPUTextureFormat made_for;
+    static SDL_GPUTexture* picture; static SDL_GPUSampler* smooth; static float drawn_for;
+    TouchSign s[MOST];
+    float all[3 * MOST][4] = {{0}}, dots = SDL_GetWindowPixelDensity(window);
+    int across, down, n = touch_signs(s, MOST);
+    if (n == 0 || !SDL_GetWindowSize(window, &across, &down) || across <= 0 || down <= 0) return;
+    if (picture == 0 || drawn_for != dots) {
+        int pw, ph;
+        unsigned char* pixels = touch_picture(drawn_for = dots, &pw, &ph);
+        if (pixels == 0) return;
+        if (picture) SDL_ReleaseGPUTexture(gpu, picture);
+        picture = empty_texture(pw, ph, 1); send_pixels(picture, pixels, pw, ph, 0);
+        send_loaded(); free(pixels);
+    }
+    if (made == 0 || made_for != format) {
+        SDL_GPUGraphicsPipelineCreateInfo p = {0};
+        SDL_GPUColorTargetDescription color = {format};
+        SDL_GPUSamplerCreateInfo how = {0};
+        color.blend_state.enable_blend = true;
+        color.blend_state.src_color_blendfactor = color.blend_state.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        color.blend_state.dst_color_blendfactor = color.blend_state.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        p.vertex_shader = shader("touch_vertex", SDL_GPU_SHADERSTAGE_VERTEX, 1, 0);
+        p.fragment_shader = shader("touch_fragment", SDL_GPU_SHADERSTAGE_FRAGMENT, 0, 1);
+        p.target_info.color_target_descriptions = &color; p.target_info.num_color_targets = 1;
+        if (made) SDL_ReleaseGPUGraphicsPipeline(gpu, made);
+        made = SDL_CreateGPUGraphicsPipeline(gpu, &p); made_for = format;
+        SDL_ReleaseGPUShader(gpu, p.vertex_shader); SDL_ReleaseGPUShader(gpu, p.fragment_shader);
+        how.min_filter = how.mag_filter = SDL_GPU_FILTER_LINEAR;
+        how.address_mode_u = how.address_mode_v = SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+        if (smooth == 0) smooth = SDL_CreateGPUSampler(gpu, &how);
+        if (made == 0) { fail("the buttons to touch"); return; }
+    }
+    for (int i = 0; i < n; i++) {
+        float place[4] = {s[i].x / across, s[i].y / down, s[i].w / across, s[i].h / down};
+        memcpy(all[i], place, 16); memcpy(all[MOST + i], s[i].part, 16); all[2 * MOST + i][0] = s[i].strength;
+    }
+    SDL_GPUColorTargetInfo target_info = {0};
+    SDL_GPUTextureSamplerBinding t = {picture, smooth};
+    target_info.texture = to; target_info.load_op = SDL_GPU_LOADOP_LOAD; target_info.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(c, &target_info, 1, 0);
+    SDL_SetGPUViewport(pass, &(SDL_GPUViewport){0, 0, w, h, 0, 1});
+    SDL_BindGPUGraphicsPipeline(pass, made);
+    SDL_PushGPUVertexUniformData(c, 0, all, sizeof all);
+    SDL_BindGPUFragmentSamplers(pass, 0, &t, 1);
+    SDL_DrawGPUPrimitives(pass, 6 * n, 1, 0, 0);
+    SDL_EndGPURenderPass(pass);
+}
+#else
+#define draw_signs(c, to, format, w, h)
+#endif
+
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {
     extern int display_off;
     follow_screen();
@@ -1366,8 +1423,10 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
     draw_notice(c);
     if (window) {
         SDL_GPUTexture* screen; Uint32 w, h;
-        if (SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen)
+        if (SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen) {
             finish(c, screen, SDL_GetGPUSwapchainTextureFormat(gpu, window), w, h, hdr);
+            draw_signs(c, screen, SDL_GetGPUSwapchainTextureFormat(gpu, window), w, h);
+        }
     }
     SDL_SubmitGPUCommandBuffer(c);
 }

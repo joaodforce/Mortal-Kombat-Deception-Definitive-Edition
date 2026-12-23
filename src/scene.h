@@ -81,6 +81,9 @@ void sprites_clear(int which);
 void sprites_gather(void);
 void sprites_behind(void);
 void screen_shape(float wide_over_high);
+enum { TOUCH_MENU, TOUCH_FIGHT, TOUCH_PUZZLE, TOUCH_KONQUEST, TOUCH_CHESS };
+int touch_layout(void);                     /* fight.c: what buttons there are to touch now */
+int weapon_near(void);                      /* player 1 stands by a weapon that can be picked up */
 void screen_touch(int on);                  /* there are buttons to touch in the lower corners */
 void menus_fill(int on);
 

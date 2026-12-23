@@ -242,6 +242,22 @@ void main() { result = vec4(0, 0, 0, texelFetch(picture, ivec2(gl_FragCoord.xy),
 layout(location = 0) out vec2 uv;
 void main() { vec2 p = vec2((gl_VertexIndex << 1) & 2, gl_VertexIndex & 2); gl_Position = vec4(p * 2 - 1, 0, 1); uv = vec2(p.x, 1 - p.y); }
 #endif
+#ifdef touch_vertex         // the signs to touch: place on the screen and in their picture, both 0 to 1, left, top, width, height
+layout(set = 1, binding = 0) uniform Signs { vec4 place[24], part[24], strength[24]; };
+layout(location = 0) out vec3 uv;
+void main() {
+    int i = gl_VertexIndex / 6, k = gl_VertexIndex % 6;
+    vec2 p = vec2(k == 1 || k == 2 || k == 4 ? 1.0 : 0.0, k == 2 || k == 4 || k == 5 ? 1.0 : 0.0);
+    vec2 at = place[i].xy + p * place[i].zw;
+    gl_Position = vec4(at.x * 2.0 - 1.0, 1.0 - at.y * 2.0, 0, 1); uv = vec3(part[i].xy + p * part[i].zw, strength[i].x);
+}
+#endif
+#ifdef touch_fragment
+layout(set = 2, binding = 0) uniform sampler2D picture;
+layout(location = 0) in vec3 uv;
+layout(location = 0) out vec4 result;
+void main() { result = texture(picture, uv.xy) * uv.z; }
+#endif
 #ifdef soft_fragment        // softened once, small, so that it costs the same at any window size
 void main() {
     float sum = 0, all = 0;

@@ -31,6 +31,7 @@ enum { IN_APP = ON_TV || ON_PHONE };      /* always the whole screen, and files 
 #include "msl.h"
 #include "net.h"
 #include "tailnet.h"
+#include "touch.h"
 #include "online.h"
 #include "rewind.h"
 #include "savefile.h"
@@ -311,6 +312,28 @@ static unsigned int mouse_buttons(void) {
     mouse.moved = mouse.wheel = 0; mouse.choose &= 1; mouse.back &= 1;
     return b;
 }
+/* Fingers on an iPhone's or iPad's screen: buttons for player 1, and in the menus a mouse. */
+static unsigned int touched(void) {
+#ifdef SDL_PLATFORM_IOS
+    if (getenv("MKD_FINGERS")) touch_pretend(getenv("MKD_FINGERS"), ticks_done);
+#if TARGET_OS_SIMULATOR
+    touch_step(getenv("MKD_PAD") != 0);         /* it always has a gamepad, whether there is one or not */
+#else
+    touch_step(gamepads[0] || gamepads[1]);
+#endif
+    if (touch_menu(&mouse, mouse_at)) mouse_seen = 0;
+    return touch_buttons();
+#else
+    return 0;
+#endif
+}
+/* After controller(), which has just said that nobody pushes a stick. */
+static void touched_sticks(void) {
+#ifdef SDL_PLATFORM_IOS
+    float left[2], right[2];
+    if (touch_sticks(left, right)) fight_sticks(0, left, right);
+#endif
+}
 static void show_mouse(void) {
     bool show = pointer_wanted() && SDL_GetTicks() - mouse_seen < 3000;
     if (show != SDL_CursorVisible()) { if (show) SDL_ShowCursor(); else SDL_HideCursor(); }
@@ -545,6 +568,7 @@ int main(int argc, char** argv) {
     if (chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the app's files\n");
 #endif
     if (ON_PHONE) {
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");        /* touch.c does it better */
         SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
         SDL_SetHint(SDL_HINT_IOS_HIDE_HOME_INDICATOR, "2");        /* a swipe from the lower edge only counts the second time: thumbs are there in a fight */
     }
@@ -631,7 +655,7 @@ int main(int argc, char** argv) {
     if (!file) file = "data/scorpion.ssf";
     renderer_filter(filter);
     fighting = one != 0 || select;
-    if (fighting) { if (!engine_start()) return 1; if (!IN_APP && (!shot || getenv("MKD_CURSOR"))) load_pointer(); screen_shape((float)w / h); screen_touch(getenv("MKD_TOUCH") != 0); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
+    if (fighting) { if (!engine_start()) return 1; if (!IN_APP && (!shot || getenv("MKD_CURSOR"))) load_pointer(); screen_shape((float)w / h); fight_prepare(shot || bench || window_test ? 1 : (unsigned int)time(0)); }
     if (!fighting && !stage_start(file, stance, palette)) return 1;
     if (!fighting && second && !stage_start(second, second_stance, second_palette)) return 1;
     SceneLights* lights = stage_lights();
@@ -737,6 +761,9 @@ int main(int argc, char** argv) {
             if (window_test) { static int last_turn; if (turn_every && ticks / turn_every > last_turn) { last_turn = ticks / turn_every; filter_turn(); } pretend(made_pad, made_keys, ticks); if (ticks >= window_test) run = 0; }
             while (SDL_PollEvent(&e)) {
                 plug(&e); press(&e); point(&e);
+#ifdef SDL_PLATFORM_IOS
+                touch_event(&e, SDL_GetWindowFromEvent(&e));
+#endif
                 if (IN_APP && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) back = 0;      /* an address, such as from the Top Shelf */
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK) filter_turn();
                 if (e.type == SDL_EVENT_QUIT || (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;
@@ -757,13 +784,17 @@ int main(int argc, char** argv) {
                 if (online_busy() && !online_on()) online_wait();
                 for (owed += step; owed >= 0.999f && !quitting; owed -= 1) {
                     if (online_on()) {
-                        if (!online_step(keyboard(0) | keyboard(1) | controller(0) | controller(1))) { if (online_on()) { owed = 0; break; } continue; }
+                        if (!online_step(keyboard(0) | keyboard(1) | controller(0) | controller(1) | touched())) { if (online_on()) { owed = 0; break; } continue; }
                         if (sent_afresh) renderer_forget(); sent_afresh = 0;
                         ticks_done = ++ticks;
                         continue;
                     }
+                    unsigned int touch = touched();      /* first, as it moves the mouse */
                     unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons(), remote_now = made_remote ? scripted_remote(made_remote, ticks) : remote_buttons();
-                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | keyboard(i) | controller(i) | (i == pointer_pad() ? remote_now : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
+                    screen_touch(touch_shown() || getenv("MKD_TOUCH"));
+                    unsigned int pads[2] = {keyboard(0) | controller(0), keyboard(1) | controller(1)};
+                    touched_sticks();
+                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | pads[i] | (i == 0 ? touch : 0) | (i == pointer_pad() ? remote_now : 0) | (back && back % 20 == 0 && i == fight_person() ? PAD_START : 0));
                     fight_step();
                     if (back) back = fight_paused() || menu_running() ? 0 : back - 1;
                     if (moved_on()) renderer_forget();
@@ -774,6 +805,7 @@ int main(int argc, char** argv) {
             if (quitting) break;
             if (fighting) show_mouse();
             stepped = SDL_GetTicksNS(); moved = ticks - moved;
+            if (ON_PHONE && fighting && moved == 0) { SDL_DelayNS(1500000); continue; }      /* a screen with 120 pictures a second would show each one twice, for twice the heat */
             if (!ON_TV) renderer_follow_window();
             if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
             if (in_arena) arena_camera(eye_matrix);

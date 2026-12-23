@@ -1001,6 +1001,20 @@ extern "C" char* changed_text(const char* name) {
     return 0;
 }
 
+/* The button in the line that is that far down in a text (0 to 1), or just above or below it: 1 yes, -1 no, 0 none. */
+extern "C" int native_first_profile(const char* text) { return text == first_text; }
+extern "C" int native_text_button(const char* text, float down) {
+    if (text != first_text) return 0;
+    int lines = 1, line = 0;
+    for (const char* c = text; *c; c++) lines += *c == '\n';
+    for (const char* c = text; *c; c++) {
+        float off = down * lines - (line + 0.5f);
+        if ((*c == *BUTTON_YES || *c == *BUTTON_NO) && off > -1 && off < 1) return *c == *BUTTON_YES ? 1 : -1;
+        line += *c == '\n';
+    }
+    return 0;
+}
+
 extern "C" char* extra_option_text(const char* name) {
     if (name == default_says || name == first_text || name == no_text) return (char*)name;
     if (!strcmp(name, "CREATE_FIRST")) return (char*)"CREATE YOUR PROFILE";

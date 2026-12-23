@@ -20,6 +20,8 @@ extern int screen_width, screen_height;
 int native_cell_open(int slot);
 void native_poly_corner(ScreenPoly* p, ScreenMatrixStack* of, int i, float* x, float* y);
 ScreenMgr* native_screens(void);
+int native_text_button(const char* text, float down);
+int native_first_profile(const char* text);
 }
 #include <math.h>
 #include <stdio.h>
@@ -282,12 +284,16 @@ void sign(const SEObject_t* o, unsigned int* bit, float* nearest, int depth = 0)
     for (int i = 0; i < o->children->count; i++) {
         const SEBaseElement_t* e = o->children->entries[i];
         if (holds((const SEObject_t*)e)) sign((const SEObject_t*)e, bit, nearest, depth + 1);
-        else if (e->typeTag == kScreenTagTEXT) texts++;
+        else if (e->typeTag == kScreenTagTEXT) {
+            texts++;
+            Box d;          /* a text with a button in some of its lines */
+            if (drawn((const ScreenNode*)e->liveObject, &d) && d.has(mouse_x, mouse_y)) if (int which = native_text_button(((const SEText_t*)e)->string0, (mouse_y - d.t) / (d.b - d.t + 0.01f))) { *nearest = 0; *bit = which > 0 ? PAD_3 : PAD_2; }
+        }
         else if (e->typeTag == kScreenTagPOLY) if (unsigned int b = button_of(((const SEPoly_t*)e)->textureString)) { button = b; buttons++; }
     }
     Box b;
     if (buttons && getenv("MKD_POINTER")) { Box d = {0, 0, 0, 0}; bool seen = drawn((const ScreenObject*)o->liveObject, &d); printf("sign %x, %d buttons, %d texts, %s %.0f %.0f %.0f %.0f\n", button, buttons, texts, seen ? "at" : "hidden", d.l, d.t, d.r, d.b); }
-    if (buttons != 1 || texts != 1 || !drawn((const ScreenObject*)o->liveObject, &b) || !b.has(mouse_x, mouse_y) || b.r - b.l > 240 || b.b - b.t > 70) return;
+    if (buttons != 1 || texts != 1 || !drawn((const ScreenObject*)o->liveObject, &b) || o->liveObject->m_alpha < 16 || !b.has(mouse_x, mouse_y) || b.r - b.l > 240 || b.b - b.t > 70) return;
     float far = fabsf(mouse_x - (b.l + b.r) / 2);
     if (far < *nearest) { *nearest = far; *bit = button; }
 }
@@ -359,7 +365,15 @@ unsigned int click(const Chain* c, int user) {
     return !takes && starts ? PAD_START : PAD_3;
 }
 
+bool first_profile(const SEObject_t* o, int depth = 0) {
+    for (int i = 0; depth <= DEPTH && o->children && i < o->children->count; i++) {
+        const SEBaseElement_t* e = o->children->entries[i];
+        if (e->typeTag == kScreenTagTEXT ? native_first_profile(((const SEText_t*)e)->string0) : holds((const SEObject_t*)e) && first_profile((const SEObject_t*)e, depth + 1)) return true;
+    }
+    return false;
+}
 unsigned int back(const Chain* c) {
+    if (c->count && first_profile(c->part[0]->m_ext)) return PAD_2;       /* its other buttons are for memory cards */
     static const int ways[] = {SE_EVT_BACK, SE_EVT_L2, SE_EVT_FACE_Y};
     for (size_t w = 0; w < sizeof ways / sizeof *ways; w++) for (int i = 0; i < c->count; i++) if (does_something(c->part[i], ways[w])) return bit_of(ways[w]);
     return 0;
@@ -375,7 +389,7 @@ int wheel_left;         /* notches still to turn into presses */
 
 }
 
-extern "C" void native_box_keep(void* node, const float box[4]) { ScreenNode* n = (ScreenNode*)node; memcpy(n->m_box, box, sizeof n->m_box); n->m_drawn = now; }
+extern "C" void native_box_keep(void* node, const float box[5]) { ScreenNode* n = (ScreenNode*)node; memcpy(n->m_box, box, sizeof n->m_box); n->m_alpha = box[4]; n->m_drawn = now; }
 extern "C" void pointer_picture(void) { now++; }
 
 int pointer_pad(void) { return g_game_info.pads[0].player == 0 && g_game_info.pads[1].player != 0; }

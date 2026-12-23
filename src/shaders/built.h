@@ -3981,6 +3981,132 @@ static const char sprite_vertex_text[] =
 "    return out;\n"
 "}\n";
 #endif
+#ifdef _WIN32
+static const unsigned int touch_fragment_spirv[] = {119734787,65536,524299,28,0,131089,1,393227,1,1280527431,1685353262,808793134,0,196622,0,1,458767,4,4,1852399981,0,9,17,196624,4,7,196611,2,450,262149,4,1852399981,0,262149,9,1970496882,29804,262149,13,1952672112,6648437,196613,17,30325,262215,9,30,0,262215,13,33,0,262215,13,34,2,262215,17,30,0,131091,2,196641,3,2,196630,6,32,262167,7,6,4,262176,8,3,7,262203,8,9,3,589849,10,6,1,0,0,0,1,0,196635,11,10,262176,12,0,11,262203,12,13,0,262167,15,6,3,262176,16,1,15,262203,16,17,1,262167,18,6,2,262165,22,32,0,262187,22,23,2,262176,24,1,6,327734,2,4,0,3,131320,5,262205,11,14,13,262205,15,19,17,458831,18,20,19,19,0,1,327767,7,21,14,20,327745,24,25,17,23,262205,6,26,25,327822,7,27,21,26,196670,9,27,65789,65592};
+static const char touch_fragment_text[] =
+"Texture2D<float4> picture : register(t0, space2);\n"
+"SamplerState _picture_sampler : register(s0, space2);\n"
+"static float4 result;\n"
+"static float3 uv;\n"
+"struct SPIRV_Cross_Input\n"
+"{\n"
+"    float3 uv : TEXCOORD0;\n"
+"};\n"
+"struct SPIRV_Cross_Output\n"
+"{\n"
+"    float4 result : SV_Target0;\n"
+"};\n"
+"void frag_main()\n"
+"{\n"
+"    result = picture.Sample(_picture_sampler, uv.xy) * uv.z;\n"
+"}\n"
+"SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)\n"
+"{\n"
+"    uv = stage_input.uv;\n"
+"    frag_main();\n"
+"    SPIRV_Cross_Output stage_output;\n"
+"    stage_output.result = result;\n"
+"    return stage_output;\n"
+"}\n";
+#else
+static const char touch_fragment_text[] =
+"#include <metal_stdlib>\n"
+"#include <simd/simd.h>\n"
+"using namespace metal;\n"
+"struct main0_out\n"
+"{\n"
+"    float4 result [[color(0)]];\n"
+"};\n"
+"struct main0_in\n"
+"{\n"
+"    float3 uv [[user(locn0)]];\n"
+"};\n"
+"fragment main0_out main0(main0_in in [[stage_in]], texture2d<float> picture [[texture(0)]], sampler pictureSmplr [[sampler(0)]])\n"
+"{\n"
+"    main0_out out = {};\n"
+"    out.result = picture.sample(pictureSmplr, in.uv.xy) * in.uv.z;\n"
+"    return out;\n"
+"}\n";
+#endif
+#ifdef _WIN32
+static const unsigned int touch_vertex_spirv[] = {119734787,65536,524299,110,0,131089,1,393227,1,1280527431,1685353262,808793134,0,196622,0,1,524303,0,4,1852399981,0,10,74,91,196611,2,450,262149,4,1852399981,0,393221,10,1449094247,1702130277,1684949368,30821,262149,54,1852270931,115,327686,54,0,1667329136,101,327686,54,1,1953653104,0,393222,54,2,1701999731,1752459118,0,196613,56,0,393221,72,1348430951,1700164197,2019914866,0,393222,72,0,1348430951,1953067887,7237481,458758,72,1,1348430951,1953393007,1702521171,0,458758,72,2,1130327143,1148217708,1635021673,6644590,458758,72,3,1130327143,1147956341,1635021673,6644590,196613,74,0,196613,91,30325,262215,10,11,42,262215,51,6,16,262215,52,6,16,262215,53,6,16,196679,54,2,327752,54,0,35,0,327752,54,1,35,384,327752,54,2,35,768,262215,56,33,0,262215,56,34,1,196679,72,2,327752,72,0,11,0,327752,72,1,11,1,327752,72,2,11,3,327752,72,3,11,4,262215,91,30,0,131091,2,196641,3,2,262165,6,32,1,262176,9,1,6,262203,9,10,1,262187,6,12,6,196630,17,32,262167,18,17,2,262187,6,22,1,131092,23,262187,6,26,2,262187,6,30,4,262187,17,33,1065353216,262187,17,34,0,262187,6,42,5,262167,48,17,4,262165,49,32,0,262187,49,50,24,262172,51,48,50,262172,52,48,50,262172,53,48,50,327710,54,51,52,53,262176,55,2,54,262203,55,56,2,262187,6,57,0,262176,59,2,48,262187,49,70,1,262172,71,17,70,393246,72,48,17,71,71,262176,73,3,72,262203,73,74,3,262187,49,75,0,262187,17,79,1073741824,262176,87,3,48,262167,89,17,3,262176,90,3,89,262203,90,91,3,262176,104,2,17,327734,2,4,0,3,131320,5,262205,6,11,10,327815,6,13,11,12,327819,6,16,11,12,327850,23,24,16,22,327850,23,27,16,26,327846,23,28,24,27,327850,23,31,16,30,327846,23,32,28,31,393385,17,35,32,33,34,327846,23,40,27,31,327850,23,43,16,42,327846,23,44,40,43,393385,17,45,44,33,34,327760,18,46,35,45,393281,59,60,56,57,13,262205,48,61,60,458831,18,62,61,61,0,1,458831,18,67,61,61,2,3,327813,18,68,46,67,327809,18,69,62,68,327761,17,78,69,0,327813,17,80,78,79,327811,17,81,80,33,327761,17,83,69,1,327813,17,84,83,79,327811,17,85,33,84,458832,48,86,81,85,34,33,327745,87,88,74,57,196670,88,86,393281,59,93,56,22,13,262205,48,94,93,458831,18,95,94,94,0,1,458831,18,100,94,94,2,3,327813,18,101,46,100,327809,18,102,95,101,458817,104,105,56,26,13,75,262205,17,106,105,327761,17,107,102,0,327761,17,108,102,1,393296,89,109,107,108,106,196670,91,109,65789,65592};
+static const char touch_vertex_text[] =
+"cbuffer Signs : register(b0, space1)\n"
+"{\n"
+"    float4 _56_place[24] : packoffset(c0);\n"
+"    float4 _56_part[24] : packoffset(c24);\n"
+"    float4 _56_strength[24] : packoffset(c48);\n"
+"};\n"
+"static float4 gl_Position;\n"
+"static int gl_VertexIndex;\n"
+"static float3 uv;\n"
+"struct SPIRV_Cross_Input\n"
+"{\n"
+"    uint gl_VertexIndex : SV_VertexID;\n"
+"};\n"
+"struct SPIRV_Cross_Output\n"
+"{\n"
+"    float3 uv : TEXCOORD0;\n"
+"    float4 gl_Position : SV_Position;\n"
+"};\n"
+"void vert_main()\n"
+"{\n"
+"    int _13 = gl_VertexIndex / 6;\n"
+"    int _16 = gl_VertexIndex % 6;\n"
+"    bool _27 = _16 == 2;\n"
+"    bool _31 = _16 == 4;\n"
+"    float2 _46 = float2(float(((_16 == 1) || _27) || _31), float((_27 || _31) || (_16 == 5)));\n"
+"    float2 _69 = _56_place[_13].xy + (_46 * _56_place[_13].zw);\n"
+"    gl_Position = float4((_69.x * 2.0f) - 1.0f, 1.0f - (_69.y * 2.0f), 0.0f, 1.0f);\n"
+"    uv = float3(_56_part[_13].xy + (_46 * _56_part[_13].zw), _56_strength[_13].x);\n"
+"}\n"
+"SPIRV_Cross_Output main(SPIRV_Cross_Input stage_input)\n"
+"{\n"
+"    gl_VertexIndex = int(stage_input.gl_VertexIndex);\n"
+"    vert_main();\n"
+"    SPIRV_Cross_Output stage_output;\n"
+"    stage_output.gl_Position = gl_Position;\n"
+"    stage_output.uv = uv;\n"
+"    return stage_output;\n"
+"}\n";
+#else
+static const char touch_vertex_text[] =
+"#pragma clang diagnostic ignored \"-Wmissing-prototypes\"\n"
+"#include <metal_stdlib>\n"
+"#include <simd/simd.h>\n"
+"using namespace metal;\n"
+"// Implementation of signed integer mod accurate to SPIR-V specification\n"
+"template<typename Tx, typename Ty>\n"
+"inline Tx spvSMod(Tx x, Ty y)\n"
+"{\n"
+"    Tx remainder = x - y * (x / y);\n"
+"    return select(Tx(remainder + y), remainder, remainder == 0 || (x >= 0) == (y >= 0));\n"
+"}\n"
+"struct Signs\n"
+"{\n"
+"    float4 place[24];\n"
+"    float4 part[24];\n"
+"    float4 strength[24];\n"
+"};\n"
+"struct main0_out\n"
+"{\n"
+"    float3 uv [[user(locn0)]];\n"
+"    float4 gl_Position [[position]];\n"
+"};\n"
+"vertex main0_out main0(constant Signs& _56 [[buffer(0)]], uint gl_VertexIndex [[vertex_id]])\n"
+"{\n"
+"    main0_out out = {};\n"
+"    int _13 = int(gl_VertexIndex) / 6;\n"
+"    int _16 = spvSMod(int(gl_VertexIndex), 6);\n"
+"    bool _27 = _16 == 2;\n"
+"    bool _31 = _16 == 4;\n"
+"    float2 _46 = float2(float(((_16 == 1) || _27) || _31), float((_27 || _31) || (_16 == 5)));\n"
+"    float2 _69 = _56.place[_13].xy + (_46 * _56.place[_13].zw);\n"
+"    out.gl_Position = float4((_69.x * 2.0) - 1.0, 1.0 - (_69.y * 2.0), 0.0, 1.0);\n"
+"    out.uv = float3(_56.part[_13].xy + (_46 * _56.part[_13].zw), _56.strength[_13].x);\n"
+"    return out;\n"
+"}\n";
+#endif
 static const struct { const char *name, *text; size_t text_size; const unsigned int* spirv; size_t spirv_size; } built_shaders[] = {
     {"around_fragment", around_fragment_text, sizeof around_fragment_text,
 #ifdef _WIN32
@@ -4125,6 +4251,16 @@ static const struct { const char *name, *text; size_t text_size; const unsigned 
     {"sprite_vertex", sprite_vertex_text, sizeof sprite_vertex_text,
 #ifdef _WIN32
      sprite_vertex_spirv, sizeof sprite_vertex_spirv
+#endif
+    },
+    {"touch_fragment", touch_fragment_text, sizeof touch_fragment_text,
+#ifdef _WIN32
+     touch_fragment_spirv, sizeof touch_fragment_spirv
+#endif
+    },
+    {"touch_vertex", touch_vertex_text, sizeof touch_vertex_text,
+#ifdef _WIN32
+     touch_vertex_spirv, sizeof touch_vertex_spirv
 #endif
     },
 };
