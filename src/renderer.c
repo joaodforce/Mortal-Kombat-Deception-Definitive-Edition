@@ -536,6 +536,11 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     int main_axis = 0;      /* depth is a + b / distance; b comes out of the camera's matrix */
     for (int k = 1; k < 3; k++) if (fabsf(vp[k][3]) > fabsf(vp[main_axis][3])) main_axis = k;
     float per_distance = vp[3][2] - vp[main_axis][2] / vp[main_axis][3] * vp[3][3];
+    if (model->bias_reach > 0) {
+        float away = vp[3][3];
+        for (int k = 0; k < 3; k++) away += vp[k][3] * model->world[3][k];
+        if (away > model->bias_reach) per_distance *= model->bias_reach * model->bias_reach / (away * away);
+    }
     /* as on the console, marked pieces go in two rounds: from the lowest number up what faces away, then from the highest down what faces the camera */
     int rounds = marked_turn ? 2 : 1;
     for (int j = 0; j < pieces * rounds; j++) {

@@ -28,7 +28,7 @@ extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick
 extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void), scripts_start(void), native_fill_move_tables(void),
     init_screen_engine(void), init_sounds(void), init_switch_log(void), init_port_info_struct(void), init_bet_info_struct(void),
     init_player_switch_maps(void), reset_game_state(void), push_game_state(int state), open_everything(void), name_voices(void);
-extern float p_credits_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_bg_pselect(void), p_pz_pselect(void);
+extern float p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_bg_pselect(void), p_pz_pselect(void);
 extern int init_memcard(void);
 
 typedef struct Kept {
@@ -68,11 +68,11 @@ static void give_back(const Kept* k) {
 }
 
 static MainProcEntryFn next;
-static int in_3d, changed, rematch, only_fights = 1;
+static int in_3d, wide_screen, changed, rematch, only_fights = 1;
 extern int screen_width, screen_height;
 static OUTLIVES float wide;     /* the window's shape */
 
-int flow_in_3d(void) { return in_3d; }
+int flow_is_wide(void) { return wide_screen; }
 int menu_running(void) { return !only_fights && !in_3d; }
 int flow_changed(void) { int c = changed; changed = 0; return c; }
 
@@ -95,7 +95,8 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 
 static void begin(MainProcEntryFn entry) {
     in_3d = entry == p_gamelogic || entry == p_ladder_select;
-    screen_shape(in_3d ? wide : 4 / 3.0f);      /* before anything is placed on it */
+    wide_screen = in_3d || entry == p_champion_screen;
+    screen_shape(wide_screen ? wide : 4 / 3.0f);      /* before anything is placed on it */
     init_screen_engine();
     init_sounds();
     reset_game_state(); push_game_state(1);

@@ -254,6 +254,7 @@ MkObj* add_scene_object(RpClump* clump, int type) {
     object = get_mkobj(type, clump);
     MK_CLUMP_PLUGIN(clump)->owner = object;
     RpClumpForAllAtomics(clump, add_atomic, 0);
+    if (type == 0xC022) for (int i = first; i < count; i++) list[i].bias_reach = 4;     /* the tower's fighters are far away: the hair at the back of a head would show through the face */
     RpClumpForAllAtomics(clump, start_moving, object);
     owners = realloc(owners, count * sizeof *owners);
     lives = realloc(lives, count * sizeof *lives);
@@ -780,6 +781,7 @@ void arena_update(const float eye[4][4]) {
                 m->materials[k].color[2] = material->color.blue / 255.0f * fminf(material->surface.diffuse, 1);
             }
             if (!m->scenery) refresh_material(&m->materials[k], material);
+            if (owners[i]->oid == 0xC022 && RpSkinGeometryGetSkin(atomic->geometry)) m->materials[k].hidden = mk_get_specular_material_plugin(material)->flags.bits.hidden != 0;     /* Noob and Smoke share one model */
             if (owners[i]->light_flags & 0x2000) memset(m->materials[k].shine, 0, 12);      /* the ice clones have no highlight */
             if (effects == 5 || effects == 6) RpMatFXMaterialGetUVTransformMatrices(material, &first, &second);
             m->materials[k].slide[0] = first ? first->pos.x : 0; m->materials[k].slide[1] = first ? first->pos.y : 0;

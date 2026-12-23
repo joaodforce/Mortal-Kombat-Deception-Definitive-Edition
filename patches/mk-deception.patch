@@ -69,18 +69,29 @@ index 777d657..1079040 100644
  int can_big_boss_make_special_vo_call(unsigned int cooldown_ticks);
  extern float give_some_distance(void);
 diff --git a/include/game/settings.h b/include/game/settings.h
-index c2fcc30..6755efd 100644
+index c2fcc30..2bfe120 100644
 --- a/include/game/settings.h
 +++ b/include/game/settings.h
-@@ -21,7 +21,7 @@ typedef struct GameSettings {
+@@ -20,8 +20,8 @@ typedef struct GameSettings {
+     int konquest_loading_image;
      int chess_loading_image;
      int puzzle_loading_image;
-     int field_4C;
+-    int field_4C;
 -    int field_50;
-+    int lit_finishers;      /* ours, in a place the game leaves at 0: the arena does not darken */
++    int extras;             /* ours, in places the game leaves at 0; 0 is how we ship. EXTRA_… */
++    int lit_finishers;      /* the arena does not darken */
      int color_red;
      int color_blue;
      int color_green;
+@@ -30,6 +30,8 @@ typedef struct GameSettings {
+     int contrast;
+ } GameSettings;
+ 
++enum { EXTRA_SKIP_LOADING = 1, EXTRA_PLAIN_TOWER = 2 };
++
+ extern GameSettings game_settings;
+ 
+ int get_kombat_difficulty(void);
 diff --git a/include/game/storage_types.h b/include/game/storage_types.h
 index 7c983e2..c0eebae 100644
 --- a/include/game/storage_types.h
@@ -1126,6 +1137,25 @@ index d63ded9..f3c03a4 100644
      obj_bld_surface_build_polys(object, &model->surface, source_surface);
      bld_path_build_edges(model, 0, source_paths[0], &std_bp_parms);
      bld_path_build_edges(model, 1, source_paths[1], &std_bp_parms);
+diff --git a/src/game/cloth.c b/src/game/cloth.c
+index c586c3e..085162c 100644
+--- a/src/game/cloth.c
++++ b/src/game/cloth.c
+@@ -681,10 +681,14 @@ static void calc_cloth_dwp(ClothBone* bone) {
+         PSVECAdd(
+             &render_bone->matrix.pos_vec, &velocity,
+             &bone->force_position);
++#ifdef MKD_NATIVE       /* on the arcade tower everyone stands on a ledge of their own */
++#define cloth_ground_plane (cloth_obj->oid == 0xC022 ? cloth_obj->ground_colls_y : cloth_ground_plane)
++#endif
+         if (bone->flags_30_bits.use_ground_y &&
+             bone->force_position.y < bone->ground_y + cloth_ground_plane) {
+             bone->force_position.y = bone->ground_y + cloth_ground_plane;
+         }
++#undef cloth_ground_plane
+     }
+ }
+ 
 diff --git a/src/game/collision.c b/src/game/collision.c
 index 1b4d642..18e1d55 100644
 --- a/src/game/collision.c
@@ -1258,7 +1288,7 @@ index b822ab9..3b827da 100644
  
  static inline void create_force_proc(
 diff --git a/src/game/ending.c b/src/game/ending.c
-index 89a1a42..574d02b 100644
+index 89a1a42..979ef52 100644
 --- a/src/game/ending.c
 +++ b/src/game/ending.c
 @@ -1,3 +1,4 @@
@@ -1284,6 +1314,52 @@ index 89a1a42..574d02b 100644
  
  static void fade_ending_screen_images(int image, int ticks);
  static float p_early_out_monitor(void);
+@@ -420,6 +421,27 @@ static int check_exit_button(void) {
+     return 0;
+ }
+ 
++#ifdef MKD_NATIVE
++/* The picture is 768 by CHAMPION_ROWS, at the bottom of its texture. It fills the height as on the
++   console, and the width of screens up to 16:9, where a little more of its top and bottom is cut. */
++enum { CHAMPION_ROWS = 448 };
++static void champion_picture(const char* left, const char* right) {
++    float wide = screen_width < 854 ? screen_width : 854;
++    float grown = wide > 768 ? wide / 768 : 1;
++    float x = (screen_width - 768 * grown) / 2;
++    int i;
++
++    for (i = 0; i < 2; i++) {
++        ScreenObj* half = load_named_2d_pfxobj_xy(0x140064, 0x4002 + i, i ? right : left, 0,
++            (int)(x + (i ? 512 * grown : 0) + 0.5f), (int)(-screen_height * (grown - 1) / 2), 0x1E);
++        if (half != 0) {
++            half->scale_x = grown;
++            half->scale_y = grown * screen_height / CHAMPION_ROWS;
++        }
++    }
++}
++#endif
++
+ static void run_champion_screen(int champion) {
+     int ticks;
+     int screen_x;
+@@ -443,6 +465,9 @@ static void run_champion_screen(int champion) {
+     } else {
+         screen_x = -0x40;
+     }
++#ifdef MKD_NATIVE
++    champion_picture(image_a, image_b);
++#else
+     load_named_2d_pfxobj_xy(
+         0x140064,
+         0x4002,
+@@ -459,6 +484,7 @@ static void run_champion_screen(int champion) {
+         screen_x + 0x200,
+         0,
+         0x1E);
++#endif
+     fade_from_black(0x1E, 1);
+     turn_controllers_on();
+ 
 diff --git a/src/game/fatality.c b/src/game/fatality.c
 index 2526bd8..ed16cfc 100644
 --- a/src/game/fatality.c
@@ -1505,7 +1581,7 @@ index 2526bd8..ed16cfc 100644
          YXZ_angles_to_MKMATRIX(
              angles, jug->bones[0]->parent_matrix);
 diff --git a/src/game/game.c b/src/game/game.c
-index 92b1c36..3215748 100644
+index 92b1c36..5633b40 100644
 --- a/src/game/game.c
 +++ b/src/game/game.c
 @@ -1,3 +1,4 @@
@@ -1551,7 +1627,7 @@ index 92b1c36..3215748 100644
          }
      }
  
-@@ -1838,6 +1841,27 @@ static struct LoadingScreenEntry* get_loading_table(void) {
+@@ -1838,6 +1841,28 @@ static struct LoadingScreenEntry* get_loading_table(void) {
      }
  }
  
@@ -1559,8 +1635,9 @@ index 92b1c36..3215748 100644
 +/* Everything is loaded in a few hundredths of a second here. The picture stays for one second, as long as it takes to see it. */
 +enum { LOADING_TICKS = 60 };
 +static int loading_ticks;
++#define SKIP_LOADING (game_settings.extras & EXTRA_SKIP_LOADING)
 +static void loading_until(float part) {
-+    while (is_load_meter_active() && loading_ticks < LOADING_TICKS * part) {
++    while (is_load_meter_active() && !SKIP_LOADING && loading_ticks < LOADING_TICKS * part) {
 +        _mkproc_sleep_ticks = 1.0f;
 +        aproc->vtbl->sleep();
 +    }
@@ -1579,7 +1656,38 @@ index 92b1c36..3215748 100644
  static float p_load_screen(void) {
      ScreenObj* last_image;
      struct LoadScreenPdata* pdata;
-@@ -1868,7 +1892,11 @@ static float p_load_screen(void) {
+@@ -1847,6 +1872,30 @@ static float p_load_screen(void) {
+     pdata = (struct LoadScreenPdata*)apdata;
+     meter = MK_LIVE(pdata->meter, pdata->meter_instance);
+ 
++#ifdef MKD_NATIVE
++    if (SKIP_LOADING) {     /* only the black behind the pictures, for the few ticks the fight takes to be set up */
++        if (meter == 0) {
++            meter = load_named_2d_pfxobj(0, 0x2058, "FADEBOX", 0, 0x35);
++            if (meter == 0) {
++                return 1.0f;
++            }
++            pdata->meter = meter;
++            pdata->meter_instance = meter->instance;
++            meter->x = -50;
++            meter->y = -50;
++            meter->flag_bits.scaled = 1;
++            meter->scale_x = 50.0f * screen_width / 640;
++            meter->scale_y = 40.0f;
++        } else if (g_game_info.flag_bits.load_complete) {
++            _mkproc_sleep_ticks = 9.0f;     /* as below */
++            aproc->vtbl->sleep();
++            delete_screen_obj_oid(0x2058);
++            g_game_info.flag_bits.high_res_path = 0;
++            return -1.0f;
++        }
++        return 1.0f;
++    }
++#endif
+     if (meter == 0) {
+         ScreenObj* image;
+         ScreenObj* line;
+@@ -1868,7 +1917,11 @@ static float p_load_screen(void) {
              image->x = -50;
              image->y = -50;
              image->flag_bits.scaled = 1;
@@ -1591,7 +1699,7 @@ index 92b1c36..3215748 100644
              image->scale_y = 40.0f;
          }
  
-@@ -1891,6 +1919,9 @@ static float p_load_screen(void) {
+@@ -1891,6 +1944,9 @@ static float p_load_screen(void) {
              pdata->section_slot, 0x2058,
              pdata->table[pdata->image_index].left_image, 0,
              x, 0x70, 0x34);
@@ -1601,7 +1709,7 @@ index 92b1c36..3215748 100644
          if (last_image != 0) {
              mk_insert((MkHdr*)last_image, &aproc->pdata_list_b);
              if ((int)pdata->table[pdata->image_index].right_image != -1) {
-@@ -1898,6 +1929,9 @@ static float p_load_screen(void) {
+@@ -1898,6 +1954,9 @@ static float p_load_screen(void) {
                      pdata->section_slot, 0x2058,
                      pdata->table[pdata->image_index].right_image, 0,
                      x + 0x200, 0x70, 0x34);
@@ -1611,7 +1719,7 @@ index 92b1c36..3215748 100644
                  if (last_image != 0) {
                      mk_insert((MkHdr*)last_image, &aproc->pdata_list_b);
                  }
-@@ -1908,7 +1942,7 @@ static float p_load_screen(void) {
+@@ -1908,7 +1967,7 @@ static float p_load_screen(void) {
              if (line != 0) {
                  mk_insert((MkHdr*)line, &aproc->pdata_list_b);
                  line->flag_bits.scaled = 1;
@@ -1620,7 +1728,7 @@ index 92b1c36..3215748 100644
                  line->scale_y = 1.0f;
                  line->x = 0;
                  line->y = last_image->y - 3;
-@@ -1919,10 +1953,10 @@ static float p_load_screen(void) {
+@@ -1919,10 +1978,10 @@ static float p_load_screen(void) {
              if (line != 0) {
                  mk_insert((MkHdr*)line, &aproc->pdata_list_b);
                  line->flag_bits.scaled = 1;
@@ -1633,7 +1741,19 @@ index 92b1c36..3215748 100644
              }
          }
  
-@@ -1951,7 +1985,11 @@ static float p_load_screen(void) {
+@@ -1943,7 +2002,11 @@ static float p_load_screen(void) {
+     } else {
+         if (g_game_info.flag_bits.load_complete) {
+             meter->scale_x = 91.0f;
++#ifdef MKD_NATIVE
++            _mkproc_sleep_ticks = 9.0f;     /* over the first pass, which the console did not show */
++#else
+             _mkproc_sleep_ticks = 6.0f;
++#endif
+             aproc->vtbl->sleep();
+             delete_screen_obj_oid(0x2058);
+             unload_section_slot(pdata->section_slot);
+@@ -1951,7 +2014,11 @@ static float p_load_screen(void) {
              return -1.0f;
          }
  
@@ -1645,7 +1765,7 @@ index 92b1c36..3215748 100644
  
          if (progress > 1.0f) {
              progress = 1.0f;
-@@ -1962,6 +2000,9 @@ static float p_load_screen(void) {
+@@ -1962,6 +2029,9 @@ static float p_load_screen(void) {
      return 1.0f;
  }
  
@@ -1655,7 +1775,7 @@ index 92b1c36..3215748 100644
  int is_load_meter_active(void) {
      return g_game_info.flag_bits.high_res_path;
  }
-@@ -1998,6 +2039,11 @@ static int get_loading_image_offset(void) {
+@@ -1998,6 +2068,11 @@ static int get_loading_image_offset(void) {
          break;
      }
  
@@ -1667,7 +1787,7 @@ index 92b1c36..3215748 100644
      if (table[*image_index].left_image == 0xFFFFFFFFu) {
          *image_index = 0;
      }
-@@ -2019,6 +2065,9 @@ void display_load_meter(int section_slot) {
+@@ -2019,6 +2094,9 @@ void display_load_meter(int section_slot) {
          return;
      }
  
@@ -1677,7 +1797,7 @@ index 92b1c36..3215748 100644
      pdata->meter = 0;
      pdata->meter_instance = 0;
      pdata->image_index = get_loading_image_offset();
-@@ -2145,7 +2194,7 @@ static float p_say_finish_him(void) {
+@@ -2145,7 +2223,7 @@ static float p_say_finish_him(void) {
              first->x = -((float)combined_width * first->scale_x -
                           (float)(screen_width / 2));
              first->y = -((float)(first->pfx2d->tex_h / 2) *
@@ -1686,7 +1806,7 @@ index 92b1c36..3215748 100644
              second->scale_x = scale;
              second->scale_y = scale;
              second->x = (float)first->pfx2d->tex_w * first->scale_x +
-@@ -2632,14 +2681,23 @@ float p_gamelogic(void) {
+@@ -2632,14 +2710,23 @@ float p_gamelogic(void) {
      if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
          gamelogic_jump(6, p_main_menu);
      }
@@ -1748,7 +1868,7 @@ index 2e581f8..6c9ce06 100644
  #endif
  
 diff --git a/src/game/ladder.c b/src/game/ladder.c
-index d047b14..4758292 100644
+index d047b14..e94b4d3 100644
 --- a/src/game/ladder.c
 +++ b/src/game/ladder.c
 @@ -1,3 +1,5 @@
@@ -1757,7 +1877,23 @@ index d047b14..4758292 100644
  #include "game/ladder.h"
  #include "game/game.h"
  #include "game/plyr.h"
-@@ -44,7 +46,11 @@
+@@ -10,11 +12,15 @@
+ #include "runtime/cstring.h"
+ #include "runtime/section.h"
+ #include "runtime/sound.h"
++#include "runtime/anim_api_ext.h"
++#include "runtime/anims.h"
+ #include "runtime/mk_fileinfo.h"
++#include "runtime/mk_mem.h"
+ #include "runtime/mk_proc.h"
+ 
+ #include "game/bgnd.h"
+ #include "game/anim_tables.h"
++#include "game/cloth.h"
+ #include "game/game_info.h"
+ #include "game/pselect.h"
+ #include "game/settings.h"
+@@ -44,7 +50,11 @@
  #define SND_LADDER_ADVANCE 0x1AA0
  #define SND_LADDER_PUZZLE_INTRO 0x1AA1
  #define SND_LADDER_PUZZLE_ADVANCE 0x1AA2
@@ -1769,7 +1905,7 @@ index d047b14..4758292 100644
  #define LADDER_DIFFICULTY_STRING 0x24
  #endif
  
-@@ -103,7 +109,7 @@ struct LadderCoinType coin_offset_tbl[6] = {
+@@ -103,7 +113,7 @@ struct LadderCoinType coin_offset_tbl[6] = {
      {5, "LAD_WALLETKOIN_GOLD"},
  };
  enum { LADDER_COIN_TYPE_COUNT = sizeof(coin_offset_tbl) / sizeof(coin_offset_tbl[0]) };
@@ -1778,7 +1914,7 @@ index d047b14..4758292 100644
  const char* ladder_koins[4] = {
      "LAD_WALLETKOIN_SAPPHIRE",
      "LAD_WALLETKOIN_JADE",
-@@ -513,10 +519,10 @@ int ladder_piece_bones[18] = {
+@@ -513,10 +523,10 @@ int ladder_piece_bones[18] = {
      17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0
  };
  
@@ -1792,7 +1928,269 @@ index d047b14..4758292 100644
  
  static int ladder_str_to_koin_type(const char* name) {
      int i;
-@@ -1035,6 +1041,9 @@ static void build_ladder_hud_data(void) {
+@@ -624,23 +634,179 @@ static const char* get_rnd_pz_ladder_koin_type(void)
+     return coin;
+ }
+ 
++#ifdef MKD_NATIVE
++/* The console had room for small models only, and none at all for Onaga. Here the tower shows the models from the fights,
++   dressed the way create_player does it, in the small models' places and poses. */
++#include "tables.h"
++#include "game/anim_tables.h"
++#include "game/plyr.h"
++#include "game/specular.h"
++#include "math/gxMat.h"
++#include "runtime/mk_fileinfo.h"
++
++enum { FULL_MODEL_SLOT = 0x7E0000, FULL_MODEL_SCRIPT = 20, HAND_RELAXED_OPEN = 7, HAND_FIST = 16, ONAGA_POSITION = 7 };
++
++/* Which bone of a fighter follows each bone of a small model. */
++static unsigned char full_model_bones[32] = {
++    0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 13, 17, 20, 21, 24, 25,
++    255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255
++};
++static struct GroundCollisionEntry full_model_ground_colls[4] = {
++    {7, {0.0f, 0.0f, 0.0f}, 0.1f},
++    {8, {0.0f, 0.0f, 0.0f}, 0.1f},
++    {16, {0.0f, 0.0f, 0.0f}, 0.3f},
++    {-1, {0.0f, 0.0f, 0.0f}, 0.0f},
++};
++extern MkFlippedBoneMap flipped_human_bones;
++extern MkFileInfo sec_dragon_king_anims;
++extern void tag_team_activate_player(MkObj* object, int active);
++
++static int full_models_on_ladder(void) {
++    return mode_of_play != 6 && !(game_settings.extras & EXTRA_PLAIN_TOWER);
++}
++
++static MkObj* load_full_model(int place, int character, FighterRuntimeData** data) {
++    ScriptSlot* script;
++    MkObj* object;
++
++    load_ssf(global_player_data[character].model_files);
++    script = cmdscript_loadfile_by_name(FULL_MODEL_SCRIPT + place, global_player_data[character].model_script);
++    if (script == 0 || script->table_count == 0) {
++        return 0;
++    }
++    *data = native_fighter(get_data_table(script, script->table_count));
++    load_art_section_by_name(FULL_MODEL_SLOT + place, (*data)->primary_art_section);
++    object = load_named_model_from_slot(FULL_MODEL_SLOT + place, "COSTUME", 0xC022, 0);
++    if (object == 0) {
++        return 0;
++    }
++    if (!g_game_info.flag_bits.shared_hand_anims_loaded) {
++        g_game_info.flag_bits.shared_hand_anims_loaded = 1;
++        load_shared_and_hand_anims();
++    }
++    return object;
++}
++
++/* Where a piece of cloth hangs before it moves. */
++static void hang_from_parent(MkBone* bone) {
++    MkBone* parent = bone->transform_parent;
++    if (parent == 0 || !bone->flags.cloth_candidate) {
++        return;
++    }
++    hang_from_parent(parent);
++    bone->matrix.right = parent->matrix.right;
++    bone->matrix.up = parent->matrix.up;
++    bone->matrix.at = parent->matrix.at;
++    gxMatV3MatAddV3(&bone->matrix.pos_row.value, &bone->translation.value,
++        (Mat33*)&parent->matrix, &parent->matrix.pos_row.value);
++}
++
++extern AnimPdata* plyr_anim_pdata;
++
++/* Hair and clothes move, as the fighter's own script says. */
++static void dress_full_model(int place, MkObj* object, AnimPdata* animation, FighterRuntimeData* data) {
++    ScriptSlot* script = cmdscript_finish_load(FULL_MODEL_SCRIPT + place);
++    CmdScript* previous_script = active_cmdscript;
++    PlyrPdata* previous_player = plyr_pdata;
++    PlyrPdata* previous_opponent = his_pdata;
++    AnimPdata* previous_animation = plyr_anim_pdata;
++    MkObj* previous_object = plyr_obj;
++    MkObj* previous_other_object = his_obj;
++    PlyrPdata* wearer;
++    int i;
++
++    /* cloth starts from where its bones are, so the fighter has to stand in place first */
++    update_mkobj(object);
++    update_bone_hierarchy(&object->hdr);
++    ground_me(object);
++    update_mkobj(object);
++    update_bone_hierarchy(&object->hdr);
++    if (object->flags.pin_animation) {      /* the foot was pinned before it reached the ground */
++        Vec foot;
++        get_bone_world_pos(object, object->ground_bone, &foot);
++        object->ground_restore_pos.y = foot.y;
++    }
++    for (i = 0; i < object->bone_count; i++) {
++        if (object->bones[i] != 0) {
++            hang_from_parent(object->bones[i]);
++        }
++    }
++    start_cloth_bones(object);
++    if (data->primary_script_24 == 0) {
++        return;
++    }
++    wearer = get_mem(sizeof *wearer);
++    memset(wearer, 0, sizeof *wearer);
++    wearer->cmo = script;
++    wearer->runtime_data = data;
++    wearer->tracked_obj.obj = object;
++    wearer->tracked_obj.instance = object->hdr.instance;
++    plyr_pdata = wearer;
++    his_pdata = 0;
++    plyr_obj = object;
++    plyr_anim_pdata = animation;
++    his_obj = 0;
++    active_cmdscript = &global_script_interpreter;
++    cmdscript_setup_execution(script, data->primary_script_24);
++    cmdscript_execute(script);
++    active_cmdscript = previous_script;
++    plyr_pdata = previous_player;
++    his_pdata = previous_opponent;
++    plyr_obj = previous_object;
++    plyr_anim_pdata = previous_animation;
++    his_obj = previous_other_object;
++    free_mem(wearer);
++}
++
++static void hold_hands(MkObj* object, int hand) {
++    int side;
++    for (side = 0; side < 2; side++) {
++        AnimPdata* animation = 0;
++        if (create_mkproc_hand_anim(0x5002, p_anim_idle, &animation) == 0) {
++            return;
++        }
++        animation->obj = object;
++        animation->obj_instance = object->hdr.instance;
++        set_anim_script_frame(animation, shared_ani[SHARED_ANI_HAND_ANIMS + hand], side ? 0x88 : 0x80, 0.0f);
++    }
++}
++#endif
++
+ static void place_plyr_on_ladder(int position, int alternate_model) {
+     char* model_name;
+     AnimScript* piece_animation;
+     AnimPdata* animation;
+     MkObj* object;
+     MkSobj* first_sobj;
++#ifdef MKD_NATIVE
++    FighterRuntimeData* data = 0;
++    int full = full_models_on_ladder();
++    int place = alternate_model ? 8 : position;
++    int pinned;
++    Vec foot;
++#endif
+ 
+     model_name = fetch_plyr_ladder_model_name(
+         ladder_models,
+         ladder_get_char_at_pos(position),
+         alternate_model);
++#ifdef MKD_NATIVE
++    if (model_name == 0 && !(full && position == ONAGA_POSITION)) {
++        return;
++    }
++    if (full) {
++        object = load_full_model(place, ladder_get_char_at_pos(position), &data);
++    } else {
++        object = load_named_model_from_slot(0x18006D, model_name, 0xC022, 0);
++    }
++#else
+     if (model_name == 0) {
+         return;
+     }
+ 
+     object =
+         load_named_model_from_slot(0x18006D, model_name, 0xC022, 0);
++#endif
+     if (object == 0) {
+         return;
+     }
+@@ -651,6 +817,12 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
+         object->pos.value.x = 1.437f;
+         object->ang.y = -0.5f;
+     }
++#ifdef MKD_NATIVE
++    if (full && position == ONAGA_POSITION) {      /* where he stands for his own fight */
++        object->pos.value = ladder_pos_tbl[position].position;
++        object->ang.y = ladder_pos_tbl[position].angle_y;
++    }
++#endif
+ 
+     if (curr_ladder_pos > position) {
+         gxVectCopy(&object->pos.value, &dead_pos_tbl[position].position);
+@@ -683,6 +855,14 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
+         return;
+     }
+ 
++#ifdef MKD_NATIVE
++    if (full) {
++        specskin_initialize_clump(object->clumps[0]);
++        build_bones_tbl(object, data->primary_bone_tags);
++        limb_sever_hide_z_meat_chunks_all(object);
++        sobj_set_priority(first_sobj, 0x11);        /* from 0x12 on, a picture's alpha would let the tower show through */
++    } else
++#endif
+     sobj_set_priority(first_sobj, 0x12);
+     object->flags.launched = 1;
+     object->flags.bit09_6 = 1;
+@@ -708,6 +888,41 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
+         break;
+     }
+ 
++#ifdef MKD_NATIVE
++    if (full) {
++        if (position == ONAGA_POSITION) {
++            static AnimScript* own[96];
++            load_ssf(dragonking_file_table);
++            add_anim_section_async(FULL_MODEL_SLOT + 9, &sec_dragon_king_anims, own, 0, 1);
++            animation = animate_obj(object, own[0], 0, &flipped_human_bones, char_piece_ground_colls, 1.0f, 1);
++            dress_full_model(place, object, animation, data);
++            return;
++        }
++        object->flipped_bone_map = &flipped_human_bones;
++        /* before the body: setting one drops where the last one pinned the feet */
++        hold_hands(object, curr_ladder_pos > position || position == 6 ? HAND_RELAXED_OPEN : HAND_FIST);
++        /* animate_obj, but told of the other bones before it takes up the pose */
++        if (create_mkproc_anim(0x5002, p_animate, &animation) == 0) {
++            return;
++        }
++        animation->obj = object;
++        animation->obj_instance = object->hdr.instance;
++        animation->bone_remap = full_model_bones;
++        object->ground_colls = full_model_ground_colls;
++        set_anim_script(animation, piece_animation, 0x21);
++        animation->step = 1.0f;
++        set_root_and_obj_movement_weights(animation, 0.0f, 1.0f);
++        pinned = object->flags.pin_animation;
++        foot = object->ground_restore_pos;
++        set_anim_script(animation, piece_animation, 0x21);      /* once more, now that the steps move the whole fighter */
++        object->flags.pin_animation = pinned;
++        object->ground_restore_pos = foot;
++        dress_full_model(place, object, animation, data);
++        if (ladder_get_char_at_pos(position) == 27) {
++            tag_team_activate_player(object, alternate_model == 0);
++        }
++    } else
++#endif
+     animation = animate_obj(
+         object,
+         piece_animation,
+@@ -806,6 +1021,11 @@ float p_ladder_select(void) {
+             bgnd_append_texture_to_material(18-i, 8-i,
+                 ladder_data_table[ladder_get_bgnd_at_pos(i)].texture_name, 0);
+             bgnd_swap_textures(18-i, 8-i, 1);
++#ifdef MKD_NATIVE
++            if (i == ONAGA_POSITION && i != curr_ladder_pos && full_models_on_ladder()) {
++                place_plyr_on_ladder(i, 0);
++            } else
++#endif
+             if (i != curr_ladder_pos && i != 7) {
+                 place_plyr_on_ladder(i, 0);
+                 if (i == 6) place_plyr_on_ladder(i, 1);
+@@ -1035,6 +1255,9 @@ static void build_ladder_hud_data(void) {
  
          x = ladder_data_table[background_id].x;
          y = ladder_data_table[background_id].y;
@@ -2292,7 +2690,7 @@ index 053332c..e5230d2 100644
          memcpy(resolved, &cached_info, sizeof(cached_info));
          return;
 diff --git a/src/game/plyr.c b/src/game/plyr.c
-index 1198fd7..0bf97e3 100644
+index 1198fd7..60a4dcb 100644
 --- a/src/game/plyr.c
 +++ b/src/game/plyr.c
 @@ -1,3 +1,6 @@
@@ -2302,7 +2700,17 @@ index 1198fd7..0bf97e3 100644
  #include "runtime/bone_matcher.h"
  #include "math/gxMath.h"
  #include "runtime/anim_api_ext.h"
-@@ -1134,8 +1137,12 @@ static float p_load_plyr_model_async(void) {
+@@ -718,6 +721,9 @@ void start_baraka_blades_monitor(void) {
+         controller->blade_a_step = 0.0f;
+         controller->blade_a_target = 0.0f;
+         controller->blade_b_step = 0.0f;
++#ifdef MKD_NATIVE       /* on the arcade tower there is only the model */
++        if (plyr_pdata->fighter_definition != 0)
++#endif
+         mk_insert(&proc->hdr, &plyr_pdata->fighter_definition->cmo->pdata_list);
+         mk_insert(&proc->hdr, &plyr_obj->child_list);
+     }
+@@ -1134,8 +1140,12 @@ static float p_load_plyr_model_async(void) {
      if (script->table_count == 0) {
          return -1.0f;
      }
@@ -2317,7 +2725,7 @@ index 1198fd7..0bf97e3 100644
      if (alternate != 0) {
          if (flags.bits.alternate_palette) {
              art_section = data->alternate_palette_art_section;
-@@ -1247,9 +1254,12 @@ int load_player_style_scripts(PlyrPdata* pdata) {
+@@ -1247,9 +1257,12 @@ int load_player_style_scripts(PlyrPdata* pdata) {
                      pdata->runtime_data->style_scripts[index]);
              if (pdata->weapon_styles[index]->cmo->table_count != 0) {
                  pdata->weapon_styles[index]->definition =
@@ -2332,7 +2740,7 @@ index 1198fd7..0bf97e3 100644
                  pdata->weapon_styles[index]->fighter_id =
                      pdata->weapon_styles[index]
                          ->definition->animation_header;
-@@ -1278,7 +1288,11 @@ static inline int load_player_script(PlyrPdata* pdata) {
+@@ -1278,7 +1291,11 @@ static inline int load_player_script(PlyrPdata* pdata) {
      if (pdata->cmo->table_count == 0) {
          return 0;
      }
@@ -2344,7 +2752,7 @@ index 1198fd7..0bf97e3 100644
      generate_ai_table_player(pdata);
      return 1;
  }
-@@ -2861,7 +2875,11 @@ void init_mkpdata_plyrs(void) {
+@@ -2861,7 +2878,11 @@ void init_mkpdata_plyrs(void) {
  }
  
  void load_aux_weapon(WeaponDefinition* definition) {
@@ -2560,7 +2968,7 @@ index 8375705..8df3287 100644
          source->mirror_a, 9, &bone_offset, &world_position);
      world_position.y = y_offset + g_game_info.ground_height;
 diff --git a/src/game/settings.c b/src/game/settings.c
-index c388376..ff6c40b 100644
+index c388376..7409353 100644
 --- a/src/game/settings.c
 +++ b/src/game/settings.c
 @@ -1,3 +1,4 @@
@@ -2582,15 +2990,27 @@ index c388376..ff6c40b 100644
  
  static float p_save_game_settings(void);
  static int find_first_potential_device_for_game_settings(void);
-@@ -53,6 +54,7 @@ void reset_default_gameplay_settings(void) {
+@@ -53,6 +54,8 @@ void reset_default_gameplay_settings(void) {
      game_settings.damage_level = 5;
      game_settings.blood_level = 3;
      game_settings.death_traps = 1;
 +    game_settings.lit_finishers = 0;
++    game_settings.extras = 0;
  }
  
  void reset_default_audio_settings(void) {
-@@ -118,6 +120,11 @@ void set_game_option(int option_id, int value) {
+@@ -63,6 +66,10 @@ void reset_default_audio_settings(void) {
+     }
+ }
+ 
++static void set_extra(int which, int on) {
++    game_settings.extras = on ? game_settings.extras | which : game_settings.extras & ~which;
++}
++
+ void set_game_option(int option_id, int value) {
+     int index;
+ 
+@@ -118,6 +125,17 @@ void set_game_option(int option_id, int value) {
              game_settings.blood_level = value;
          }
          break;
@@ -2599,15 +3019,25 @@ index c388376..ff6c40b 100644
 +            game_settings.lit_finishers = !value;
 +        }
 +        break;
++    case 9:
++        set_extra(EXTRA_SKIP_LOADING, value);
++        break;
++    case 10:
++        set_extra(EXTRA_PLAIN_TOWER, !value);
++        break;
      }
  }
  
-@@ -142,6 +149,8 @@ int get_game_option(int option_id) {
+@@ -142,6 +160,12 @@ int get_game_option(int option_id) {
          return game_settings.death_traps;
      case 7:
          return game_settings.blood_level;
 +    case 8:
 +        return !game_settings.lit_finishers;
++    case 9:
++        return (game_settings.extras & EXTRA_SKIP_LOADING) != 0;
++    case 10:
++        return (game_settings.extras & EXTRA_PLAIN_TOWER) == 0;
      default:
          return 0;
      }
@@ -2805,7 +3235,7 @@ index 8bee04c..ab97a52 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcd..dee43be 100644
+index 6cdebcd..a421163 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -2908,19 +3338,29 @@ index 6cdebcd..dee43be 100644
          fade_to_black(8, 1);
          snd_stop_all();
          break;
-@@ -1765,6 +1787,11 @@ char* mkScreenEngineResourceLibrary::GetString(char* name) {
+@@ -1756,6 +1778,9 @@ mkScreenEngineResourceLibrary::~mkScreenEngineResourceLibrary() {
+     hashtable_destroy(&this->strings);
+ }
+ 
++#ifdef MKD_NATIVE
++extern "C" char* extra_option_text(const char* name);       /* src/screens.cpp */
++#endif
+ char* mkScreenEngineResourceLibrary::GetString(char* name) {
+     ScreenResourceLibrary* parent;
+     char* result;
+@@ -1765,6 +1790,11 @@ char* mkScreenEngineResourceLibrary::GetString(char* name) {
      if (result == 0 && parent != 0) {
          result = parent->GetString(name);
      }
 +#ifdef MKD_NATIVE
-+    if (result == 0 && strcmp(name, "DARK_FATALITIES") == 0) {
-+        return (char*)"DARK FATALITIES";     /* src/screens.cpp */
++    if (result == 0) {
++        return extra_option_text(name);
 +    }
 +#endif
      return result;
  }
  
-@@ -2349,16 +2376,16 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
+@@ -2349,16 +2379,16 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
  
          value.word = info->colorScale.x *
                  (255.0f * info->colorTranslation.x + (float)(unsigned int)this->verts[i].rgba[0]);
@@ -2941,7 +3381,7 @@ index 6cdebcd..dee43be 100644
      }
  
      pfx2d_render(pfx);
-@@ -2536,6 +2563,9 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
+@@ -2536,6 +2566,9 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
  
      if (mkobj != 0) {
          mkobj->flags.hidden = 0;
@@ -2951,25 +3391,25 @@ index 6cdebcd..dee43be 100644
          render_mkobj(mkobj);
          render_transl_atomics();
          mkobj->flags.hidden = 1;
-@@ -4880,7 +4910,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -4880,7 +4913,7 @@ int mkGameVariables::GetInt(int id) {
      if (id >= 0x1fbd && id <= 0x1fc3) {
          return controller_get_texture_index_for_button(1, id - 0x1fbd);
      }
 -    if (id >= 0x332c && id <= 0x3333) {
-+    if (id >= 0x332c && id <= 0x3334) {       /* the last is ours, src/screens.cpp */
++    if (id >= 0x332c && id <= 0x3336) {       /* the last three are ours, src/screens.cpp */
          return get_game_option(id);
      }
  
-@@ -5020,7 +5050,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -5020,7 +5053,7 @@ int mkGameVariables::GetInt(int id) {
  }
  
  void mkGameVariables::SetInt(int id, int value) {
 -    if (id >= 0x332c && id <= 0x3333) {
-+    if (id >= 0x332c && id <= 0x3334) {       /* the last is ours, src/screens.cpp */
++    if (id >= 0x332c && id <= 0x3336) {       /* the last three are ours, src/screens.cpp */
          set_game_option(id, value);
          return;
      }
-@@ -5312,6 +5342,10 @@ char* mkGameVariables::GetString(int id) {
+@@ -5312,6 +5345,10 @@ char* mkGameVariables::GetString(int id) {
          return get_current_soundtrack_description();
      case 0x1feb:
          return get_current_soundtrack_title();
@@ -2980,7 +3420,7 @@ index 6cdebcd..dee43be 100644
      case 0x47:
          break;
      case 0x1f96:
-@@ -5506,13 +5540,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
+@@ -5506,13 +5543,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
          get_left_mcard_text_matrix(profile_test_matrix_a);
          *out = profile_test_matrix_a;
          rows = 1;
@@ -2996,7 +3436,7 @@ index 6cdebcd..dee43be 100644
          break;
      case 0x300c:
          get_storage_device_name_list(create_profile_storage_location_name_list);
-@@ -5669,7 +5703,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5669,7 +5706,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          get_modeselect_portrait_list(pair);
          break;
      case 0x1fe2:
@@ -3005,7 +3445,7 @@ index 6cdebcd..dee43be 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5678,7 +5712,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5678,7 +5715,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          columnsOut = 1;
          break;
      case 0x1fe3:
@@ -3014,7 +3454,7 @@ index 6cdebcd..dee43be 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5812,7 +5846,11 @@ static float p_screen_engine_tick(void) {
+@@ -5812,7 +5849,11 @@ static float p_screen_engine_tick(void) {
      dt = kMsPerSec / rr;
  
      if (screen_manager.m_activeCount < 0) {
@@ -3026,7 +3466,7 @@ index 6cdebcd..dee43be 100644
          screen_manager.Dispose(1);
          fxbanks_unload_by_owner(8);
          return kSleepNegOne;
-@@ -5955,6 +5993,9 @@ void* get_screen_pdata(void) {
+@@ -5955,6 +5996,9 @@ void* get_screen_pdata(void) {
      return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
  }
  
@@ -3036,7 +3476,7 @@ index 6cdebcd..dee43be 100644
  void screen_engine_render(void) {
      int saved_x;
      int saved_y;
-@@ -5967,6 +6008,9 @@ void screen_engine_render(void) {
+@@ -5967,6 +6011,9 @@ void screen_engine_render(void) {
      get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
      pfxsystem_widescreen_offset(0, 0);
      current_render_state = 0;
@@ -3046,7 +3486,7 @@ index 6cdebcd..dee43be 100644
      screen_manager.Render();
  
      state = current_render_state;
-@@ -5980,6 +6024,9 @@ void screen_engine_render(void) {
+@@ -5980,6 +6027,9 @@ void screen_engine_render(void) {
  
      current_render_state = 0;
      pfxsystem_widescreen_offset(saved_x, saved_y);
@@ -3281,7 +3721,7 @@ index 4c30020..dac9dfd 100644
                  first_root = i;
              }
 diff --git a/src/runtime/mk_cmdscript.c b/src/runtime/mk_cmdscript.c
-index 65b3a80..e683acc 100644
+index 65b3a80..7c91bc7 100644
 --- a/src/runtime/mk_cmdscript.c
 +++ b/src/runtime/mk_cmdscript.c
 @@ -1,3 +1,4 @@
@@ -3303,21 +3743,26 @@ index 65b3a80..e683acc 100644
  
  static void fixup_data_tables(ScriptSlot* slot);
  static float p_run_one_shot_script(void);
-@@ -70,6 +78,13 @@ static ScriptBuiltinFn builtin_script_function_table[22] = {
+@@ -68,7 +76,18 @@ static ScriptBuiltinFn builtin_script_function_table[22] = {
+     _set_bit_field,
+ };
  
++#ifdef MKD_NATIVE
++enum { SCRIPT_SLOT_COUNT = 29 };       /* nine more for the fighters on the tower, ladder.c */
++#else
  enum { SCRIPT_SLOT_COUNT = 20 };
- 
++#endif
++
 +/* Scripts number a frame's words from its start; three come before the arguments. */
 +#ifdef MKD_NATIVE
 +#define STACK_WORDS(cs) ((unsigned int*)(cs)->stack_sp->args - 3)
 +#else
 +#define STACK_WORDS(cs) ((unsigned int*)(cs)->stack_sp)
 +#endif
-+
+ 
  static ScriptSlotEntry script_slot_list[SCRIPT_SLOT_COUNT];
  static Hashtable c_table_list;
- CmdScript global_script_interpreter;
-@@ -92,7 +107,7 @@ static inline void* resolve_table_row(ScriptSlot* slot, unsigned int table_id) {
+@@ -92,7 +111,7 @@ static inline void* resolve_table_row(ScriptSlot* slot, unsigned int table_id) {
      if (def->is_internal > 0) {
          return slot->table_data + def->data_index;
      }
@@ -3326,7 +3771,7 @@ index 65b3a80..e683acc 100644
  }
  
  static inline char* script_string(ScriptSlot* slot, int name_offset) {
-@@ -139,7 +154,18 @@ static void init_cmdscript(CmdScript* cs) {
+@@ -139,7 +158,18 @@ static void init_cmdscript(CmdScript* cs) {
      memset(cs->registers, 0, sizeof(cs->registers));
  }
  
@@ -3345,7 +3790,7 @@ index 65b3a80..e683acc 100644
      unsigned int header;
      ScriptBuiltinFn builtin;
  
-@@ -161,6 +187,59 @@ static inline void dispatch_cmdscript_until_end(ScriptSlot* slot) {
+@@ -161,6 +191,59 @@ static inline void dispatch_cmdscript_until_end(ScriptSlot* slot) {
              break;
          }
  
@@ -3405,7 +3850,7 @@ index 65b3a80..e683acc 100644
          active_cmdscript->prev_pc = active_cmdscript->pc;
          builtin = *(ScriptBuiltinFn*)active_cmdscript->pc++;
          current_args = (ScriptRawArgs*)active_cmdscript->pc++;
-@@ -277,7 +356,11 @@ char* get_string_by_id(unsigned int id) {
+@@ -277,7 +360,11 @@ char* get_string_by_id(unsigned int id) {
      if (index >= nstrings) {
          return 0;
      }
@@ -3417,7 +3862,7 @@ index 65b3a80..e683acc 100644
  }
  
  void cmdscript_reset_stack(void) {
-@@ -296,6 +379,9 @@ void cmdscript_step_backward(void) {
+@@ -296,6 +383,9 @@ void cmdscript_step_backward(void) {
  }
  
  unsigned int get_script_stack_depth(void) {
@@ -3427,7 +3872,7 @@ index 65b3a80..e683acc 100644
      return ((unsigned int)active_cmdscript->stack_sp -
              (unsigned int)active_cmdscript->stack_mem) /
             (sizeof(CmdScriptStackFrame) / sizeof(int)) / sizeof(int);
-@@ -312,6 +398,12 @@ void push_script_stack_frame(int keep_alive) {
+@@ -312,6 +402,12 @@ void push_script_stack_frame(int keep_alive) {
  }
  
  void register_c_table(const char* name, void* table) {
@@ -3440,7 +3885,7 @@ index 65b3a80..e683acc 100644
      hashtable_store(&c_table_list, name, table);
  }
  
-@@ -341,8 +433,8 @@ void parse_args(const char* fmt, ...) {
+@@ -341,8 +437,8 @@ void parse_args(const char* fmt, ...) {
              if (val == 0) {
                  result = 0;
              } else {
@@ -3451,7 +3896,7 @@ index 65b3a80..e683acc 100644
                  if (val < (unsigned int)strings &&
                      val < active_cmdscript->mko->string_limit) {
                      result = strings - 1 + val;
-@@ -352,6 +444,13 @@ void parse_args(const char* fmt, ...) {
+@@ -352,6 +448,13 @@ void parse_args(const char* fmt, ...) {
          } else if (*fmt == 'v') {
              void** out = va_arg(ap, void**);
              *out = current_args->slots[arg_index - 1].pointer;
@@ -3465,7 +3910,7 @@ index 65b3a80..e683acc 100644
          } else if (*fmt == 'c') {
              ScriptBuiltinFn* out = va_arg(ap, ScriptBuiltinFn*);
              val = current_args->slots[arg_index - 1].u;
-@@ -361,6 +460,7 @@ void parse_args(const char* fmt, ...) {
+@@ -361,6 +464,7 @@ void parse_args(const char* fmt, ...) {
                  val = (unsigned int)script_callable_function_table[val - 1];
              }
              *out = (ScriptBuiltinFn)val;
@@ -3473,7 +3918,7 @@ index 65b3a80..e683acc 100644
          }
          fmt++;
          arg_index++;
-@@ -384,7 +484,7 @@ char* get_script_string_arg(int index) {
+@@ -384,7 +488,7 @@ char* get_script_string_arg(int index) {
              value = strings + value - 1;
          }
      }
@@ -3482,7 +3927,7 @@ index 65b3a80..e683acc 100644
  }
  
  ScriptSlot* get_cmo_by_index(int index) {
-@@ -489,7 +589,7 @@ char* get_name_of_table(ScriptSlot* slot, unsigned int index) {
+@@ -489,7 +593,7 @@ char* get_name_of_table(ScriptSlot* slot, unsigned int index) {
      name_address = (unsigned int)slot->string_reloc;
      name_address = name_offset + name_address;
      name_address -= 1;
@@ -3491,7 +3936,7 @@ index 65b3a80..e683acc 100644
  }
  
  unsigned int get_table_index_by_pointer(ScriptSlot* slot, void* table) {
-@@ -761,6 +861,9 @@ ScriptSlot* cmdscript_loadfile(int slot_index, MkFileInfo* file_info) {
+@@ -761,6 +865,9 @@ ScriptSlot* cmdscript_loadfile(int slot_index, MkFileInfo* file_info) {
  
  static void fixup_function_references(ScriptSlot* slot) {
      unsigned int* walk;
@@ -3501,7 +3946,7 @@ index 65b3a80..e683acc 100644
  
      walk = slot->bytecode;
      while (walk < slot->bytecode_end) {
-@@ -936,7 +1039,7 @@ static void fixup_data_tables(ScriptSlot* slot) {
+@@ -936,7 +1043,7 @@ static void fixup_data_tables(ScriptSlot* slot) {
          if (def->is_internal != 0) {
              unsigned int* value;
              unsigned char* schema =
@@ -3510,7 +3955,7 @@ index 65b3a80..e683acc 100644
              unsigned int column_count = schema[3];
              unsigned int row;
  
-@@ -1021,7 +1124,7 @@ static void _set_bit_field(void) {
+@@ -1021,7 +1128,7 @@ static void _set_bit_field(void) {
      args = current_args;
      cs = active_cmdscript;
      shift = args->slots[2].u;
@@ -3519,7 +3964,7 @@ index 65b3a80..e683acc 100644
      shift >>= 16;
      mask = args->slots[3].u;
      src = *cmdscript_register_slot(cs, args->slots[1].u);
-@@ -1059,8 +1162,12 @@ static void _copy_stream_to_address(void) {
+@@ -1059,8 +1166,12 @@ static void _copy_stream_to_address(void) {
  
      args = current_args;
      cs = active_cmdscript;
@@ -3534,7 +3979,7 @@ index 65b3a80..e683acc 100644
      memcpy(dst, &args->slots[2], size);
  }
  
-@@ -1075,8 +1182,12 @@ static void _call_script_function(void) {
+@@ -1075,8 +1186,12 @@ static void _call_script_function(void) {
      argument_count = (unsigned short)args->header - 1;
      func_index = args->slots[0].u;
      push_script_stack_frame(1);
@@ -3547,7 +3992,7 @@ index 65b3a80..e683acc 100644
      func_index--;
      slot = active_cmdscript->mko;
      active_cmdscript->pc =
-@@ -1453,7 +1564,7 @@ static void _copy_register_to_address(void) {
+@@ -1453,7 +1568,7 @@ static void _copy_register_to_address(void) {
      destination_index = args->slots[0].u;
      size = args->slots[2].u;
      value = *cmdscript_register_slot(script, source_index);
@@ -3556,7 +4001,7 @@ index 65b3a80..e683acc 100644
  }
  
  static void _copy_column_address_to_register(void) {
-@@ -1509,7 +1620,7 @@ static void _copy_column_to_register(void) {
+@@ -1509,7 +1624,7 @@ static void _copy_column_to_register(void) {
          unsigned int* destination_slot;
  
          table += row * stride + offset;
@@ -3565,7 +4010,7 @@ index 65b3a80..e683acc 100644
          destination_slot = cmdscript_mutable_register_slot(active_cmdscript, destination);
          *destination_slot = value;
          return;
-@@ -1523,7 +1634,7 @@ static void _copy_constant_to_variable(void) {
+@@ -1523,7 +1638,7 @@ static void _copy_constant_to_variable(void) {
  
      args = current_args;
      cs = active_cmdscript;
@@ -3574,7 +4019,7 @@ index 65b3a80..e683acc 100644
      stack_words[args->slots[0].u] = args->slots[1].u;
  }
  
-@@ -1531,7 +1642,7 @@ static void _copy_register_to_variable(void) {
+@@ -1531,7 +1646,7 @@ static void _copy_register_to_variable(void) {
      CmdScript* script = active_cmdscript;
      int variable_index = current_args->slots[0].u;
      int register_index = current_args->slots[1].u;
@@ -3583,7 +4028,7 @@ index 65b3a80..e683acc 100644
      const ScriptRawArg* source = &script->registers[register_index];
  
      variables[variable_index] = source->u;
-@@ -1539,7 +1650,7 @@ static void _copy_register_to_variable(void) {
+@@ -1539,7 +1654,7 @@ static void _copy_register_to_variable(void) {
  
  static void _copy_variable_to_register(void) {
      unsigned int* slot = &active_cmdscript->registers[current_args->slots[0].u].u;
@@ -3592,7 +4037,7 @@ index 65b3a80..e683acc 100644
  }
  
  static void _copy_register_to_register(void) {
-@@ -1566,3 +1677,17 @@ static void _copy_register_to_instruction(void) {
+@@ -1566,3 +1681,17 @@ static void _copy_register_to_instruction(void) {
      cs = active_cmdscript;
      cs->pc[args->slots[1].u] = *cmdscript_register_slot(cs, args->slots[0].u);
  }
@@ -3611,7 +4056,7 @@ index 65b3a80..e683acc 100644
 +}
 +#endif
 diff --git a/src/runtime/mk_obj.c b/src/runtime/mk_obj.c
-index f0a5710..6df62a9 100644
+index f0a5710..21ccbc4 100644
 --- a/src/runtime/mk_obj.c
 +++ b/src/runtime/mk_obj.c
 @@ -433,12 +433,31 @@ void obj_get_ang_vel(MkObj* obj, Vec* out) {
@@ -3670,7 +4115,19 @@ index f0a5710..6df62a9 100644
      if (new_sobj != 0) {
          new_sobj->hdr.vtbl = MK_VTABLE_ADDRESS(vtbl_mksobj);
          mk_set_instance(&new_sobj->hdr.instance);
-@@ -3597,9 +3622,9 @@ MkObj* obj_sever_limb(
+@@ -3288,6 +3313,11 @@ void limb_sever_show_z_meat_chunks_all_plyr_num(int plyr) {
+ }
+ 
+ static unsigned int limb_get_mat_id_offset_for_plyr(MkObj* obj) {
++#ifdef MKD_NATIVE
++    if (obj->oid == 0xC022) {       /* a fighter on the tower is no player's */
++        return 0;
++    }
++#endif
+     if (get_player_number(obj) == 0) {
+         if (g_game_info.plyr0.pdata->sidekick_active != 0) {
+             return 0x400;
+@@ -3597,9 +3627,9 @@ MkObj* obj_sever_limb(
                      "ARMCHAIN", player->plyr_num,
                      severed_type, 0);
                  if (chain != 0) {
@@ -3770,14 +4227,16 @@ index c442409..748c08a 100644
  }
  
 diff --git a/src/runtime/mk_struct.c b/src/runtime/mk_struct.c
-index 7f00a1e..4a49dcb 100644
+index 7f00a1e..35a0de4 100644
 --- a/src/runtime/mk_struct.c
 +++ b/src/runtime/mk_struct.c
-@@ -164,7 +164,7 @@ void mk_system_init(void) {
+@@ -163,8 +163,8 @@ void mk_system_init(void) {
+     g_game_info.elapsed_seconds = 0;
      g_game_info.play_seconds = 0;
      init_port_info_struct();
-     game_settings.field_4C = 0;
+-    game_settings.field_4C = 0;
 -    game_settings.field_50 = 0;
++    game_settings.extras = 0;
 +    game_settings.lit_finishers = 0;
      init_cmdscript_system();
      g_game_info.feature_flags_word = 0;

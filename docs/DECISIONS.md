@@ -181,7 +181,7 @@ There are at most two at a time, as in the original; a third puts out the oldest
 
 When an arena goes dark for a finishing move, only the first few brightness steps of an 8-bit picture are left. Red, green and blue round to whole steps at different places, so a brown wall broke up into red, green and purple patches. The picture is now drawn with 10 bits per colour, and the last step to 8 bits varies the rounding from dot to dot. No dot moves by more than a few steps out of 255.
 
-The darkness itself is the original's: it pulls black fog in to 10 units around the camera. [Dark Fatalities](#dark-fatalities) in the options turns it off.
+The darkness itself is the original's: it pulls black fog in to 10 units around the camera. [Dark Fatalities](#options-of-our-own) in the options turns it off.
 
 Which lamps and fog reach an object follows its `light_flags`, as in the original. An arena without its flags gets neither, which is how finishing moves once stayed lit in matches started from the menus.
 
@@ -206,7 +206,7 @@ In the Beetle Lair, the corridor behind the closed door runs behind the windows 
 These are the game's own code. The menu engine reads the disc's screen files, so layout, letters, pictures and sounds are the disc's. Character select is the exception: it has [the GameCube's layout](#goro-and-shao-kahn-beside-the-ps2s-fighters) with either disc.
 
 - **From one screen to the next**, the console took down everything it had built and kept some of its variables. We put all of the game's memory back to how it was at the start and carry over what the console kept (`src/flow.c`, and `OUTLIVES` in the game's code). A screen therefore cannot be disturbed by the one before it. If something is forgotten between screens, look there first.
-- **Shape.** Menus, endings and credits were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Fights and the opponent tower fill it. Over a fight, the pause menu's dimming covers the full width.
+- **Shape.** Menus, endings and credits were made for a 4:3 screen, so they stay 4:3 in the middle of a wide window. Fights, the opponent tower and the champion picture fill it. Over a fight, the pause menu's dimming covers the full width.
 - **Arcade mode** is the original's from the tower to the ending and the credits, with its difficulty steps, continue screen, clock and koins.
 - We compared one fight with an idle player against the PS2 version at the default difficulty. The computer took health at about the same pace: a quarter to a half in 40 seconds.
 - All 26 fighters and all 22 arenas are open from the start. The original unlocks some of them in other game modes, which are not ported.
@@ -222,12 +222,29 @@ The original keeps finishing moves out of its move list. We added a page for the
 - The page's sign is on the discs, unused, drawn in the lettering of the other signs.
 - We checked all 78 inputs by pressing them in a fight: `MKD_FINISH=0,11` presses what the page says for the first fatality, `12` the second and `13` the hara-kiri.
 
-### Dark Fatalities
+- **The champion picture** has 448 lines, the height of the PS2's screen. Our screens are 480 high, so it left a gap at the top. We enlarge it to the full height, and on wider screens up to 16:9 to the full width, which cuts about 5% off its top and bottom.
 
-The original darkens the arena during finishing moves. Game Options, Gameplay has a line of ours to turn that off. It is on by default and Reset turns it on again.
+### Options of our own
 
-- The line is a copy of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so it looks, sounds and lights up like the others.
-- It is saved in a place in the profile file that the original leaves at zero. Older files therefore stay valid and keep the original look.
+Game Options, Gameplay ends with three lines the original does not have. Reset puts them back to their defaults.
+
+| Line | Default | What it does |
+|---|---|---|
+| Dark Fatalities | On | The original darkens the arena during finishing moves. Off keeps it lit |
+| Skip Loading | Off | On goes through a short black screen in place of the loading pictures, which the original keeps up for a set time |
+| Detailed Tower | On | [The arcade tower with full models](#the-arcade-tower). Off is the original's |
+
+- The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. All lines of the page stand a little closer to make room.
+- They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
+
+### The arcade tower
+
+The original shows simplified models from Konquest on the tower, and Onaga only once you reach him. We show everyone's full model, with moving hair and clothes, and Onaga at the top from the start.
+
+- Poses, places and camera are the original's. The poses were made for the simple models' skeleton, so `full_model_bones` in `ladder.c` says which bone is which. Hands are set apart, because the simple models have no fingers.
+- Each fighter's own script says which hair and clothes move, as in a fight. It runs with a stand-in player, so it must not reach for a match (Baraka's blades and Jade's boomerang did).
+- Each stands on a ledge at a different height, so cloth there stops at the wearer's own ledge and not at the arena's floor.
+- It adds about 37 MB and one frame of about 80 ms while the screen is black. Drawing takes less than a fight does.
 
 ### Saving
 

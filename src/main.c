@@ -289,7 +289,7 @@ extern void computer_skill(int difficulty);
 static int menus;       /* the game's screens lead to each other; 0: the command line says who fights */
 static int moved_on(void) {
     if (!flow_changed()) return 0;
-    if (menus) renderer_narrow(!flow_in_3d());
+    if (menus) renderer_narrow(!flow_is_wide());
     return 1;
 }
 
@@ -449,7 +449,7 @@ int main(int argc, char** argv) {
     }
     if (bench) {
         Uint64 t = SDL_GetTicksNS();
-        for (int i = 0; i < bench; i++) { stage_step(1); if (in_arena) arena_update(eye_matrix); }
+        for (int i = 0; i < bench; i++) { if (!fighting) stage_step(1); if (in_arena) arena_update(eye_matrix); }
         printf("animation and arena: %.3f ms a frame\n", (SDL_GetTicksNS() - t) / 1e6 / bench);
         printf("drawing %dx%d, 4x edge smoothing: %.3f ms a frame\n", w, h, renderer_gpu_ms(bench, models, model_count, lights, vp));
     }

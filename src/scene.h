@@ -42,6 +42,7 @@ typedef struct SceneModel {
     int material_count;
     float (*bones)[4][4];           /* model space, column vectors */
     int bone_count;
+    float bias_reach;           /* pieces that are drawn a little nearer do so by a fixed length from this distance on; 0: always as the console does */
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, two_sided, order, no_depth_test, no_depth_write;
@@ -101,7 +102,7 @@ const char* fighter_name(int number);
 
 /* flow.c: the game's screens */
 void flow_start(int with);          /* 0 from the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits */
-int flow_in_3d(void);               /* the screen fills a wide picture; the menus are drawn for 4:3 */
+int flow_is_wide(void);               /* the screen fills a wide picture; the menus are drawn for 4:3 */
 int flow_changed(void);             /* true once after a new screen, or a rematch, began */
 int match_again(void);
 int menu_running(void);             /* one of the game's flat screens and not a fight or the tower */

@@ -97,6 +97,11 @@ void native2d_draw(Pfx2dObj* o) {
         if (most <= side || least >= 1 - side) return;      /* parked out of sight on a 4:3 screen */
         if (least <= side && most >= 1 - side) for (int i = 0; i < 4; i++) v[i].pos[0] = v[i].pos[0] < 0.5f ? 0 : 1;
     }
+    else {                  /* and so does a flash, which starts at the left edge */
+        float least = 1, most = 0;
+        for (int i = 0; i < 4; i++) { least = fminf(least, v[i].pos[0]); most = fmaxf(most, v[i].pos[0]); }
+        if (least <= 0 && most < 1 && most * screen_width >= 640) for (int i = 0; i < 4; i++) v[i].pos[0] = v[i].pos[0] < 0.3f ? 0 : 1;
+    }
     sprite_add(1, o->texture, blend_from, blend_to, v);
 }
 

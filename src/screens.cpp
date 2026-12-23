@@ -206,8 +206,9 @@ struct Reader {
 /* A line of our own in Game Options, Gameplay: a copy of the DEATH TRAPS line, which is ON or OFF too, put below the last
    one, with its reflection in the water. What was read is left as it is where nothing matches. */
 class ExtraOption {
-    enum { FIRST = 0x332C, LIKE = 0x3332, LAST = 0x3333, NEW = 0x3334, UP = 0x3EE, DOWN = 0x3EF, APART = 29, WATER = 350, MOST = 80 };
+    enum { LIKE = 0x3332, UP = 0x3EE, DOWN = 0x3EF, WATER = 350, MOST = 80 };
     SEScreen_t* screen;
+    unsigned int number; const char* name;
     struct { SEBaseElement_t *from, *to; } copies[MOST];
     int count = 0, first_scene = 0, scene_from[MOST], scenes = 0;
 
@@ -217,7 +218,7 @@ class ExtraOption {
     static int place(const SEElements_t* l, const void* e) { for (int i = 0; l && i < l->count; i++) if (l->entries[i] == e) return i; return -1; }
     static SEElements_t* with(const SEElements_t* l, SEBaseElement_t* e) { SEElements_t* t = (SEElements_t*)game_alloc(list_size(l) + sizeof(void*)); memcpy(t, l, list_size(l)); t->entries[t->count++] = e; return t; }
 
-    SEObject_t* row(SEObject_t* in, unsigned int option, bool in_water, SEObject_t** parent = 0) {
+    static SEObject_t* row(SEObject_t* in, unsigned int option, bool in_water, SEObject_t** parent = 0) {
         if (!holds(in)) return 0;
         SEAttributes_t* a = in->classInfo ? in->classInfo->params : 0;
         if (a && a->count > 2 && a->attributes[2]->type == 9 && a->attributes[2]->value == option && in->transform && in->transform->translation.y > WATER == in_water) return in;
@@ -232,7 +233,7 @@ class ExtraOption {
         if (from->typeTag == kScreenTagPOLY) to = (SEBaseElement_t*)again((SEPoly_t*)from, sizeof(SEPoly_t));
         else if (from->typeTag == kScreenTagTEXT) {
             SEText_t* t = again((SEText_t*)from, sizeof *t);
-            if (t->string0 && !strcmp(t->string0, "DEATH_TRAPS")) t->string0 = (char*)"DARK_FATALITIES";       /* mkScreenEngineResourceLibrary::GetString has it */
+            if (t->string0 && !strcmp(t->string0, "DEATH_TRAPS")) t->string0 = (char*)name;       /* mkScreenEngineResourceLibrary::GetString asks extra_option_text for it */
             to = (SEBaseElement_t*)t;
         } else if (holds((SEObject_t*)from)) {
             SEObject_t* o = again((SEObject_t*)from, sizeof *o);
@@ -251,7 +252,7 @@ class ExtraOption {
         SEAttributes_t* to = again(from, sizeof *from + from->count * sizeof(void*));
         for (unsigned int i = 0; i < to->count; i++) {
             SEBaseAttribute_T* a = to->attributes[i] = again(to->attributes[i], sizeof(SEBaseAttribute_T));
-            if (a->type == 9 && a->value == LIKE) a->value = NEW;
+            if (a->type == 9 && a->value == LIKE) a->value = number;
             if (a->type == 5 || a->type == 6) if (SEBaseElement_t* e = copied((void*)a->value)) a->value = (size_t)e;
         }
         return to;
@@ -327,14 +328,16 @@ class ExtraOption {
     }
 
 public:
-    ExtraOption(SEScreen_t* s) : screen(s) {
+    enum { FIRST = 0x332C, LAST = 0x3333 };
+    static SEObject_t* line(SEScreen_t* s, unsigned int option, bool in_water) { return row(s->objects, option, in_water); }
+
+    ExtraOption(SEScreen_t* s, unsigned int number, const char* name) : screen(s), number(number), name(name) {
         SEObject_t *parents[2] = {0, 0}, *like[2], *last[2], *added[2], *top = row(s->objects, FIRST, false);
-        for (int i = 0; i < 2; i++) { like[i] = row(s->objects, LIKE, i, &parents[i]); last[i] = row(s->objects, LAST, i); }
+        for (int i = 0; i < 2; i++) { like[i] = row(s->objects, LIKE, i, &parents[i]); last[i] = row(s->objects, number - 1, i); }
         if (s->animScenes == 0 || top == 0 || like[0] == 0 || last[0] == 0) return;
         first_scene = s->animScenes->count;
         for (int i = 0; i < 2; i++) if (like[i] && last[i]) {
             added[i] = (SEObject_t*)copy((SEBaseElement_t*)like[i]);
-            added[i]->transform->translation.y = last[i]->transform->translation.y + (i ? -APART - 1 : APART);
         } else added[i] = 0;
         for (int i = 0; i < count; i++) if (holds((SEObject_t*)copies[i].to)) events((SEObject_t*)copies[i].to);
         for (int i = 0; i < 2; i++) if (added[i]) { parents[i]->children = with(parents[i]->children, (SEBaseElement_t*)added[i]); join(like[i], added[i]); show_again(s->objects, like[i], added[i]); }
@@ -351,6 +354,27 @@ public:
     }
 };
 
+const struct { const char *name, *text; } extra_options[] = {      /* numbers 0x3334 on, in settings.c */
+    {"DARK_FATALITIES", "DARK FATALITIES"}, {"SKIP_LOADING", "SKIP LOADING"}, {"DETAILED_TOWER", "DETAILED TOWER"},
+};
+enum { EXTRA_OPTIONS = sizeof extra_options / sizeof *extra_options };
+
+/* The page has room for the original's eight lines, 29 apart. With ours they stand a little closer. */
+void add_options(SEScreen_t* s) {
+    enum { TOP = 82, BETWEEN = 26, MIRRORED = 733 };        /* the water shows the last ones upside down */
+    for (int i = 0; i < EXTRA_OPTIONS; i++) ExtraOption add(s, ExtraOption::LAST + 1 + i, extra_options[i].name);
+    for (int i = 0; i <= ExtraOption::LAST - ExtraOption::FIRST + EXTRA_OPTIONS; i++) {
+        SEObject_t *o = ExtraOption::line(s, ExtraOption::FIRST + i, false), *below = ExtraOption::line(s, ExtraOption::FIRST + i, true);
+        if (o) o->transform->translation.y = TOP + BETWEEN * i;
+        if (below) below->transform->translation.y = MIRRORED - TOP - BETWEEN * i;
+    }
+}
+
+}
+
+extern "C" char* extra_option_text(const char* name) {
+    for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;
+    return 0;
 }
 
 int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, void* unused) {
@@ -379,7 +403,7 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         Reader r = {file + at, 0, 0, 0, 0};
         SEScreen_t** to = &made->screens[i];
         *to = r.screen();
-        if (!strcmp(made->names[i], "op_options")) ExtraOption add(*to);
+        if (!strcmp(made->names[i], "op_options")) add_options(*to);
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);
