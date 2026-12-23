@@ -217,6 +217,19 @@ def with_goro(file, function):
 for name, function in ('dairou', b'backpull_fatality'), ('kenshi', b'kenshi_fatality'), ('subzero', b'subzero2_fatality'):
     for file in (name, name + '_alt'): change_file(file, {name + '.mko': with_goro(file, function)})
 
+# ---- their chess pieces ----
+
+def pieces(d):
+    s, o = Script(d), Script(cube_part('mk_chess', 'board_game_config.mko')); table, more = s.defs[0], o.defs[0]
+    first, rows = table[2], table[3]; assert s.string(s.names, table[0]) == o.string(o.names, more[0]) == b'board_piece_definition' and more[3] == rows + 2
+    new = [u32(o.cells, 4 * (more[2] + 4 * r), 4) for r in range(rows, rows + 2)]
+    for row in new: row[0] = s.add_string(s.text, o.string(o.text, row[0]))
+    s.cells[4 * (first + 4 * rows):4 * (first + 4 * rows)] = struct.pack('<8I', *new[0], *new[1])
+    for t in s.defs:
+        if t[2] > first: t[2] += 8
+    table[3] += 2; return s.bytes()
+change_file('mk_chess', {'board_game_config.mko': pieces}, [(new_part(v, n, 'mk_chess'), cube_part('mk_chess', n)) for v, n, _, _ in parts(source, 'mk_chess') if n in ('mkc_goro.sec', 'mkc_shaokhan.sec')])
+
 # ---- the select screen: the GameCube's, for 27, with the PS2's own pictures wherever it has the same one ----
 
 flat = lambda item: item[0] & 0x3FFFFFFF == 2 and item[1].startswith((b'HEAD_', b'BODY_'))

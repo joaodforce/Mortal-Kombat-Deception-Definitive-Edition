@@ -70,11 +70,10 @@ RwTexture* native_locked_head(int slot, const char* locked, const char* open) {
 
 RwTexture* load_named_alpha_texture_from_slot(int handle, const char* name) { return 0; }     /* the PS2's pictures hold their own */
 char* strupr(char* s) { for (char* c = s; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32; return s; }
+char* strlwr(char* s) { for (char* c = s; *c; c++) if (*c >= 'A' && *c <= 'Z') *c += 32; return s; }
 int get_num_controllers(void) { return 2; }
 int get_save_progress_flag(void) { return 0; }
 int disc_error_occurred;
-struct LightDef; struct MkPtr;
-void load_lights(struct LightDef** lights, struct MkPtr** list) {}      /* nothing on these screens is lit */
 
 int is_widescreen_mode(void) { return 0; }      /* the renderer centres these screens itself */
 void scan_switches(void) {}         /* fight_step does, every tick */

@@ -28,7 +28,7 @@ extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick
 extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void), scripts_start(void), native_fill_move_tables(void),
     init_screen_engine(void), init_sounds(void), init_switch_log(void), init_port_info_struct(void), init_bet_info_struct(void),
     init_player_switch_maps(void), reset_game_state(void), push_game_state(int state), open_everything(void), name_voices(void);
-extern float p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_bg_pselect(void), p_pz_pselect(void);
+extern float p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
 extern int init_memcard(void);
 
 typedef struct Kept {
@@ -85,7 +85,7 @@ void gamelogic_jump(int mode, MainProcEntryFn entry) {
 /* The parts the port does not have yet lead back to the main menu. */
 static MainProcEntryFn there_is(MainProcEntryFn entry) {
     static const struct { MainProcEntryFn entry; const char* name; } missing[] = {
-        {p_konquest_mode, "Konquest"}, {p_krypt_mode, "the Krypt"}, {p_kontent, "what the Krypt unlocks"}, {p_puzzle_fighter, "Puzzle Kombat"}, {p_pz_pselect, "Puzzle Kombat"}, {p_mk_chess, "Chess Kombat"}, {p_bg_pselect, "Chess Kombat"}};
+        {p_konquest_mode, "Konquest"}, {p_krypt_mode, "the Krypt"}, {p_kontent, "what the Krypt unlocks"}, {p_puzzle_fighter, "Puzzle Kombat"}, {p_pz_pselect, "Puzzle Kombat"}};
     for (size_t i = 0; i < sizeof missing / sizeof *missing; i++) if (missing[i].entry == entry) {
         printf("not ported yet: %s\n", missing[i].name);
         return g_game_info.feature_flags.powerbars_locked ? p_atm_loop : p_main_menu;       /* that flag: the game is showing itself off */
@@ -94,7 +94,7 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 }
 
 static void begin(MainProcEntryFn entry) {
-    in_3d = entry == p_gamelogic || entry == p_ladder_select;
+    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue;
     wide_screen = in_3d || entry == p_champion_screen;
     screen_shape(wide_screen ? wide : 4 / 3.0f);      /* before anything is placed on it */
     init_screen_engine();
@@ -122,7 +122,10 @@ void flow_step(void) {
     begin(entry);
 }
 
-/* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits. */
+extern void native_chess_match(int computer_0, int computer_1);
+/* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits,
+   5 a chess match of two players, 6 of player 1 against the computer, 7 of the computer against itself as the game shows itself off,
+   8 the same but to the end. */
 void flow_start(int with) {
     native_fill_move_tables();
     number_functions_as_ps2();
@@ -153,6 +156,14 @@ void flow_start(int with) {
         mode_of_play = with - 2;
         for (int i = 0; i < with - 1; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
         one_player_ladder_init();
+    }
+    if (with >= 5) {
+        mode_of_play = 9;
+        for (int i = 0; i < 7 - with; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
+        g_game_info.feature_flags.powerbars_locked = with == 7;
+        if (with != 7) native_chess_match(with == 8, with != 5);
+        begin(p_mk_chess);
+        return;
     }
     begin(with == 0 ? p_attract_mode : with == 1 ? p_main_menu : with == 4 ? p_credits_screen : p_pselect);
 }

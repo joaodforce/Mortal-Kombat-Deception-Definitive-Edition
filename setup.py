@@ -26,7 +26,7 @@ PS2_FILES = '''ashrah ashrah_alt attract baraka baraka_alt beetlelair bio_text b
     ermac_alt fallingcliff fatalityanims fortress freak gameart hellsfoundry hotaru hotaru_alt jade
     jade_alt kabal kabal_alt kangtomb katakombs kenshi kenshi_alt kira kira_alt kobra kobra_alt kuatanpalace ladder
     limei limei_alt liukang liukang_alt livingforest loading_images lostwarriors lower_mines mileena mileena_alt
-    misc_anims_list msel_art netherbelly nexus_arena nightwolf nightwolf_alt noob noob_alt noobsmoke
+    misc_anims_list mk_chess mkchess_ingame_art msel_art netherbelly nexus_arena nightwolf nightwolf_alt noob noob_alt noobsmoke
     noobsmoke_alt permanent_strings pfx_debug portal pselect raiden raiden_alt reddragon scorpion scorpion_alt
     screen_engine shujinko shujinko_alt sindel sindel_alt skab skab_alt skytemple slaughterhouse smoke smoke_alt
     subzero subzero_alt tanya tanya_alt thepit yinyang'''.split()
@@ -60,7 +60,7 @@ GAMECUBE_FILES = [f for f in PS2_FILES if f != 'permanent_strings'] + ['goro', '
 GAMECUBE_SOUNDS = [f for f in PS2_SOUNDS if not re.fullmatch(r'music_tune_.*|music_boss_fight|konq_..\d_mission|announcr_names|fighter_(hotaru|jade|raiden)', f)] + [
     'c_goro', 'c_shao_kahn', 'fighter_goro', 'fighter_sk', 'shell_music']
 
-BOSS_FILES = '''goro goro_alt shaokahn shaokahn_alt misc_anims_list fatalityanims pselect screen_engine dairou dairou_alt kenshi
+BOSS_FILES = '''goro goro_alt shaokahn shaokahn_alt mk_chess misc_anims_list fatalityanims pselect screen_engine dairou dairou_alt kenshi
     kenshi_alt subzero subzero_alt'''.split()        # all that tools/bosses.py looks into
 BOSS_SOUNDS = 'c_goro c_shao_kahn fighter_goro fighter_sk announcr'.split()
 

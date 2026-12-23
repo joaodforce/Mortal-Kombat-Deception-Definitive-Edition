@@ -6,9 +6,9 @@ This is an unofficial fan project, not connected to or endorsed by the owners of
 
 ## What works today
 
-Arcade mode, from the main menu up the opponent tower to the ending and credits, plus versus and practice. All 26 fighters and all 22 arenas are open, with weapons, throws, blood, fatalities, hara-kiris, sound and music. Player profiles, options, the pause menu, move lists and the title videos work, and your progress is saved.
+Arcade mode, from the main menu up the opponent tower to the ending and credits, plus versus and practice. All 26 fighters and all 22 arenas are open, with weapons, throws, blood, fatalities, hara-kiris, sound and music. Chess Kombat works too, against the computer or a second player. Player profiles, options, the pause menu, move lists and the title videos work, and your progress is saved.
 
-Konquest, Chess Kombat, Puzzle Kombat, the Krypt and online play are in the menu but not ported yet.
+Konquest, Puzzle Kombat, the Krypt and online play are in the menu but not ported yet.
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 

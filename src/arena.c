@@ -26,6 +26,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+extern void mk_chess_init_bgnd_for_fight_mode(void);
 extern void load_background_anims(const char* name, unsigned int arena);
 typedef uint32_t Ref;       /* an address inside a script's tables */
 
@@ -450,12 +451,27 @@ MkObj* load_disc_light(void* defs, int i, MkPtr** which) {
     return l ? add_own_light(l->type, l->color, l->angles, which) : 0;
 }
 
+/* Lists of lamps from a disc's table. The arena's own are read when it loads; this is for the chess pieces, which bring theirs. */
+static SceneLights piece_lights;
+void load_lights(LightDef** defs, MkPtr** which) {
+    extern MkPtr* board_piece_light_list;
+    if (which == &board_piece_light_list && defs) read_lights((Ref)(uintptr_t)defs, piece_lights.ambient, piece_lights.dir, piece_lights.color);
+}
+
 /* The scene's lights as this object sees them, or the usual ones. */
 SceneLights* own_lights(MkObj* object, SceneLights* usual) {
     static SceneLights seen[3];
     int kind = object->light_flags & 0x20 ? 0x20 : object->light_flags & 0x2000 ? 0x2000 : object->light_flags & 0x800 ? 0x800 : 0, n = 0;
     SceneLights* l = &seen[kind == 0x2000 ? 1 : kind == 0x800 ? 2 : 0];
-    if (kind == 0 || scene_lights == 0) return usual;
+    if (scene_lights == 0) return usual;
+    if (object->light_flags & 0x200) {
+        static SceneLights board;
+        board = *scene_lights;
+        memcpy(board.ambient, piece_lights.ambient, sizeof board.ambient); memcpy(board.dir, piece_lights.dir, sizeof board.dir); memcpy(board.color, piece_lights.color, sizeof board.color);
+        memcpy(board.shine_dir, piece_lights.dir[0], sizeof board.shine_dir); memcpy(board.shine_color, piece_lights.color[0], sizeof board.shine_color);
+        return &board;
+    }
+    if (kind == 0) return usual;
     *l = *scene_lights;             /* highlights still come from the arena's lamp */
     memset(l->ambient, 0, sizeof l->ambient); memset(l->dir, 0, sizeof l->dir); memset(l->color, 0, sizeof l->color);
     for (int i = 0; i < 16; i++) {
@@ -541,7 +557,8 @@ void scripts_start(void) {
 
 /* The arena's pictures and particle effects, for fights only; bgnd.c does the same. */
 static int arena_number;
-#define ART_SLOT (arena_number == 22 ? 0x18006D : 0x2001E)       /* the tower stays in memory next to an arena */
+extern int mode_of_play;        /* 9 is the chess board, 10 a fight for one of its squares */
+#define ART_SLOT (arena_number == 22 ? 0x18006D : mode_of_play == 9 || mode_of_play == 10 ? 0x8003D : 0x2001E)       /* the tower stays in memory next to an arena, and the chess pieces too */
 static void load_arena_effects(MkObj* back) {
     LoadBgndCtx context = {0};
     CmdScript* before = active_cmdscript;
@@ -644,6 +661,7 @@ int native_load_background(const char* file, int number) {
     snprintf(path, sizeof path, "data/%s", file);
     g_game_info.bgnd_id = arena_number = number;
     if (!arena_load(path, stage_lights())) return 0;
+    if (mode_of_play == 10) mk_chess_init_bgnd_for_fight_mode();
     g_game_info.field_74 = 0;       /* field_08 stays 0: the renderer sees to shadows and reflections, not a second model of each fighter */
     return 1;
 }
@@ -748,7 +766,12 @@ void arena_update(const float eye[4][4]) {
                 to_columns(m->bones[b], &bone);
             }
         }
-        if (m->scenery && (owners[i]->light_flags & 5) == 4) {      /* the fighters' lamps and not the arena's: the arena's weapon, things that are thrown */
+        if (m->scenery && owners[i]->oid == 0xC01D && mode_of_play == 9) {     /* the power squares: the fighters' lamps too, but the board shows through their pictures */
+            static SceneLights lent;
+            lent = *scene_lights;
+            memcpy(lent.scenery_dir, lent.dir, sizeof lent.dir); memcpy(lent.scenery_color, lent.color, sizeof lent.color);
+            m->lights = &lent;
+        } else if (m->scenery && (owners[i]->light_flags & 5) == 4) {      /* the fighters' lamps and not the arena's: the arena's weapon, things that are thrown */
             m->scenery = 0; m->bone_count = 1; m->bones = calloc(1, sizeof *m->bones);
             for (int k = 0; k < 4; k++) m->bones[0][k][k] = 1;
         }

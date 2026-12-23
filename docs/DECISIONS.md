@@ -254,6 +254,16 @@ The original shows simplified models from Konquest on the tower, and Onaga only 
 - Each stands on a ledge at a different height, so cloth there stops at the wearer's own ledge and not at the arena's floor.
 - It adds about 37 MB and one frame of about 80 ms while the screen is black. Drawing takes less than a fight does.
 
+### Chess Kombat
+
+The rules, the computer's play, the spells and the camera are the game's own code. We compared the board, the menus and the way into a fight with the PS2 version.
+
+- The PS2 shows whose turn it is with a sign at the top of the board. The GameCube has the pictures but never shows them. We show the sign with either disc.
+- Seven texts are in the PS2's program and not in its text file, such as "TAKES THE SQUARE". We supply them for the PS2's files (`mk_chess_string` in `mk_chess.c`).
+- Both consoles draw the results picture so low that its foot is cut off. We moved it up, and its texts with it.
+- Goro and Shao Kahn can be pieces with either disc. `tools/bosses.py` adds them to the PS2's list of pieces.
+- The console keeps parts of the board's files in memory during a fight. Here every change of screen starts from a clean state, so those parts are loaded again, and `OUTLIVES` marks what the match has to remember.
+
 ### Saving
 
 Profiles and options are saved when the original saves them: every five fights, when you quit to the menu, after an ending, and when you confirm options or a controller layout.
@@ -278,7 +288,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Game:** Konquest, Chess Kombat, Puzzle Kombat, the Krypt and what it unlocks under Kontent, and playing online.
+- **Game:** Konquest, Puzzle Kombat, the Krypt and what it unlocks under Kontent, and playing online.
 - **Options:** screen brightness can be changed but does nothing.
 - **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.
@@ -288,6 +298,8 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - On an Apple TV, `xcrun devicectl device process launch --console` starts the app with the same options. Pictures from `--shot` go to the app's `tmp` folder. `--window-test` opens a real window there and says how many pictures came late.
 - After changing a file in `game/`, run `tools/save_patches.sh` to write the change back to `patches/`. New files belong in `src/`.
 - `./check.sh` builds and runs a version with memory checks.
+- `--screen 5` starts a chess match for two players, `6` one against the computer, `7` the game's demonstration, and `8` lets the computer play itself to the end. `MKD_WIN=0` or `1` decides every fight for that side.
+- `--every 100` with `--shot` saves a picture every 100 ticks, and `--draw-from` skips drawing before that tick.
 - Tests can run without a window or sound:
 
   ```sh

@@ -330,7 +330,7 @@ int main(int argc, char** argv) {
     int looks[2] = {0, 0}, hard = 2, report = 0, practice = 0, computer = 0, select = 0, begin = 1;
     int dump_which = 0, palette = 0, second_palette = 0;
     float second_frame = -1;
-    int w = 1920, h = 1080, bench = 0, before = 0, draw_from = 0;
+    int w = 1920, h = 1080, bench = 0, before = 0, draw_from = 0, every = 0;
     float frame = -1, vp[4][4];
     for (int i = 1; i < argc; i++) {
     setvbuf(stdout, 0, _IOLBF, 0);
@@ -349,6 +349,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--skill")) hard = atoi(v);
         else if (!strcmp(argv[i], "--report")) report = atoi(v);
         else if (!strcmp(argv[i], "--shot")) shot = v;
+        else if (!strcmp(argv[i], "--every")) every = atoi(v);
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);
         else if (!strcmp(argv[i], "--made-pad")) made_pad = v;
         else if (!strcmp(argv[i], "--made-keys")) made_keys = v;
@@ -402,19 +403,25 @@ int main(int argc, char** argv) {
     if (view && !load_view(view, vp, lights)) { fprintf(stderr, "cannot read %s\n", view); return 1; }
     int model_count;
     SceneModel** models = scene(&model_count);
+    if (every && !draw_from) draw_from = 1;
     if (draw_from && !renderer_start(w, h, 0)) return 1;
     for (int i = 0; fighting && i < before; i++) {
         fight_buttons(0, scripted(input[0], i)); fight_buttons(1, scripted(input[1], i));
         fight_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (in_arena) arena_update(eye_matrix);
         if (report && i % report == 0) fight_report(i);
-        if (draw_from && i >= draw_from && i + 1 < before) {       /* as in play: a picture for every tick */
+        if (draw_from && i >= draw_from && i + 1 < before && (!every || i % every == 0)) {       /* as in play: a picture for every tick */
             game_view(vp, lights, renderer_shape());
             if (in_arena) arena_camera(eye_matrix);
             if (in_arena) arena_update(eye_matrix);
             models = scene(&model_count);
             sprites_gather();
             renderer_draw(models, model_count, lights, vp);
+            if (shot && every) {
+                char name[512];
+                snprintf(name, sizeof name, "%.*s-%06d.png", (int)strlen(shot) - 4, shot, i);
+                renderer_save(name);
+            }
             if (shot && getenv("MKD_SHOTS")) {      /* pictures of a finishing move, that many ticks apart */
                 extern int finishing_since, exec_tick_ctr;
                 int since = exec_tick_ctr - finishing_since, every = atoi(getenv("MKD_SHOTS"));
