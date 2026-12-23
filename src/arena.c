@@ -481,7 +481,7 @@ static void konquest_lights(void) {
         else if (l->type == 2 && !of_sky && points < 2) { memcpy(s->point_at[points], &l->object->pos.value, 12); s->point_at[points][3] = l->reach; memcpy(s->point_color[points++], color, 12); }
     }
     memcpy(s->scenery_ambient, s->ambient, 16); memcpy(s->scenery_dir, s->dir, sizeof s->dir); memcpy(s->scenery_color, s->color, sizeof s->color);
-    memcpy(sky_lights.scenery_ambient, sky.scenery_ambient, 16);
+    memcpy(sky_lights.scenery_ambient, sky.scenery_ambient, 16); memcpy(sky_lights.ambient, sky.scenery_ambient, 16);
     if (Camera) { s->near_clip = Camera->nearPlane; s->far_clip = Camera->farPlane; }
 }
 void arena_konquest(SceneLights* lights) {
@@ -804,7 +804,7 @@ void arena_update(const float eye[4][4]) {
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
         m->hidden = (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013 || owners[i]->oid == 0x7F00;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
-        m->sky = owners[i] == g_game_info.sky;
+        m->sky = owners[i] == g_game_info.sky ? 1 + in_konquest : 0;
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
         m->copy_count = 0;
         if (s && s->flags.has_pebbles) {        /* one small model in many places: beetles, flying debris */
@@ -853,6 +853,7 @@ void arena_update(const float eye[4][4]) {
             for (int k = 0; k < 4; k++) m->bones[0][k][k] = 1;
         }
         if (!m->scenery || owners[i]->light_flags & 0x800) m->lights = own_lights(owners[i], (owners[i]->light_flags & 5) == 4 ? 0 : m->usual_lights);
+        if (in_konquest && m->sky) m->lights = &sky_lights;      /* its own light, by the time of day */
         m->glowed_on = (owners[i]->light_flags & 0x1000) != 0;
         if (owners[i]->light_flags == 0 && atomic->geometry->flags & 8 && !RpSkinGeometryGetSkin(atomic->geometry)) {
             static SceneLights none;        /* no lamp reaches it: only the colours painted on it, such as the ice ball's */

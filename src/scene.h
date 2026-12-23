@@ -46,7 +46,7 @@ typedef struct SceneModel {
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, two_sided, order, no_depth_test, no_depth_write;
-    int sky;                        /* the backdrop: neither fog nor the arena's light reaches it */
+    int sky;                        /* the backdrop: neither fog nor the arena's light reaches it. 2: further than the camera sees, and still drawn */
     int blend_from, blend_to;       /* the engine's blend codes; 0 means the usual mix */
     float depth_bias;
     int copy_count;                 /* more than 0: drawn once at each of these places instead of at world */

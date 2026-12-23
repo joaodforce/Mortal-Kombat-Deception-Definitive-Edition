@@ -90,7 +90,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m, int solid)
     static struct { int key; SDL_GPUGraphicsPipeline* pipeline; } made[64];
     static int count;
     int from = m->blend_from ? m->blend_from : 5, to = m->blend_to ? m->blend_to : 6;
-    int key = from | to << 4 | (m->two_sided != 0) << 8 | (m->no_depth_test != 0) << 9 | (m->no_depth_write != 0) << 10 | solid << 11;
+    int key = from | to << 4 | (m->two_sided != 0) << 8 | (m->no_depth_test != 0) << 9 | (m->no_depth_write != 0) << 10 | solid << 11 | (m->sky == 2) << 12;
     SDL_GPUGraphicsPipelineCreateInfo p = {0};
     SDL_GPUColorTargetDescription color = {0};
     SDL_GPUVertexBufferDescription buffer = {0, sizeof(NativeVertex), SDL_GPU_VERTEXINPUTRATE_VERTEX, 0};
@@ -112,7 +112,7 @@ static SDL_GPUGraphicsPipeline* scenery_pipeline(const SceneModel* m, int solid)
     p.depth_stencil_state.compare_op = SDL_GPU_COMPAREOP_LESS_OR_EQUAL;
     p.depth_stencil_state.enable_depth_test = !m->no_depth_test;
     p.depth_stencil_state.enable_depth_write = !m->no_depth_write;
-    p.rasterizer_state.enable_depth_clip = true;
+    p.rasterizer_state.enable_depth_clip = m->sky != 2;
     p.rasterizer_state.cull_mode = m->two_sided ? SDL_GPU_CULLMODE_NONE : SDL_GPU_CULLMODE_BACK;
     p.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
     color.format = FINE;
@@ -681,7 +681,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         if (m->hidden || sub->index_count == 0 || m->color[3] <= 0) continue;       /* the last: nothing of it would be seen */
         memcpy(frame.color, m->color, sizeof frame.color); memcpy(frame.slide, m->slide, sizeof frame.slide);
         for (int k = 0; k < 4; k++) frame.ambient[k] = (model->lights ? lights->ambient : lights->scenery_ambient)[k] * m->ambient[k];
-        if (model->sky) memset(frame.ambient, 0, 12);
+        if (model->sky && model->lights == 0) memset(frame.ambient, 0, 12);
         frame.ambient[3] = baked;
         for (int k = 0; k < 3; k++) frame.shine[k] = m->shine[k] * m->shine_limit * lights->scenery_shine_color[k];
         frame.shine[3] = m->shine[0] > 0 ? m->shine[3] : 0;

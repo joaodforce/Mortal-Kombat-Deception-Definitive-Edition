@@ -446,7 +446,7 @@ int main(int argc, char** argv) {
     }
     sound_tick(1);
     if (fighting && getenv("MKD_WALLS")) fight_walls();
-    if (fighting && getenv("MKD_END")) arena_state();     /* every part as it is at the end */
+    if (getenv("MKD_END")) arena_state();     /* every part as it is at the end */
     if (fighting) { before = 0; models = scene(&model_count); }
     if (getenv("MKD_LIGHTS")) { for (int i = 0; i < 2; i++) printf("scenery light %g %g %g from %g %g %g\n", lights->scenery_color[i][0], lights->scenery_color[i][1], lights->scenery_color[i][2], lights->scenery_dir[i][0], lights->scenery_dir[i][1], lights->scenery_dir[i][2]);
         printf("scenery all round %g %g %g fog %g %g %g %g from %g to %g back %g %g %g\n", lights->scenery_ambient[0], lights->scenery_ambient[1], lights->scenery_ambient[2], lights->fog[0], lights->fog[1], lights->fog[2], lights->fog[3], lights->fog_from, lights->fog_to, lights->back[0], lights->back[1], lights->back[2]); }
