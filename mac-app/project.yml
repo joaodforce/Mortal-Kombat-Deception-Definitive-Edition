@@ -9,10 +9,12 @@ targets:
     sources:
       - path: empty.c
       - {path: ../data, type: folder, buildPhase: resources}
+      - {path: ../icons/mkd.icns, buildPhase: resources}
     info:
       path: Info.plist
       properties:
         CFBundleDisplayName: MK Deception
+        CFBundleIconFile: mkd
         CFBundleShortVersionString: "1.0"
         LSApplicationCategoryType: public.app-category.games
         NSHighResolutionCapable: true

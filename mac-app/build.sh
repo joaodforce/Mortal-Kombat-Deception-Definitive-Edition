@@ -7,6 +7,7 @@ export MKD_TEAM MKD_APP_ID=${MKD_APP_ID:-local.$MKD_TEAM.mkdeception}
 obj=${PWD:h}/obj; [[ ! -e ../data/gamecube ]] || obj+=-gamecube
 export MKD_OBJECTS=$obj-icloud/objects.txt MKD_LIBS="$(pkg-config --libs sdl3) -Wl,-exported_symbol,_main -framework Foundation"
 MKD_ICLOUD=1 ../build.sh
+[[ -e ../icons/mkd.icns ]] || python3 ../tools/icon.py
 xcodegen -q
 xcodebuild -quiet -project MKDeception.xcodeproj -target MKDeception -configuration Release -allowProvisioningUpdates -allowProvisioningDeviceRegistration SYMROOT=$PWD/out OBJROOT=$PWD/out/work ${=MKD_XCODE:-} build
 to=${1:-$HOME/Applications}; mkdir -p $to; app="$to/MK Deception.app"
