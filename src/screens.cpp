@@ -329,6 +329,40 @@ class ExtraOption {
 
 public:
     enum { FIRST = 0x332C, LAST = 0x3333 };
+    /* The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's place. None of
+       it means anything here. Its WIDESCREEN line, which is ON or OFF, becomes DEEP BLACKS and stays alone, at the top. */
+    static void video_page(SEScreen_t* s) {
+        enum { WIDESCREEN = 0x3716, TOP = 98, SET_FOCUS = 0x3E8 };
+        for (int water = 0; water < 2; water++) {
+            SEObject_t *parent = 0, *line = row(s->objects, WIDESCREEN, water, &parent);
+            if (line == 0) continue;
+            for (int i = 0; i < parent->children->count; i++) {
+                SEObject_t* o = (SEObject_t*)parent->children->entries[i];
+                if (!holds(o) || (o == line && !water)) continue;       /* so near the top, a line has no reflection in sight */
+                o->flags &= ~kObjectFlagVisible;
+                for (int e = 0; !water && s->objects->events && e < s->objects->events->count; e++) {
+                    SEEvent_t* event = (SEEvent_t*)s->objects->events->events[e];
+                    for (unsigned int k = 0; event && k < event->actionCount; k++)
+                        if (event->actions[k].actionType == SET_FOCUS && event->actions[k].attrs->attributes[0]->value == (size_t)o) event->actions[k].attrs->attributes[0]->value = (size_t)line;
+                }
+            }
+            if (water) continue;
+            line->flags |= kObjectFlagVisible | kObjectFlagEnabled;      /* the GameCube disc has the line but does not show it */
+            line->transform->translation.y = TOP;
+            for (int e = 0; e < line->events->count; e++) {
+                SEEvent_t* event = (SEEvent_t*)line->events->events[e];
+                if (event && (event->id == UP || event->id == DOWN)) event->numActions = event->actionCount = 0;
+            }
+            rename(line, "WIDESCREEN", "DEEP_BLACKS");
+        }
+    }
+    static void rename(SEObject_t* in, const char* from, const char* to) {
+        for (int i = 0; in->children && i < in->children->count; i++) {
+            SEBaseElement_t* e = in->children->entries[i];
+            if (holds((SEObject_t*)e)) rename((SEObject_t*)e, from, to);
+            else if (e->typeTag == kScreenTagTEXT && ((SEText_t*)e)->string0 && !strcmp(((SEText_t*)e)->string0, from)) ((SEText_t*)e)->string0 = (char*)to;
+        }
+    }
     static SEObject_t* line(SEScreen_t* s, unsigned int option, bool in_water) { return row(s->objects, option, in_water); }
 
     ExtraOption(SEScreen_t* s, unsigned int number, const char* name) : screen(s), number(number), name(name) {
@@ -359,20 +393,103 @@ const struct { const char *name, *text; } extra_options[] = {      /* numbers 0x
 };
 enum { EXTRA_OPTIONS = sizeof extra_options / sizeof *extra_options };
 
-/* The page has room for the original's eight lines, 29 apart. With ours they stand a little closer. */
-void add_options(SEScreen_t* s) {
-    enum { TOP = 82, BETWEEN = 26, MIRRORED = 733 };        /* the water shows the last ones upside down */
-    for (int i = 0; i < EXTRA_OPTIONS; i++) ExtraOption add(s, ExtraOption::LAST + 1 + i, extra_options[i].name);
-    for (int i = 0; i <= ExtraOption::LAST - ExtraOption::FIRST + EXTRA_OPTIONS; i++) {
-        SEObject_t *o = ExtraOption::line(s, ExtraOption::FIRST + i, false), *below = ExtraOption::line(s, ExtraOption::FIRST + i, true);
-        if (o) o->transform->translation.y = TOP + BETWEEN * i;
-        if (below) below->transform->translation.y = MIRRORED - TOP - BETWEEN * i;
+/* The page has places for the original's eight lines and, upside down in the water, for the last three of them.
+   With more options than places, they move through these as the player goes up and down. An arrow beside the
+   first or last place shows that there is more. */
+class OptionList {
+    enum { PLACES = 8, TOP = 86, BETWEEN = 29, REFLECTED = 3, IN_WATER = 397, BETWEEN_IN_WATER = 30, MOST = 40 };
+    struct { SEObject_t *line, *below, *more[2]; } lines[MOST];     /* more: the arrows up and down */
+    int count, first;
+
+    static void show(SEObject_t* o, bool on) { if (o) o->flags = on ? o->flags | kObjectFlagVisible : o->flags & ~kObjectFlagVisible; }
+    static void put(SEObject_t* o, float y) {
+        if (o == 0) return;
+        o->transform->translation.y = y;
+        if (o->liveObject) ((ScreenObject*)o->liveObject)->UpdateTransform();
     }
+    /* The arrow beside a value, turned to point up or down and put right of the line. As it is drawn it points left. */
+    static SEObject_t* arrow(SEObject_t* line, bool down) {
+        SEElements_t* parts = line->children && line->children->count ? ((SEObject_t*)line->children->entries[0])->children : 0;
+        for (int i = parts ? parts->count - 1 : -1; i >= 0; i--) {
+            SEObject_t* like = (SEObject_t*)parts->entries[i];
+            if (like->typeTag != kScreenTagOBJ || like->children == 0 || like->children->count == 0) continue;
+            SEObject_t* group = (SEObject_t*)like->children->entries[0];
+            if (group->typeTag != kScreenTagGROP || group->children == 0 || group->children->count == 0 || group->children->entries[0]->typeTag != kScreenTagPOLY) continue;
+            SEPoly_t* picture = (SEPoly_t*)group->children->entries[0];
+            if (picture->textureString == 0 || strcmp(picture->textureString, "arrow_small_hilite")) continue;
+            SEObject_t* o = (SEObject_t*)game_alloc(sizeof *o); *o = *like;
+            SEObject_t* g = (SEObject_t*)game_alloc(sizeof *g); *g = *group;
+            SEPoly_t* p = (SEPoly_t*)game_alloc(sizeof *p); *p = *picture;
+            o->events = 0;
+            o->transform = (SETransform*)game_alloc(sizeof(SETransform)); *o->transform = *like->transform;
+            memset(&o->transform->rotation, 0, sizeof o->transform->rotation);
+            o->transform->translation.x += 20; o->transform->translation.y = 7;
+            o->children = (SEElements_t*)game_alloc(sizeof(SEElements_t) + sizeof(void*)); o->children->count = 1; o->children->entries[0] = (SEBaseElement_t*)g;
+            g->children = (SEElements_t*)game_alloc(sizeof(SEElements_t) + sizeof(void*)); g->children->count = 1; g->children->entries[0] = (SEBaseElement_t*)p;
+            for (int k = 0; k < 4; k++) {
+                float along = picture->positions[k].x, across = picture->positions[k].y;
+                p->colors[k][0] = 0xC8; p->colors[k][1] = 0x90; p->colors[k][2] = 0x48;
+                p->positions[k].x = across; p->positions[k].y = down ? 15 - along : along;
+            }
+            return o;
+        }
+        return 0;
+    }
+    void place() {
+        for (int i = 0; i < count; i++) {
+            int at = i - first;
+            bool seen = at >= 0 && at < PLACES, reflected = seen && at >= PLACES - REFLECTED;
+            show(lines[i].line, seen); show(lines[i].below, reflected);
+            if (seen) put(lines[i].line, TOP + BETWEEN * at);
+            if (reflected) put(lines[i].below, IN_WATER + BETWEEN_IN_WATER * (PLACES - 1 - at));
+            show(lines[i].more[0], at == 0 && first > 0);
+            show(lines[i].more[1], at == PLACES - 1 && first + PLACES < count);
+        }
+    }
+
+public:
+    void start(SEScreen_t* s) {
+        count = first = 0;
+        for (int i = 0; i < MOST; i++) {
+            SEObject_t* o = ExtraOption::line(s, ExtraOption::FIRST + i, false);
+            if (o == 0) break;
+            lines[i].line = o; lines[i].below = ExtraOption::line(s, ExtraOption::FIRST + i, true);
+            for (int k = 0; k < 2; k++) lines[i].more[k] = arrow(o, k == 1);
+            if (lines[i].more[0]) {
+                SEObject_t* group = (SEObject_t*)o->children->entries[0];
+                SEElements_t* longer = (SEElements_t*)game_alloc(sizeof *longer + (group->children->count + 2) * sizeof(void*));
+                memcpy((void*)longer, (void*)group->children, sizeof *longer + group->children->count * sizeof(void*));
+                for (int k = 0; k < 2; k++) longer->entries[longer->count++] = (SEBaseElement_t*)lines[i].more[k];
+                group->children = longer;
+            }
+            count++;
+        }
+        place();
+    }
+    void chosen(const SEObject_t* line) {
+        for (int i = 0; i < count; i++) if (lines[i].line == line) {
+            int was = first;
+            if (i < first) first = i;
+            if (i >= first + PLACES) first = i - PLACES + 1;
+            if (first != was) place();
+            return;
+        }
+    }
+} option_list;
+
+void add_options(SEScreen_t* s) {
+    for (int i = 0; i < EXTRA_OPTIONS; i++) ExtraOption add(s, ExtraOption::LAST + 1 + i, extra_options[i].name);
+    option_list.start(s);
+    ExtraOption::video_page(s);
 }
 
 }
+
+/* a line of some menu lights up */
+extern "C" void native_menu_line_chosen(const void* line) { option_list.chosen((const SEObject_t*)line); }
 
 extern "C" char* extra_option_text(const char* name) {
+    if (!strcmp(name, "DEEP_BLACKS")) return (char*)"DEEP BLACKS";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;
     return 0;
 }

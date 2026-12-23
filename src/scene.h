@@ -124,7 +124,7 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
 void renderer_forget(void);          /* every picture and model is sent again when it is next drawn */
 void renderer_changed(const unsigned char* pixels);     /* a picture that was drawn before is not as it was */
 int renderer_save(const char* path);
-void renderer_deep_blacks(void);       /* leave out the PS2's slightly lighter picture */
+void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 double renderer_gpu_ms(int frames, SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 int renderer_width(void);
 void renderer_narrow(int on);      /* 4:3 in the middle, for menus */

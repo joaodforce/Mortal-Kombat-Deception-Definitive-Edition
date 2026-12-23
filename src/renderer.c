@@ -846,7 +846,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
 
 /* The PS2 game shows every picture, health bars and all, a little flatter and lighter: x 122/128 + 14. */
 static float level[4] = {122 / 128.0f, 14 / 255.0f};
-void renderer_deep_blacks(void) { level[0] = 1; level[1] = 0; }
+void renderer_deep_blacks(int on) { level[0] = on ? 1 : 122 / 128.0f; level[1] = on ? 0 : 14 / 255.0f; }
 
 /* Puts the picture on a screen or into a file, as large as fits. */
 static void finish(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFormat format, Uint32 w, Uint32 h) {

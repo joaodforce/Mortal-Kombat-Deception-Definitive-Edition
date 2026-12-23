@@ -73,7 +73,7 @@ The game starts as the original does, with its logos and title. A second player 
 | `--versus` | Character select for two players |
 | `--skill 0` to `--skill 4` | With `--fight`: how hard the computer fights, 2 being the original's default. In the menus, use Game Options |
 | `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data`. Without `--arena` it is the Sky Temple |
-| `--deep-blacks` | Darker blacks than the PS2 version |
+| `--deep-blacks` | Darker blacks than the PS2 version. To keep them, turn on Deep Blacks in Game Options, Video |
 | `--lit-finishers` | The arena stays lit during finishing moves. To keep it that way, turn off Dark Fatalities in Game Options, Gameplay |
 
 ## Apple TV

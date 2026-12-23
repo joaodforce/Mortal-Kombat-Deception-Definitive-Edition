@@ -195,7 +195,7 @@ A script can hide a fighter, as when the statue in Golden Desert lands on them. 
 
 ## The PS2's lighter picture
 
-The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Start the game with `--deep-blacks` to leave it out.
+The PS2 game draws every finished picture once more, health bars included, as `picture x 122/128 + 14`. Blacks become dark grey and contrast drops a little. We do the same, because the arenas and fighters were made to be seen this way. Deep Blacks in Game Options, Video leaves it out.
 
 ## One fix to the original picture
 
@@ -234,8 +234,10 @@ Game Options, Gameplay ends with three lines the original does not have. Reset p
 | Skip Loading | Off | On goes through a short black screen in place of the loading pictures, which the original keeps up for a set time |
 | Detailed Tower | On | [The arcade tower with full models](#the-arcade-tower). Off is the original's |
 
-- The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. All lines of the page stand a little closer to make room.
+- The lines are copies of the Death Traps line, made when the screen is loaded (`ExtraOption` in `src/screens.cpp`), so they look, sound and light up like the others. The page has the original's eight places, and the options move through them as the player goes up and down, for any number of options. The game's own small arrow, turned, shows where there is more. The water reflects the lowest three lines on the page, as in the original.
 - They are saved in places in the profile file that the original leaves at zero, and zero means the default. Older files therefore stay valid.
+
+The Video page set up a television: contrast, brightness, widescreen, progressive scan and the picture's position. The port sets the picture's shape from the window, and the others did nothing, so they are gone. The page now holds one line, Deep Blacks, off by default. It leaves out the PS2's lighter picture.
 
 ### The arcade tower
 

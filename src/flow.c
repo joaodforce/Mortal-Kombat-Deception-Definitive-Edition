@@ -108,7 +108,9 @@ static void begin(MainProcEntryFn entry) {
 
 /* Between ticks, when no process is running. */
 void flow_step(void) {
+    extern int deep_blacks;
     Kept k;
+    renderer_deep_blacks(deep_blacks || (game_settings.extras & EXTRA_DEEP_BLACKS));
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0) return;
     MainProcEntryFn entry = there_is(next);

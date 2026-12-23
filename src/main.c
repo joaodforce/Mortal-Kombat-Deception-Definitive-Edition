@@ -314,6 +314,7 @@ static bool SDLCALL leaving(void* user, SDL_Event* e) {
     return true;
 }
 
+int deep_blacks;        /* asked for at the start; else the Video page says */
 int finishers_go_dark = 1;       /* the arena darkens during a finishing move, as on the consoles; 0 leaves it lit */
 
 int main(int argc, char** argv) {
@@ -340,7 +341,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--screen")) { select = 1; begin = atoi(v); }
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--lit-finishers")) { finishers_go_dark = 0; continue; }
-        else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(); continue; }
+        else if (!strcmp(argv[i], "--deep-blacks")) { renderer_deep_blacks(deep_blacks = 1); continue; }
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;
         else if (!strcmp(argv[i], "--input2")) input[1] = v;
