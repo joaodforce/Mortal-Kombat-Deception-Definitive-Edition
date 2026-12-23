@@ -479,11 +479,12 @@ static int asked_at_start;
 static void online_begin(void) {
     static int begun;
     const char *host = getenv("MKD_HOST"), *to = getenv("MKD_JOIN"), *name = getenv("MKD_NAME");
-    char address[16], code[NET_CODE];
+    char address[NET_WAYS][16] = {{0}}, code[NET_CODE];
     if (begun++ || (host == 0 && to == 0)) return;
     asked_at_start = 1;
     if (host ? !online_host(SDL_clamp(atoi(host), 0, ONLINE_MODES - 1), name) : !online_join(strcmp(to, "lan") ? to : 0, name)) { fprintf(stderr, "%s\n", online_said()); return; }
-    if (host && (getenv("MKD_AT_ADDRESS") ? SDL_strlcpy(address, getenv("MKD_AT_ADDRESS"), sizeof address) > 0 : net_own_address(address)) && net_invite(address, code)) printf("invite: %s\n", code), fflush(stdout);
+    if (host && getenv("MKD_AT_ADDRESS")) SDL_strlcpy(address[0], getenv("MKD_AT_ADDRESS"), 16);
+    if (host && (address[0][0] ? net_invite((const char(*)[16])address, code) : online_invite(code))) printf("invite: %s\n", code), fflush(stdout);
 }
 
 int deep_blacks;        /* asked for at the start; else the Video page says */
@@ -729,7 +730,7 @@ int main(int argc, char** argv) {
         if (window_test) printf("%dx%d, %zu MB left\n", renderer_width(), renderer_height(), os_proc_available_memory() >> 20);
 #endif
     }
-    online_leave();     /* the other player is told */
+    online_end();       /* the other player is told */
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     renderer_stop();
     if (ON_TV) exit(0);      /* SDL would leave an empty app running there */

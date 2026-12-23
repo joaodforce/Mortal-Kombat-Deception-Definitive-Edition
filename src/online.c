@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "agree.h"
+#include "door.h"
 #include "msl.h"
 #include "net.h"
 #include "online.h"
@@ -65,7 +66,7 @@ static void over(const char* why) {
     if (getenv("MKD_AGREE")) printf("online: over in tick %d, %s\n", now, why);
     int was = on;
     on = searching = 0; said = why;
-    net_close();
+    net_close(); door_close();
     if (was) { sound_by_ticks(0); flow_online_over(); save_shut(0); }
 }
 
@@ -93,7 +94,7 @@ static void take_name(const char* n) { SDL_strlcpy(name, n ? n : "", sizeof name
 int online_host(int m, const char* n) {
     online_leave(); said = 0;
     take_name(n); mode = m; hosting = 1; flow_rules(&rules); seed = SDL_rand_bits();
-    if (net_host(name)) return 1;
+    if (net_host(name)) { door_open(net_port()); return 1; }
     said = "Another program is using the network ports";
     return 0;
 }
@@ -128,10 +129,16 @@ int online_join_copied(const char* n) {
     if (!ok) said = "Copy the invite you were sent first, then choose this line";
     return ok;
 }
-int online_copy_invite(void) {
-    char address[16], code[NET_CODE];
-    return net_own_address(address) && net_invite(address, code) && copy_text(code);
+int online_invite(char code[NET_CODE]) {
+    char ways[NET_WAYS][16] = {{0}};
+    if (!door_address(ways[0])) ways[0][0] = 0;
+    if (!net_tailscale_address(ways[1])) ways[1][0] = 0;
+    if (!net_own_address(ways[2])) ways[2][0] = 0;
+    return net_invite((const char(*)[16])ways, code);
 }
+int online_copy_invite(void) { char code[NET_CODE]; return online_invite(code) && copy_text(code); }
+int online_reach(void) { int d = door_state(); return d == DOOR_ASKING ? REACH_ASKING : d == DOOR_OPEN ? REACH_ALL : d == DOOR_SHARED ? REACH_NEAR : REACH_BY_HAND; }
+void online_end(void) { online_leave(); door_wait(); }
 int online_waits_for_answer(void) { return !hosting; }
 void online_quiet(void) { said = 0; }
 int online_on(void) { return on; }

@@ -81,8 +81,13 @@ static void put_lines(void) {
     int before = lines;
     lines = 0;
     if (online_busy()) {
-        if (copied) line(COPY, "COPY INVITE", "Waiting for the other player. The invite is copied: send it to them");
-        line(CANCEL, "CANCEL", copied ? "Stop waiting" : online_waits_for_answer() ? "Connecting to the other player" : "Waiting for a player on your network");
+        int reach = online_reach(), joining = online_waits_for_answer();
+        if (!joining && !TARGET_OS_TV && reach != REACH_ASKING && !copied) copied = (char)online_copy_invite();
+        const char* waiting = joining ? "Connecting to the other player" : reach == REACH_ASKING ? "Asking the router to let the other player in" : !copied ? "Waiting for a player on your network"
+            : reach == REACH_ALL ? "Invite copied. Send it to the other player and wait here" : reach == REACH_NEAR ? "Invite copied. It works only on your own network"
+            : "Invite copied. Over the internet, forward UDP port 26004 first";
+        if (copied) line(COPY, "COPY INVITE", waiting);
+        line(CANCEL, "CANCEL", copied ? "Stop waiting" : waiting);
     } else {
         for (int i = 0; i < ONLINE_MODES; i++) line(HOST + i, names[i], helps[i]);
         if (!TARGET_OS_TV) line(INVITED, "JOIN WITH INVITE", "Copy the invite you were sent, then choose this line");
@@ -99,7 +104,7 @@ static void choose(int what) {
     if (what == COPY) { online_copy_invite(); return; }
     if (!gamepad_here()) { note = "A gamepad is required"; return; }
     copied = 0;
-    if (what < HOST + ONLINE_MODES) { if (online_host(what - HOST, own_name())) copied = !TARGET_OS_TV && online_copy_invite(); }
+    if (what < HOST + ONLINE_MODES) online_host(what - HOST, own_name());
     else if (what == INVITED) online_join_copied(own_name());
     else online_join_found(what - NEAR, own_name());
 }
@@ -119,6 +124,8 @@ void lobby_step(void) {
     }
     if (online_said()) note = online_said();
     if (!online_busy()) online_look();
+    int had = online_busy() ? lines : 0;
     put_lines();
-    if (online_busy() != was_busy || lit > lines) { was_busy = online_busy(); const char* n = note; online_page_light(0); lit = *at = 1; note = n; put_lines(); }
+    if (!online_busy()) had = lines;
+    if (online_busy() != was_busy || lit > lines || lines != had) { was_busy = online_busy(); const char* n = note; online_page_light(0); lit = *at = 1; note = n; put_lines(); }
 }

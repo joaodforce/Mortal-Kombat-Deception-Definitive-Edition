@@ -7,6 +7,7 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #else
 #include <arpa/inet.h>
 #include <errno.h>
@@ -45,7 +46,7 @@ static uint8_t secret[KEY], key[KEY];   /* the host's for as long as it hosts, t
 static uint8_t their_key[KEY], greeting[NET_HELLO], welcome[HELLO_SIZE];
 static Way sending, receiving;
 static uint64_t sent, newest, seen, heard, hello_at;
-static struct sockaddr_in peer;
+static struct sockaddr_in peer, ways[NET_WAYS];     /* ways: where the host may be, until one of them answers */
 static char own_name[NET_NAME];
 static struct { struct sockaddr_in at; uint8_t key[KEY]; char name[NET_NAME]; uint64_t when; } found[NET_FOUND];
 
@@ -123,25 +124,50 @@ int net_own_address(char to[16]) {
     return ok;
 }
 
-/* ---- the invite: address, port, the host's key and a check, as 64 letters and digits ---- */
+int net_tailscale_address(char to[16]) {      /* 100.64.0.0/10 */
+    int found = 0;
+#ifdef _WIN32
+    ULONG size = 32768; IP_ADAPTER_INFO* all = malloc(size);
+    if (all && GetAdaptersInfo(all, &size) == NO_ERROR)
+        for (IP_ADAPTER_INFO* a = all; a && !found; a = a->Next) for (IP_ADDR_STRING* i = &a->IpAddressList; i && !found; i = i->Next)
+            if (ntohl(inet_addr(i->IpAddress.String)) >> 22 == (100 << 2 | 1)) found = SDL_strlcpy(to, i->IpAddress.String, 16) > 0;
+    free(all);
+#else
+    struct ifaddrs* all; if (getifaddrs(&all)) return 0;
+    for (struct ifaddrs* a = all; a && !found; a = a->ifa_next) if (a->ifa_addr && a->ifa_addr->sa_family == AF_INET && ntohl(((struct sockaddr_in*)a->ifa_addr)->sin_addr.s_addr) >> 22 == (100 << 2 | 1))
+        found = inet_ntop(AF_INET, &((struct sockaddr_in*)a->ifa_addr)->sin_addr, to, 16) != 0;
+    freeifaddrs(all);
+#endif
+    return found;
+}
+int net_port(void) {
+    struct sockaddr_in a; socklen_t n = sizeof a;
+    return out != NO_SOCKET && getsockname(out, (struct sockaddr*)&a, &n) == 0 ? ntohs(a.sin_port) : 0;
+}
+
+/* ---- the invite: three addresses with their ports, the host's key and a check, as 84 letters and digits ---- */
+enum { INVITE_KEY = NET_WAYS * 6, INVITE_CHECK = INVITE_KEY + KEY, INVITE = INVITE_CHECK + 2, INVITE_LETTERS = (INVITE * 8 + 4) / 5 };
+_Static_assert(4 + INVITE_LETTERS + 1 <= NET_CODE, "room for an invite");
 static const char letters[] = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";      /* no I, L, O, U */
-static void check_of(const uint8_t p[38], uint8_t to[2]) { crypto_blake2b(to, 2, p, 38); }
-int net_invite(const char* address, char to[NET_CODE]) {
-    uint8_t b[40]; struct sockaddr_in a; socklen_t n = sizeof a;
-    if (state != NET_HOSTING || getsockname(out, (struct sockaddr*)&a, &n) || inet_pton(AF_INET, address, b) != 1) return 0;
-    memcpy(b + 4, &a.sin_port, 2); memcpy(b + 6, key, KEY); check_of(b, b + 38);
+static void check_of(const uint8_t p[INVITE_CHECK], uint8_t to[2]) { crypto_blake2b(to, 2, p, INVITE_CHECK); }
+int net_invite(const char address[NET_WAYS][16], char to[NET_CODE]) {
+    uint8_t b[INVITE + 1] = {0}; int any = 0; uint16_t port = htons((uint16_t)net_port());
+    if (state != NET_HOSTING || port == 0) return 0;
+    for (int i = 0; i < NET_WAYS; i++) if (address[i][0] && inet_pton(AF_INET, address[i], b + i * 6) == 1) { memcpy(b + i * 6 + 4, &port, 2); any = 1; }
+    if (!any) return 0;
+    memcpy(b + INVITE_KEY, key, KEY); check_of(b, b + INVITE_CHECK);
     memcpy(to, "MKD-", 4);
-    for (int i = 0; i < 64; i++) { int bit = i * 5, v = 0; for (int k = 0; k < 5; k++) v = v << 1 | (b[(bit + k) / 8] >> (7 - (bit + k) % 8) & 1); to[4 + i] = letters[v]; }
-    to[68] = 0;
+    for (int i = 0; i < INVITE_LETTERS; i++) { int bit = i * 5, v = 0; for (int k = 0; k < 5; k++) v = v << 1 | (b[(bit + k) / 8] >> (7 - (bit + k) % 8) & 1); to[4 + i] = letters[v]; }
+    to[4 + INVITE_LETTERS] = 0;
     return 1;
 }
-static int read_invite(const char* code, uint8_t b[40]) {
+static int read_invite(const char* code, uint8_t b[INVITE + 1]) {
     const char* p = 0;
     for (const char* c = code; *c && p == 0; c++) if (toupper((unsigned char)c[0]) == 'M' && toupper((unsigned char)c[1]) == 'K' && toupper((unsigned char)c[2]) == 'D' && c[3] == '-') p = c + 4;
     if (p == 0) return 0;
     int n = 0; uint8_t check[2];
-    memset(b, 0, 40);
-    for (; *p && n < 64; p++) {
+    memset(b, 0, INVITE + 1);
+    for (; *p && n < INVITE_LETTERS; p++) {
         int c = toupper((unsigned char)*p); const char* at;
         if (c == '-' || isspace(c)) continue;
         c = c == 'O' ? '0' : c == 'I' || c == 'L' ? '1' : c;
@@ -149,9 +175,9 @@ static int read_invite(const char* code, uint8_t b[40]) {
         for (int k = 0; k < 5; k++) if ((at - letters) >> (4 - k) & 1) b[(n * 5 + k) / 8] |= 128 >> (n * 5 + k) % 8;
         n++;
     }
-    if (n < 64) return 0;
+    if (n < INVITE_LETTERS) return 0;
     check_of(b, check);
-    return check[0] == b[38] && check[1] == b[39];
+    return check[0] == b[INVITE_CHECK] && check[1] == b[INVITE_CHECK + 1];
 }
 
 /* ---- becoming acquainted ---- */
@@ -182,11 +208,12 @@ static void say_hello(void) {
     uint8_t p[HELLO_SIZE], shared[KEY], k[KEY];
     if (!common(shared, their_key)) return;
     mix_keys(k, "mkd hello 1", shared, 0, their_key, key, 0);
-    seal(p, HELLO, key, k, greeting); put(&peer, p, sizeof p); hello_at = net_ms();
+    seal(p, HELLO, key, k, greeting); for (int i = 0; i < NET_WAYS; i++) if (ways[i].sin_port) put(&ways[i], p, sizeof p);
+    hello_at = net_ms();
 }
-static int join(uint32_t ip, uint16_t port, const uint8_t host[KEY]) {
+static int join(const struct sockaddr_in to[NET_WAYS], const uint8_t host[KEY]) {
     if (!open_socket(0)) return 0;
-    peer = (struct sockaddr_in){.sin_family = AF_INET, .sin_port = port, .sin_addr.s_addr = ip};
+    memcpy(ways, to, sizeof ways);
     memcpy(their_key, host, KEY); dice(secret, KEY); crypto_x25519_public_key(key, secret);
     state = NET_JOINING; heard = net_ms();
     say_hello();
@@ -194,10 +221,10 @@ static int join(uint32_t ip, uint16_t port, const uint8_t host[KEY]) {
 }
 void net_greeting(const uint8_t mine[NET_HELLO]) { memcpy(greeting, mine, NET_HELLO); }
 int net_join(const char* code) {
-    uint8_t b[40]; uint32_t ip; uint16_t port;
+    uint8_t b[INVITE + 1]; struct sockaddr_in to[NET_WAYS] = {0};
     if (!read_invite(code, b)) return 0;
-    memcpy(&ip, b, 4); memcpy(&port, b + 4, 2);
-    return join(ip, port, b + 6);
+    for (int i = 0; i < NET_WAYS; i++) { to[i].sin_family = AF_INET; memcpy(&to[i].sin_addr, b + i * 6, 4); memcpy(&to[i].sin_port, b + i * 6 + 4, 2); }
+    return join(to, b + INVITE_KEY);
 }
 
 static void got_hello(const uint8_t* p, const struct sockaddr_in* from) {
@@ -220,14 +247,14 @@ static void got_hello(const uint8_t* p, const struct sockaddr_in* from) {
     answered = 1; begin_match();
     put(&peer, welcome, sizeof welcome);
 }
-static void got_welcome(const uint8_t* p) {
+static void got_welcome(const uint8_t* p, const struct sockaddr_in* from) {
     uint8_t es[KEY], ee[KEY], k[KEY], answer[NET_HELLO];
     if (state != NET_JOINING || !common(es, their_key) || !common(ee, p + HEAD)) return;
     mix_keys(k, "mkd welcome 1", es, 0, their_key, key, p + HEAD);
     if (!unseal(p, k, answer)) return;
     mix_keys(sending.key, "mkd guest 1", es, ee, their_key, key, p + HEAD); mix_keys(receiving.key, "mkd host 1", es, ee, their_key, key, p + HEAD);
     crypto_wipe(secret, KEY); crypto_wipe(ee, KEY); crypto_wipe(es, KEY);
-    begin_match(); state = NET_TOGETHER;
+    begin_match(); state = NET_TOGETHER; peer = *from;
     online_answered(answer);
 }
 
@@ -273,7 +300,7 @@ static void got_here(const uint8_t* p, const struct sockaddr_in* from) {
 }
 static int nth(int i) { for (int k = 0; k < NET_FOUND; k++) if (found[k].when && net_ms() - found[k].when <= 4000 && i-- == 0) return k; return -1; }
 int net_found(int i, char name[NET_NAME]) { int k = nth(i); if (k >= 0) memcpy(name, found[k].name, NET_NAME); return k >= 0; }
-int net_join_found(int i) { int k = nth(i); return k >= 0 && join(found[k].at.sin_addr.s_addr, found[k].at.sin_port, found[k].key); }
+int net_join_found(int i) { int k = nth(i); struct sockaddr_in to[NET_WAYS] = {0}; if (k < 0) return 0; to[0] = found[k].at; return join(to, found[k].key); }
 
 /* ---- together ---- */
 void net_send(const uint8_t plain[NET_PLAIN]) {
@@ -314,7 +341,7 @@ int net_receive(uint8_t plain[NET_PLAIN]) {
         if (size < HEAD || p[0] != 'M' || p[1] != 'K' || p[2] != 'D') continue;
         if (p[3] == DATA && size == DATA_SIZE) { if (got_data(p, &from, plain)) return 1; }
         else if (p[3] == HELLO && size == HELLO_SIZE) got_hello(p, &from);
-        else if (p[3] == WELCOME && size == HELLO_SIZE) got_welcome(p);
+        else if (p[3] == WELCOME && size == HELLO_SIZE) got_welcome(p, &from);
         else if (p[3] == ASK && size == ASK_SIZE) got_ask(&from);
         else if (p[3] == HERE && size == ASK_SIZE) got_here(p, &from);
         if (out == NO_SOCKET) return 0;

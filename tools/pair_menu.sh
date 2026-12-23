@@ -3,7 +3,7 @@
 # TICKS2: the guest stops earlier.
 # HOW=lan or invite picks how the guest joins, KIND=0, 1 or 2 what is hosted. The buttons count from tick 620, when the match has begun.
 cd ${0:A:h}/..; mkdir -p tmp/nosaves
-export SDL_AUDIODRIVER=dummy MKD_LINE=${4:-0,0,0} MKD_PACED=1 MKD_CLIPBOARD=$PWD/tmp/clipboard.txt MKD_SAVES=$PWD/tmp/nosaves
+export SDL_AUDIODRIVER=dummy MKD_ROUTER=${MKD_ROUTER:-none} MKD_LINE=${4:-0,0,0} MKD_PACED=1 MKD_CLIPBOARD=$PWD/tmp/clipboard.txt MKD_SAVES=$PWD/tmp/nosaves
 rm -f tmp/clipboard.txt
 steps() { local t=$1; shift; for b in $@; do print -n "$t:$b,$((t+4)):-,"; t=$((t+14)); done }
 online="d d d d 3"
