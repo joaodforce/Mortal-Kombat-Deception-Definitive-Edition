@@ -8462,10 +8462,10 @@ index 283bb386..a43f9572 100644
          obj->FireEvent(mgr, SE_EVT_FOCUS_GAIN, index, 0);
      }
 diff --git a/src/platform/gcmcardmsg.c b/src/platform/gcmcardmsg.c
-index da9d738d..c5958522 100644
+index da9d738d..50c86508 100644
 --- a/src/platform/gcmcardmsg.c
 +++ b/src/platform/gcmcardmsg.c
-@@ -29,6 +29,13 @@
+@@ -29,9 +29,22 @@
  #define STR_MC_FMT_S "%s"
  #define STR_MC_FMT_KONQUEST_BODY "%s%s  %s%s%s%s"
  
@@ -8476,10 +8476,19 @@ index da9d738d..c5958522 100644
 +#define NOT_ON_A_COMPUTER
 +#endif
 +
++#ifdef MKD_NATIVE
++static char message_buffer[0x400];      /* the messages are longer than 30 letters */
++static char message_buf_temp1[0x80];
++static char message_buf_temp2[0x80];
++#else
  static char message_buffer[0x1e];
  static char message_buf_temp1[0x1e];
  static char message_buf_temp2[0x1e];
-@@ -251,6 +258,7 @@ char* gc_mc_msg_text[GC_MC_MSG_COUNT][NBC_LANGUAGE_COUNT] = {
++#endif
+ 
+ int gc_mc_default_name[STORAGE_MAX_DEVICES] = {0x6a, 0x6b};
+ 
+@@ -251,6 +264,7 @@ char* gc_mc_msg_text[GC_MC_MSG_COUNT][NBC_LANGUAGE_COUNT] = {
  
  
  void mcard_msg_save(int device) {
@@ -8487,7 +8496,7 @@ index da9d738d..c5958522 100644
      if (device < 0 || device >= STORAGE_MAX_DEVICES) {
          return;
      }
-@@ -268,6 +276,7 @@ void mcard_msg_save(int device) {
+@@ -268,6 +282,7 @@ void mcard_msg_save(int device) {
  }
  
  void mcard_msg_create(int device) {
@@ -8495,7 +8504,7 @@ index da9d738d..c5958522 100644
      if (device < 0 || device >= STORAGE_MAX_DEVICES) {
          return;
      }
-@@ -285,6 +294,7 @@ void mcard_msg_create(int device) {
+@@ -285,6 +300,7 @@ void mcard_msg_create(int device) {
  }
  
  void mcard_msg_deleting_data(int device) {
@@ -8503,7 +8512,7 @@ index da9d738d..c5958522 100644
      if (device < 0 || device >= STORAGE_MAX_DEVICES) {
          return;
      }
-@@ -322,6 +332,7 @@ void mcard_msg_no_storage(const char* text) {
+@@ -322,6 +338,7 @@ void mcard_msg_no_storage(const char* text) {
  }
  
  void mcard_msg_deleting_file(int device) {
@@ -8511,7 +8520,7 @@ index da9d738d..c5958522 100644
      if (device < 0 || device >= STORAGE_MAX_DEVICES) {
          return;
      }
-@@ -339,6 +350,7 @@ void mcard_msg_deleting_file(int device) {
+@@ -339,6 +356,7 @@ void mcard_msg_deleting_file(int device) {
  }
  
  void mcard_msg_delete_successful(int device) {
@@ -8519,7 +8528,7 @@ index da9d738d..c5958522 100644
      if (device < 0 || device >= STORAGE_MAX_DEVICES) {
          return;
      }
-@@ -375,6 +387,7 @@ void mcard_msg_delete_failed(int device) {
+@@ -375,6 +393,7 @@ void mcard_msg_delete_failed(int device) {
  }
  
  void mcard_msg_delete_successful_generic(void) {
@@ -8527,7 +8536,7 @@ index da9d738d..c5958522 100644
      init_memcard_msg_screen();
      set_memcard_popup_message_title_text(nbc_find_text(0x20, 0));
      set_memcard_popup_message_body_text(STR_MC_FMT_SPACE);
-@@ -1308,6 +1321,7 @@ static void mcard_msg_confirm_erase_rtn(void) {
+@@ -1308,6 +1327,7 @@ static void mcard_msg_confirm_erase_rtn(void) {
  }
  
  void mcard_msg_save_successful(void) {
@@ -8535,7 +8544,7 @@ index da9d738d..c5958522 100644
      init_memcard_msg_screen();
      set_memcard_popup_message_title_text(nbc_find_text(0x82, 0));
      set_memcard_popup_message_body_text(STR_MC_FMT_BODY_SPACES);
-@@ -1320,6 +1334,7 @@ void mcard_msg_save_successful(void) {
+@@ -1320,6 +1340,7 @@ void mcard_msg_save_successful(void) {
  }
  
  void mcard_msg_create_successful(void) {
@@ -8543,7 +8552,7 @@ index da9d738d..c5958522 100644
      init_memcard_msg_screen();
      set_memcard_popup_message_title_text(nbc_find_text(0x86, 0));
      set_memcard_popup_message_body_text(STR_MC_FMT_SPACE);
-@@ -1356,6 +1371,7 @@ void mcard_msg_save_failed(int device) {
+@@ -1356,6 +1377,7 @@ void mcard_msg_save_failed(int device) {
  }
  
  void mcard_msg_auto_save(int device) {
