@@ -7,7 +7,7 @@
 #include "host_data.h"
 
 enum { FINGERS = 10, BUTTONS = 9 };
-enum { FREE, ON_STICK, ON_BUTTONS, ON_CAMERA, ON_MENU, ON_PAUSE, ON_BACK };
+enum { FREE, ON_STICK, ON_BUTTONS, ON_CAMERA, ON_MENU, ON_PAUSE, ON_BACK, ON_COMPASS, ON_CALENDAR };
 typedef struct Finger { SDL_FingerID id; int use; float x, y, from[2], moved; int button; } Finger;
 typedef struct Button { int sign; unsigned int bit; float x, y, r; } Button;
 
@@ -31,14 +31,16 @@ static int buttons(Button* b) {
     int n = 0;
     if (skips && !skipping) b[n++] = (Button){SIGN_SKIP, 0, width - SDL_max(safe[2], 16) - SMALL, SDL_max(safe[1], 16) + SMALL, SMALL};
     if (!shown) return n;
+    if (layout == TOUCH_KONQUEST) {      /* the map and meditating are behind the compass and the calendar, see on_display */
+        b[n++] = (Button){SIGN_INTERACT, PAD_3, right - 36, below - 36, 36};
+        b[n++] = (Button){SIGN_PUNCH, PAD_1, right - 118, below - 29, LARGE};
+        b[n++] = (Button){SIGN_ITEMS, PAD_2, right - 36, below - 114, SMALL};
+        b[n++] = (Button){SIGN_RUN, 0, SDL_max(safe[0] + 9, 40) + 2 * STICK + 30, height - (height > 600 ? 106 : 63), 20};       /* beside where the stick rests */
+        return n;
+    }
     b[n++] = (Button){SIGN_1, PAD_1, x - gap, y, LARGE}; b[n++] = (Button){SIGN_3, PAD_3, x, y + gap, LARGE}; b[n++] = (Button){SIGN_4, PAD_4, x + gap, y, LARGE};
     if (layout == TOUCH_PUZZLE) return n;
     b[n++] = (Button){SIGN_2, PAD_2, x, y - gap, LARGE};
-    if (layout == TOUCH_KONQUEST) {
-        b[n++] = (Button){SIGN_RUN, 0, right - 33, below - 33, 33};
-        b[n++] = (Button){SIGN_MAP, PAD_THROW, x - gap - 50, y + gap - 3, SMALL};
-        return n;
-    }
     b[n++] = (Button){SIGN_BLOCK, PAD_BLOCK, right - 33, below - 33, 33};
     b[n++] = (Button){SIGN_THROW, PAD_THROW, x - gap - 50, y + gap - 3, SMALL};
     b[n++] = (Button){SIGN_STYLE, PAD_STYLE, right - 33, y - gap - 7, SMALL};
@@ -84,6 +86,16 @@ static unsigned int directions(void) {
     return 0;
 }
 
+/* Konquest's compass opens the map, and its calendar lets time pass. Both are in the game's own picture, which is 480 high and lies in
+   the middle of the window. */
+static int on_display(const Finger* f) {
+    extern int screen_width, screen_height;
+    if (!shown || layout != TOUCH_KONQUEST || !konquest_display()) return FREE;
+    float k = SDL_min(width / screen_width, height / screen_height), x = (f->x - width / 2) / k + screen_width / 2.0f, y = (f->y - height / 2) / k + screen_height / 2.0f;
+    if (x < 156 && y < 168) return ON_COMPASS;
+    return x > screen_width - 236 && y < 136 ? ON_CALENDAR : FREE;
+}
+
 static void down(Finger* f) {
     float at[2];
     f->from[0] = f->x; f->from[1] = f->y; f->moved = 0; f->button = -1;
@@ -96,6 +108,7 @@ static void down(Finger* f) {
         f->use = ON_MENU; wheel_way = 0;
         return;
     }
+    if ((f->use = on_display(f)) != FREE) { tapped |= f->use == ON_COMPASS ? PAD_THROW : PAD_4; return; }
     if (button_under(f) >= 0) {
         f->use = ON_BUTTONS; enter(f);
         if (f->button == SIGN_RUN) running = !running;
@@ -186,6 +199,8 @@ unsigned int touch_buttons(void) {
     for (int i = 0; i < FINGERS; i++) {
         if (fingers[i].use == ON_BUTTONS) b |= bit_of(fingers[i].button);
         if (fingers[i].use == ON_PAUSE) b |= PAD_START;
+        if (fingers[i].use == ON_COMPASS) b |= PAD_THROW;
+        if (fingers[i].use == ON_CALENDAR) b |= PAD_4;
         if (fingers[i].use == ON_STICK && running && layout == TOUCH_KONQUEST) b |= PAD_BLOCK;
     }
     return b;

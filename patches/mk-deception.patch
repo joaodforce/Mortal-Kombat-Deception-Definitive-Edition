@@ -2492,7 +2492,7 @@ index 2e581f81..6c9ce06d 100644
  #endif
  
 diff --git a/src/game/konquest.c b/src/game/konquest.c
-index b1024b7f..37e674da 100644
+index b1024b7f..3d2f1cbf 100644
 --- a/src/game/konquest.c
 +++ b/src/game/konquest.c
 @@ -1,3 +1,4 @@
@@ -3361,7 +3361,7 @@ index b1024b7f..37e674da 100644
                            konquest_pdata->region_table
                                ->map_portal_position.z) -
                  0x10,
-@@ -8446,70 +8576,73 @@ static float p_konquest_map_screen(void) {
+@@ -8446,70 +8576,76 @@ static float p_konquest_map_screen(void) {
      }
  
      if (get_konq_profile_value(0, 1)) {
@@ -3453,6 +3453,9 @@ index b1024b7f..37e674da 100644
 +    place_konquest_map_label(right_panel, 0x50002, KONQUEST_MAP_LABEL_Y(0x89, 0x95));
  
      while (check_switch_edge(konquest_pdata->input_port, 3) == 0 &&
++#ifdef MKD_NATIVE
++           check_switch_edge(konquest_pdata->input_port, 4) == 0 &&      /* goes back everywhere else */
++#endif
             check_switch_edge(konquest_pdata->input_port, 6) == 0 &&
             is_controller_removed() == 0 &&
             check_switch_edge(konquest_pdata->input_port, 7) == 0) {
@@ -3462,7 +3465,7 @@ index b1024b7f..37e674da 100644
          _mkproc_sleep_ticks = 1.0f;
          aproc->vtbl->sleep();
      }
-@@ -8525,7 +8658,7 @@ static float p_konquest_map_screen(void) {
+@@ -8525,7 +8661,7 @@ static float p_konquest_map_screen(void) {
      delete_screen_obj_oid(0x8313);
      del_string_obj_by_id(0x8314);
      load_string_bank(0x50000, "krypt_strings_eng.mko");
@@ -3471,7 +3474,7 @@ index b1024b7f..37e674da 100644
      konquest_show_hud();
      pause_procs(0);
      unpause_all_game_sounds();
-@@ -9137,7 +9270,7 @@ void display_time_progression_images(int progression) {
+@@ -9137,7 +9273,7 @@ void display_time_progression_images(int progression) {
  
      entry = &age_progression_table[progression - 1];
      pause_all_game_sounds();
@@ -3480,7 +3483,7 @@ index b1024b7f..37e674da 100644
      load_ssf(entry->file_table);
      load_art_section_by_name(0x60027, entry->art_section);
      load_ssf(konquest_common_file_table);
-@@ -9428,18 +9561,18 @@ static MkProc* create_dialog_proc(struct KonquestNpcAnimState* dialog_art,
+@@ -9428,18 +9564,18 @@ static MkProc* create_dialog_proc(struct KonquestNpcAnimState* dialog_art,
          pdata->lines[2].object = 0;
          pdata->lines[2].instance = 0;
  
@@ -3502,7 +3505,7 @@ index b1024b7f..37e674da 100644
                                0x41 - line->text_h * 2, 0);
          pdata->lines[2].object = line;
          pdata->lines[2].instance = line->instance;
-@@ -9538,7 +9671,7 @@ static float p_konquest_dialog(void) {
+@@ -9538,7 +9674,7 @@ static float p_konquest_dialog(void) {
          if (pdata->line_index == 0) {
              line = MK_LIVE(pdata->lines[0].object, pdata->lines[0].instance);
              current_line = line;
@@ -3511,7 +3514,7 @@ index b1024b7f..37e674da 100644
                  line = MK_LIVE(pdata->lines[1].object, pdata->lines[1].instance);
                  current_line = line;
                  line_text = pdata->line_text[1];
-@@ -9550,7 +9683,7 @@ static float p_konquest_dialog(void) {
+@@ -9550,7 +9686,7 @@ static float p_konquest_dialog(void) {
          if (pdata->line_index == 1) {
              line = MK_LIVE(pdata->lines[1].object, pdata->lines[1].instance);
              current_line = line;
@@ -3520,7 +3523,7 @@ index b1024b7f..37e674da 100644
                  StringObj* second_line;
                  StringObj* first_line;
  
-@@ -9837,6 +9970,9 @@ void nis_remove_non_participants(void) {
+@@ -9837,6 +9973,9 @@ void nis_remove_non_participants(void) {
  }
  
  static float p_konquest_nis_housekeeping(void) {
@@ -3530,7 +3533,7 @@ index b1024b7f..37e674da 100644
      update_tile_grid();
      if (konquest_pdata->region_index == 0 &&
          check_switch_edge(konquest_pdata->input_port, 6) != 0) {
-@@ -10180,7 +10316,7 @@ static float p_pui_timed_event_manager(void) {
+@@ -10180,7 +10319,7 @@ static float p_pui_timed_event_manager(void) {
      KonquestPuiActionBuffer previous = {0};
      KonquestPuiEventRow* event_table;
  
@@ -3539,7 +3542,7 @@ index b1024b7f..37e674da 100644
      if (event_table == 0) {
          return -1.0f;
      }
-@@ -10223,7 +10359,7 @@ static int pui_get_next_action(
+@@ -10223,7 +10362,7 @@ static int pui_get_next_action(
      found = 0;
      current_time = &konquest_pdata->current_time;
      while (*index < row_count) {
@@ -3548,7 +3551,7 @@ index b1024b7f..37e674da 100644
              break;
          }
          matching_count++;
-@@ -10267,10 +10403,10 @@ static void scan_pui_events_and_determine_current_actions(
+@@ -10267,10 +10406,10 @@ static void scan_pui_events_and_determine_current_actions(
          int inventory_index;
  
          action = pui_get_next_action(
@@ -3561,7 +3564,7 @@ index b1024b7f..37e674da 100644
              if (inventory_index >= 0) {
                  int bit_count;
  
-@@ -10892,7 +11028,7 @@ static KonquestPuiRuntime* create_new_konquest_pui(
+@@ -10892,7 +11031,7 @@ static KonquestPuiRuntime* create_new_konquest_pui(
      trigger->owned_data->state = 1;
      trigger->owned_data->flags = 1;
      trigger->owned_data->script_index = pickup_script;
@@ -3570,7 +3573,7 @@ index b1024b7f..37e674da 100644
      trigger->object = 0;
      trigger->script_proc = 0;
      trigger->script_proc_instance = 0;
-@@ -10913,7 +11049,7 @@ static KonquestPuiRuntime* create_new_konquest_pui(
+@@ -10913,7 +11052,7 @@ static KonquestPuiRuntime* create_new_konquest_pui(
      }
  
      object = load_named_model_from_slot(
@@ -3579,7 +3582,7 @@ index b1024b7f..37e674da 100644
      if (object == 0) {
          if (pui->hdr.instance != 0) {
              pui->hdr.typed_vtbl->destroy(&pui->hdr);
-@@ -10927,7 +11063,7 @@ static KonquestPuiRuntime* create_new_konquest_pui(
+@@ -10927,7 +11066,7 @@ static KonquestPuiRuntime* create_new_konquest_pui(
      obj_set_all_sobjs_priority(object, 0x13);
      obj_create_sobjs(object);
      trigger->owned_data->source_type = 4;
@@ -3588,7 +3591,7 @@ index b1024b7f..37e674da 100644
      object->pos.value.x = trigger->owned_data->position.x;
      object->pos.value.y = trigger->owned_data->position.y;
      object->pos.value.z = trigger->owned_data->position.z;
-@@ -11781,7 +11917,9 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11781,7 +11920,9 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
      KonquestPuiDefinition* item;
      ScreenObj* object;
      StringObj* description;
@@ -3598,7 +3601,7 @@ index b1024b7f..37e674da 100644
      const char* art_name;
      int index;
      unsigned char character;
-@@ -11800,12 +11938,12 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11800,12 +11941,12 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
  
      load_ssf(konquest_pui_award_tgas_file_table);
      item = pdata->item;
@@ -3614,7 +3617,7 @@ index b1024b7f..37e674da 100644
      }
      sprintf(text, "%s.sec", art_name);
      strlwr(text);
-@@ -11858,6 +11996,10 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11858,6 +11999,10 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
          character = text[index];
      }
  
@@ -3625,7 +3628,7 @@ index b1024b7f..37e674da 100644
      font = load_font(9);
      description = create_wrapped_string(
          0x8300, font, text, screen_width / 2 - 0x80,
-@@ -11866,6 +12008,7 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11866,6 +12011,7 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
          description->priority = 0x40;
          insert_2d_obj((ScreenObj*)description);
      }
@@ -3633,7 +3636,7 @@ index b1024b7f..37e674da 100644
      set_string_obj_alpha(description, 0.0f);
      pdata->description.object = description;
      pdata->description.instance = description->instance;
-@@ -12047,6 +12190,9 @@ static MkProc* konquest_display_award_tga(
+@@ -12047,6 +12193,9 @@ static MkProc* konquest_display_award_tga(
      struct KonquestAwardArtPdata* pdata;
      MkProc* proc;
  
@@ -3643,7 +3646,7 @@ index b1024b7f..37e674da 100644
      player_add_item_to_inventory(item);
  
      if ((konquest_pdata->game_mode_index < 0 ||
-@@ -12380,11 +12526,11 @@ int konquest_nis_anims_loaded(void) {
+@@ -12380,11 +12529,11 @@ int konquest_nis_anims_loaded(void) {
  }
  
  void konquest_load_interior_art(void) {
@@ -3657,7 +3660,7 @@ index b1024b7f..37e674da 100644
      }
  }
  
-@@ -13305,7 +13451,7 @@ void npc_play_teleported_sound(void) {
+@@ -13305,7 +13454,7 @@ void npc_play_teleported_sound(void) {
      if (!volume) {
          return;
      }
@@ -9412,6 +9415,47 @@ index 4c9cb066..2ab82dd8 100644
                                          event->volume);
                          break;
                      case 2:
+diff --git a/src/runtime/fonts.c b/src/runtime/fonts.c
+index 52789cbf..4de9cfcc 100644
+--- a/src/runtime/fonts.c
++++ b/src/runtime/fonts.c
+@@ -11,6 +11,12 @@
+ 
+ static void delayed_free(void* mem);
+ 
++#ifdef MKD_NATIVE
++extern const char* native_words(const char* text);
++#else
++#define native_words(text) (text)
++#endif
++
+ static const float kZeroHeight = 0.0f;
+ 
+ static int oid_to_kill;
+@@ -129,6 +135,7 @@ StringObj* create_wrapped_string(int oid, PfxFontSlot* font, const char* text, i
+     if (text == NULL) {
+         text = "";
+     }
++    text = native_words(text);
+     if (font == NULL || font->face == NULL || font->metrics == NULL) {
+         return NULL;
+     }
+@@ -208,6 +215,7 @@ void update_string_obj(StringObj* obj, int font, const char* text) {
+     if (text == NULL) {
+         text = "";
+     }
++    text = native_words(text);
+     obj->text = text;
+     pfxfont_string_set(&obj->pfx, &font_table[font].slot, text, obj->wrap_w,
+                        obj->halign);
+@@ -221,6 +229,7 @@ void update_string_obj_pfx(StringObj* obj, PfxFontSlot* font, const char* text)
+     if (text == NULL) {
+         text = "";
+     }
++    text = native_words(text);
+     obj->text = text;
+     pfxfont_string_set(&obj->pfx, font, text, obj->wrap_w, obj->halign);
+     obj->text_w = obj->pfx.width;
 diff --git a/src/runtime/image.c b/src/runtime/image.c
 index a3c5b48b..ecfc92c0 100644
 --- a/src/runtime/image.c
