@@ -275,14 +275,18 @@ static const RwTexture* picture_named(const RpGeometry* g, const char* name) {
 }
 /* Eyes that glow with HDR on. Most fighters' are balls of their own, which take their colour from one corner of the head's picture. */
 static void give_eyes(SceneMaterial* s, const RpGeometry* g, const char* name) {
-    static const struct { const char *name, *beside; float part[4], gaze[4]; int only_red; } all[] = {
+    static const struct { const char *name, *beside; float part[4], gaze[4]; int only_red, yellow; } all[] = {
         {"sc_head", 0, {0.85f, 0.83f, 1, 1}, {1, 0.96f, 0.85f, 0.6f}},                       /* Scorpion */
         {"head", "stuff", {0.445f, 0.525f, 0.665f, 0.75f}, {1, 0.96f, 0.85f, 0.6f}},
         {"sz_head", 0, {0, 0, 0.14f, 0.125f}, {0.8f, 0.93f, 1, 0.6f}},                       /* Sub-Zero */
         {"alt_sz_head", 0, {0.86f, 0.86f, 1, 1}, {0.8f, 0.93f, 1, 0.6f}},
         {"sm_mask", 0, {0.33f, 0.28f, 0.67f, 0.41f}, {1, 0.09f, 0.05f, 0.8f}, 1},            /* Smoke */
-        {"head", "body_remix", {0.3f, 0.66f, 0.7f, 0.79f}, {1, 0.09f, 0.05f, 0.8f}, 1}};
+        {"head", "body_remix", {0.3f, 0.66f, 0.7f, 0.79f}, {1, 0.09f, 0.05f, 0.8f}, 1},
+        {"SI_face", 0, {0.835f, 0.785f, 0.99f, 0.925f}, {0.93f, 0.9f, 1, 0.6f}},             /* Sindel */
+        {"head", "armleg", {0.805f, 0.795f, 1, 1}, {1, 0.98f, 0.62f, 0.6f}, 0, 1}};          /* Tanya; Ashrah's pictures have the same names, with her white hat there */
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, all[i].name) && (all[i].beside == 0 || picture_named(g, all[i].beside))) {
+        const unsigned char* middle = s->pixels + 4 * ((int)(0.9f * s->height) * s->width + (int)(0.9f * s->width));
+        if (all[i].yellow && middle[2] > middle[0] - 25) continue;
         memcpy(s->eyes, all[i].part, sizeof s->eyes); memcpy(s->gaze, all[i].gaze, sizeof s->gaze); s->only_red = all[i].only_red;
     }
 }
