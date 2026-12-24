@@ -26,6 +26,8 @@ typedef struct NativeMesh {
     int from_gamecube;          /* some numbers mean different things by the kind of model, which assets.c learns last */
     int halved;                 /* GameCube: 1 its painted colours are at half the PS2's strength, 2 its opacity too */
     void* gpu;                  /* owned by the renderer */
+    int plain, moved;           /* made from the engine's own lists, so it can go from one shape to another (pose_mesh); the renderer has not seen the last change yet */
+    int shape[2]; float between;
 } NativeMesh;
 
 /* PS2 mesh decoder (ps2mesh.c). Returns 0 when the data is not understood. */

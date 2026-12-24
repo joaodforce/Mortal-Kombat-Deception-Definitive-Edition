@@ -5,7 +5,7 @@ in the main menu.
 Writes data/tymight.ssf and data/tysight.ssf (the rooms, what stands in them, the crowd's and the fighters' animations) and
 data/sound/tymight.bank and tysight.bank. Deadly Alliance keeps its files as Deception does, a version earlier; this brings them up to date.
 Nothing else in the game needs that disc."""
-import hashlib, os, struct, sys
+import hashlib, math, os, struct, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
 ELF = '4c8dbcf6523d4f8ab6f0c169c174143b91866e7d'
 OLD, NEW = 0x0800FFFF, 0x1803FFFF                   # RenderWare's version stamps
@@ -87,10 +87,90 @@ def sounds(b, wanted):
             C.append(struct.pack('<8i2hi', name, kind, flags, repeat, target, 0, delay, length, volume, pan, pitch))
     return struct.pack('<4s4I', b'BANK', len(W), len(S), len(C), len(ids)) + b''.join(W + S + C) + struct.pack('<%dH' % len(ids), *ids) + bytes(2 * len(ids) & 2) + data
 
+# ---- stages: each becomes a file like those of Deception's arenas, with a script that has only tables in it. What moves there is in src/stages.c ----
+class Program:                                      # the numbers in Deadly Alliance's program
+    def __init__(self, b): self.b = b
+    def u(self, at, n=1): return struct.unpack_from('<%dI' % n, self.b, at - 0xFFF00)
+    def f(self, at, n=1): return struct.unpack_from('<%df' % n, self.b, at - 0xFFF00)
+TABLE = 0x3E2BD0                                    # its list of stages, 25 words each
+TURNS = {0x13CE70: 0, 0x13CDB0: 3.1415927}          # lamps that follow the camera: what their angle is counted from
+# row: in that list; sounds: (bank, number) in MSLASSET.MS2, as src/stages.c numbers them; air: pictures of what is in the air, from the stage or from those all share; morphs: what gives some parts of the scenery another shape
+STAGES = [
+    dict(file='da_cruins.ssf', row=2, sounds=[(92, 0), (92, 1), (92, 2), (10, 0)], models=['BACKGROUND', 'GHOST_1', 'GHOST_2', 'GHOST_3'], air={'HAIL': 0x76}, morphs=[(2, 0x35FE30), (5, 0x35FE50)]),
+    dict(file='da_canvastraining.ssf', row=1, sounds=[(88, 0), (88, 1), (88, 2)], models=['BACKGROUND', 'SKY'], morphs=[(24, 0x3C1830), (64, 0x3C1470)], flames=1,
+         fog=(145, 135, 115, 255, 1, -30, 1)),
+    dict(file='da_shangentrance.ssf', row=12, sounds=[(86, 0), (86, 1), (86, 2), (16, 0), (16, 1)], models=['BACKGROUND', 'SKY'], flames=1, flashes=7, pictures=['SOUL', 'SOUL_TAIL'], fog=(0, 25.5, 25.5, 255, 1, 1, 1))]
+for stage in STAGES: stage['from'] = stage['file'][3:]
+
+class Script:                                       # Deception's compiled scripts: tables whose columns have kinds
+    RAW, TEXT, TABLE = 1, 4, 0x85
+    def __init__(self): self.defs, self.names, self.text, self.schemas, self.data, self.shapes = [], b'', b'\0' * 4, b'\0' * 4, [], {}
+    def string(self, s): at = len(self.text); self.text += s.encode() + b'\0'; return at + 1
+    def table(self, name, kinds, rows):             # -> its number, from 1 up
+        kinds = bytes(kinds)
+        if kinds not in self.shapes: self.shapes[kinds] = len(self.schemas); self.schemas += bytes(3) + bytes([len(kinds)]) + kinds; self.schemas += bytes(-len(self.schemas) % 4)
+        self.data.append(len(self.defs) + 1)        # the word before a table is its number
+        self.defs.append((len(self.names) + 1, self.shapes[kinds], len(self.data), len(rows))); self.names += name.encode() + b'\0'
+        for row in rows:
+            assert len(row) == len(kinds)
+            self.data += [struct.unpack('<I', struct.pack('<f', x))[0] if isinstance(x, float) else x & 0xFFFFFFFF for x in row]
+        return len(self.defs)
+    def bytes(self):
+        fill = lambda b: b + bytes(-len(b) % 4)
+        names, text, schemas = fill(self.names), fill(self.text), fill(self.schemas)
+        return (struct.pack('<8I', 0, 0, len(names), len(text), len(schemas), len(self.defs), len(self.defs), 4 * len(self.data))
+                + b''.join(struct.pack('<4I', *t) for t in self.defs) + names + text + schemas + struct.pack('<%dI' % len(self.data), *self.data))
+
+def arena(stage, parts, program, flames, art):      # -> the two sections of a stage's file
+    row = TABLE + 100 * stage['row']; number, items = members(parts[0][1])
+    title = stage['file'][:-4].upper(); models, flat = iter(stage['models']), iter(stage.get('pictures', ())); out = []; edge = None; textures = pictures = 0
+    for kind, x in items:
+        if kind == 9: n, = struct.unpack_from('<I', x); edge = [struct.unpack_from('<3f', x, 4 + 12 * i)[::2] for i in range(n)]
+        elif kind == 4: out.append((4, next(models), x[:8] + chunks(x[8:])))
+        elif kind == 2: out.append((2, next(flat), picture(x)))
+        elif kind == 3: out.append((3, 'TEXTURE_%d' % textures, picture(x))); textures += 1
+    for name, i in stage.get('air', {}).items(): assert flames[i][0] == 2; out.append((2, name, picture(flames[i][1])))
+    if stage.get('flames'):                         # the first of the flip books that all of Deadly Alliance's stages share
+        count, first, _ = struct.unpack('<3I', flames[0][1]); assert flames[0][0] == 1
+        shared = [x for kind, x in flames if kind == 3][first:first + count]; assert len(shared) == count
+        out.append((1, 'FLAMES', struct.pack('<3I', count, textures, 0)))
+        out += [(3, 'FLAME_%d' % i, picture(x)) for i, x in enumerate(shared)]
+    if edge is None: r, = program.f(row + 64); edge = [(r * math.cos(i * math.pi / 16), r * math.sin(i * math.pi / 16)) for i in range(32)]
+    wide = max(abs(v) for p in edge for v in p) + 2; high = 8.0
+    quad = lambda *corners: struct.pack('<I12f', 4, *(v for c in corners for v in c))
+    walls = b''.join(quad((c, 0, d), (c, high, d), (a, high, b), (a, 0, b)) for (a, b), (c, d) in zip(edge, edge[1:] + edge[:1]))
+    out.append((6, title + '_COLLISION', struct.pack('<3I', 2, 1, 1) + quad((-wide, 0, wide), (wide, 0, wide), (wide, 0, -wide), (-wide, 0, -wide)) + struct.pack('<2I', len(edge), 0x1F) + walls))
+
+    out.sort(key=lambda member: member[0] == 3)     # the pictures in one row, as an animation counts them
+    s = Script(); RAW, TEXT, REF = s.RAW, s.TEXT, s.TABLE
+    def lamps(name, at):
+        found = []
+        while program.u(at)[0]:
+            p, = program.u(at); at += 4; kind, turns, flags = program.u(p, 3); color = program.f(p + 12, 4); angles = list(program.f(p + 28, 3))
+            if turns in TURNS: angles[1] += TURNS[turns]
+            found.append(s.table('%s_%d' % (name, len(found)), [RAW] * 10, [(kind, int(turns in TURNS), flags, *color, *angles)]))
+        return s.table(name, [REF], [(n,) for n in found[:3]] + [(0,)]) if found else 0
+    for i, (n, at) in enumerate(stage.get('morphs', ())): s.table('morph_%d' % i, [RAW] * 2, [program.u(at + 8 * k, 2) for k in range(n + 1)])        # one more: where the last one ends
+    for i in range(stage.get('flashes', 0)):
+        at, = program.u(0x36A3F0 + 4 * i); rows = [program.u(at, 2)]
+        while rows[-1][0] != 0xFFFFFFFF: at += 8; rows.append(program.u(at, 2))
+        s.table('flash_%d' % i, [RAW] * 2, rows)
+    scenery, players = lamps('scenery_lamps', program.u(row + 36)[0]), lamps('player_lamps', program.u(row + 40)[0])
+    near, far = program.f(row + 12, 2); shadow = program.f(row + 48, 4)
+    level = (0.0, 0, 0, -1.5, 0.0, 0.0, 0.0, 1.5707964, 0.0, 1.5, 0.0, 0.0, 0.0, 4.712389, 0.0, 0.0, 0.0, 0.0, scenery, scenery, players, *shadow, 0, 0.0)
+    levels = s.table('levels', [RAW] * 18 + [REF] * 3 + [RAW] * 6, [level, (0,) * 27])
+    fog = tuple(float(v) for v in stage.get('fog', (0, 0, 0, 255, 1, 100, 0)))
+    tune = 0x7DA0000                                # src/stages.c plays these
+    s.table('arena', [TEXT] + [RAW] * 28 + [TEXT] + [RAW] * 5 + [TEXT] + [RAW] * 2 + [TEXT, REF] + [RAW] * 2 + [REF],
+        [(s.string(title), near, far, *fog[:6], int(fog[6]), *(float(v) for v in (program.u(row + 84, 4))), -1, -1, -1, 79, tune, tune, -1, tune + 1, tune + 2,
+          0, 0, 0, 0, 0, program.u(row + 44)[0] & 1, s.string(title + '_COLLISION'), 0.5, 0.5, 0.5, 0.5, 0, s.string('SKY') if 'SKY' in stage['models'] else 0, far, 0, 0, 0, 0, 0, levels)])
+    return (1, section(number, out, 256)), (2, s.bytes())
+
 def main():
     if len(sys.argv) != 2: sys.exit(__doc__)
     iso = Iso(sys.argv[1])
-    if hashlib.sha1(iso.read(*iso.find('SLUS_204.23'))).hexdigest() != ELF: stop('that is not the USA PS2 disc (SLUS-20423)')
+    program = iso.read(*iso.find('SLUS_204.23'))
+    if hashlib.sha1(program).hexdigest() != ELF: stop('that is not the USA PS2 disc (SLUS-20423)')
     pak, _ = iso.find('MKDA.PAK'); count, at, text = struct.unpack_from('<3I', iso.read(pak, 20), 8)
     index = iso.read(pak + at, 12 * count + text); names = {}
     for i in range(count):
@@ -134,8 +214,11 @@ def main():
     write('tysight.ssf', (1, art(number, items, ())), (3, movements(880, clips)))
 
     # each has a bank of its own, taken whole; then what the announcer says of it, and the koins, from the banks of the announcer and of fights
+    flames = members(file('gameart.ssf')[0][1])[1]
+    for stage in STAGES: write(stage['file'], *arena(stage, file(stage['from']), Program(program), flames, art))
     os.makedirs(R + 'data/sound', exist_ok=True); assets = iso.read(*iso.find('SNDSPS2/MSLASSET.MS2'))
-    for name, wanted in (('tymight', [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]), ('tysight', [(99, i) for i in range(14)] + [(1, 45), (1, 46), (1, 47), (1, 48), (66, 201)])):
+    for name, wanted in (('tymight', [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]), ('tysight', [(99, i) for i in range(14)] + [(1, 45), (1, 46), (1, 47), (1, 48), (66, 201)]),
+                         *((stage['file'][:-4], stage['sounds']) for stage in STAGES)):
         open(R + f'data/sound/{name}.bank', 'wb').write(sounds(assets, wanted))
     print('Deadly Alliance: Test Your Might and Test Your Sight are in')
 

@@ -76,6 +76,8 @@ extern void start_uv_scroll_proc(void);
 extern struct UvScrollControl* material_start_uv_scroll(MkObj* owner, RpMaterial* material, float u1, float v1, float u2, float v2);
 extern void initialize_bgnd_collisions(BgndDataTable* background);
 extern int native_missing_ok;
+extern const MkFileEntry* stage_file(const char* name, const unsigned int* head);
+extern void pose_mesh(const RpAtomic* atomic), stage_begin(const char* name);
 
 /* The PS2 disc's scripts number the game's functions a little differently from the
    GameCube source's table. tools/script_map.py learned these steps from both discs. */
@@ -306,7 +308,7 @@ static void turn_with_camera(float* to, const float* angles) {
     if (angles && room >= 0) { turning[room].to = to; turning[room].x = angles[0]; turning[room].y = angles[1]; }
 }
 static SceneLights sky_lights;       /* what reaches Konquest's sky */
-static int follows(const Light* l) { return l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light; }
+static int follows(const Light* l) { return l->callback == 1 /* tools/deadly_alliance.py cannot know the number */ || l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light; }
 static void lamp_direction(float d[3], const float* angles) {
     d[0] = sinf(angles[1]) * cosf(angles[0]); d[1] = -sinf(angles[0]); d[2] = cosf(angles[1]) * cosf(angles[0]);
 }
@@ -639,6 +641,8 @@ static void open_disc_file(const char* path) {
     const char* name = strrchr(path, '/');
     name = name ? name + 1 : path;
     for (int i = 0; native_disc_files[i]; i++) if (!strcmp(native_disc_files[i]->info->name, name)) { load_ssf(native_disc_files[i]); return; }
+    const MkFileEntry* ours = stage_file(name, (const unsigned int*)asset_file);
+    if (ours) load_ssf(ours);
 }
 
 /* Once, before any script is loaded. */
@@ -786,6 +790,7 @@ int arena_load(const char* path, SceneLights* lights) {
     if (g_game_info.section->anims) load_background_anims(g_game_info.section->anims, arena_number);      /* after the art, which empties their slot first */
     run_script(table->load_script);
     run_script(level->script);
+    stage_begin(WIDE(table->art_name));
     update_objects();   /* new objects settle on their first update */
     asset_file = keep;
     printf("arena: %d parts, fog %s\n", count, table->fog_on ? "on" : "off");
@@ -885,6 +890,7 @@ void arena_update(const float eye[4][4]) {
         RpAtomic* atomic = atomics[i];
         MksobjPluginData* plug = MK_ATOMIC_PLUGIN(atomic);
         MkSobj* s = plug->sobj;
+        pose_mesh(atomic);
         m->hidden = m->put_away || (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
         m->flat_shadow = owners[i]->oid == 0x7F00;
         m->sky = owners[i] == g_game_info.sky ? 1 + in_konquest : 0;

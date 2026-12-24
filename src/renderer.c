@@ -587,6 +587,19 @@ static ModelBuffers* upload(SceneModel* model) {
     return b;
 }
 
+/* It went to another shape. */
+static void resend(ModelBuffers* b, NativeMesh* mesh) {
+    SDL_GPUTransferBuffer* own;
+    Uint32 size = mesh->vertex_count * sizeof(NativeVertex);
+    if (size == 0) return;
+    SDL_GPUTransferBufferLocation from = stage(mesh->vertices, size, &own);
+    SDL_GPUBufferRegion to = {b->vertices, 0, size};
+    SDL_GPUCopyPass* pass = SDL_BeginGPUCopyPass(loading);
+    SDL_UploadToGPUBuffer(pass, &from, &to, true);
+    SDL_EndGPUCopyPass(pass);
+    if (own) SDL_ReleaseGPUTransferBuffer(gpu, own);
+}
+
 /* After a snapshot is put back: other pictures and models may stand at the same addresses, so all are sent afresh. */
 void renderer_forget(void) {
     send_loaded();
@@ -1117,7 +1130,11 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     SDL_GPUDepthStencilTargetInfo z = {0};
     scene = lights;
     if (count > room) sorted = realloc(sorted, (room = count) * sizeof *sorted);
-    for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]); else follow_pictures(models[i]);
+    for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]); else {
+        follow_pictures(models[i]);
+        if (models[i]->mesh->moved) resend(models[i]->mesh->gpu, models[i]->mesh);
+    }
+    for (int i = 0; i < count; i++) models[i]->mesh->moved = 0;
 
     for (int i = 0; i < SPRITE_LISTS; i++) send_sprites(c, i);
     SceneModel* casters[STAGE_FIGHTERS];
