@@ -407,12 +407,12 @@ int pointer_pad(void) { if (online_on()) return online_me(); return g_game_info.
 static bool screen_open(void) { ScreenMgr* m = native_screens(); return m->m_activeCount >= 0 && m->m_stack[m->m_activeCount]; }
 
 /* The parts that are not made of the menus' screens say each step what they wait for. */
-static struct { int how, left, signs, board, board_left, place; struct { float l, b, r, t; unsigned int bit; } sign[4]; } part;
+static struct { int how, left, signs, board, board_left, place; struct { float l, b, r, t; unsigned int bit; } sign[24]; } part;
 static bool nudged;
 int pointer_no_back(void) { return part.left && part.how == 3 && !screen_open(); }
 void native_asks(int how) { part.how = how; part.left = 3; part.signs = 0; }
 void native_button(int x, int y, int w, int h, int id) {
-    if (part.signs == 4) return;
+    if (part.signs == 24) return;
     part.sign[part.signs].l = x; part.sign[part.signs].b = y; part.sign[part.signs].r = x + w; part.sign[part.signs].t = y + h;
     part.sign[part.signs++].bit = 1u << id;
 }

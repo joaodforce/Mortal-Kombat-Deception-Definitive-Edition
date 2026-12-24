@@ -4,6 +4,7 @@
 #include "game/game_info.h"
 #include "game/konquest.h"
 #include "game/konquest_npc.h"
+#include "game/konquest_objects.h"
 #include "game/konquest_pdata.h"
 #include "game/konquest_save.h"
 #include "game/konquest_trigger.h"
@@ -246,6 +247,7 @@ unsigned int tour_buttons(void) {
     static int waits; waits = free_for > 10 || now[3] > 0 ? 0 : waits + 1;
     if (waits > 1000) { if (waits > 1100) waits = 0; return PAD_DOWN; }      /* a text that comes again while he stands there: he walks away */
     { extern int get_game_state(void); static int in; int is = get_game_state() == 0x14; if (is != in) printf("house %d: %s\n", exec_tick_ctr, (in = is) ? "in" : "out"); }
+    if (getenv("MKD_TOUR")[0] == 'v' && now[3] == 0) return 0;       /* stands still, for MKD_OBJECTS */
     if (getenv("MKD_TOUR")[0] == 'w' && now[3] == 0) return stroll(hero);
     if (now[3] != 0) free_for = 0;
     if (now[3] != 0) return beat % 24 < 4 ? PAD_3 : 0;     /* somebody speaks */
@@ -293,6 +295,122 @@ unsigned int tour_buttons(void) {
         if (stuck % 10 == 0) printf("tour %d: stuck %d times at region %d objective %d\n", exec_tick_ctr, stuck, now[1], now[2]);
     }
     return step >= 50 && step < 54 ? PAD_3 : 0;
+}
+
+/* MKD_OBJECTS=1: every thing that stands in the realm, its kind and where. MKD_OBJECTS=uid,uid..: Shujinko goes to one of each kind after another. */
+void tour_objects(void) {
+    static OUTLIVES unsigned int todo[512]; static int done, n, since; static OUTLIVES Vec at[512]; static OUTLIVES int many[512];
+    if (mode_of_play != 7 || !konquest_pdata || !konquest_hero() || !konquest_pdata->tile_structs) return;
+    if (!done) {
+        done = 1;
+        for (int t = 0; t < konquest_pdata->tile_width * konquest_pdata->tile_height; t++)
+            for (MkPtr* p = konquest_pdata->tile_structs[t].objects; p; p = p->next) {
+                struct KonquestObject* o = (struct KonquestObject*)p->hdr;
+                if (p->instance != o->hdr.instance || !o->render_records) continue;
+                KonquestChildObject* c = (KonquestChildObject*)o->render_records->hdr;
+                printf("object region %d kind %d uid %d at %.1f %.1f %.1f turn %.2f tile %d hits %x\n", konquest_pdata->region_index, c->info->uid, o->uid, c->position.x, c->position.y, c->position.z, c->angles.y, t, o->collision_art_id);
+                int i = 0; while (i < n && todo[i] != (unsigned)c->info->uid) i++;
+                if (i == n && n < 511) { n++; todo[i] = c->info->uid; at[i] = c->position; }
+            }
+        const char* only = getenv("MKD_OBJECTS");
+        if (strchr(only, ',')) { int k = 0; unsigned int was[512]; Vec w[512]; int m = n; memcpy(was, todo, sizeof was); memcpy(w, at, sizeof w);
+            for (const char* c = only; c && *c; c = strchr(c, ',') ? strchr(c, ',') + 1 : 0) for (int i = 0; i < m; i++) if (was[i] == (unsigned)atoi(c)) { todo[k] = was[i]; at[k++] = w[i]; }
+            n = k; }
+        fflush(stdout); since = exec_tick_ctr;
+    }
+    if (!strchr(getenv("MKD_OBJECTS"), ',')) return;
+    extern MkProc* find_mkproc_pid(int);
+    static int free; if (get_konquest_game_mode() == 0 && !find_mkproc_pid(0x9002) && !g_game_info.flag_bits.controllers_disabled) free++; else since = 0;
+    (void)since; int t = free - 240, i = t / 60;
+    static int was; if (t == was) return; was = t;
+    if (t >= 0 && t % 60 == 0 && i < n) { float d = getenv("MKD_FROM") ? atof(getenv("MKD_FROM")) : 5; static const float a = 0; (void)a;
+        set_monk_position(at[i].x, at[i].y, at[i].z + d, 3.14159265f); printf("view %d: kind %d at %.1f %.1f %.1f\n", exec_tick_ctr, todo[i], at[i].x, at[i].y, at[i].z); }
+}
+
+/* MKD_SPOTS=x,z,x,z...: goes to each, and tells the nearest open places there for a waypoint: free on every side, off everybody's
+   way and away from what is walked into or used. */
+#include "game/collision.h"
+#include "game/konquest_time.h"
+static float line_away(float x, float z, float ax, float az, float bx, float bz) {
+    float dx = bx - ax, dz = bz - az, l = dx * dx + dz * dz, t = l ? ((x - ax) * dx + (z - az) * dz) / l : 0;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return hypotf(x - ax - t * dx, z - az - t * dz);
+}
+static float people_away(float x, float z) {
+    extern unsigned int get_row_count_for_table_by_pointer(struct ScriptSlot*, void*);
+    float least = 99;
+    for (MkPtr* p = konquest_pdata->npc_list; p; p = p->next) {
+        KonquestNpc* n = (KonquestNpc*)p->hdr;
+        if (p->instance != n->hdr.instance) continue;
+        least = fminf(least, hypotf(x - n->initial_position.x, z - n->initial_position.z));
+        least = fminf(least, hypotf(x - n->data->position.x, z - n->data->position.z));
+        KonquestTimedEvent* e = AT(n->data->timed_events);
+        int count = e ? get_row_count_for_table_by_pointer(konquest_pdata->script_owner, e) : 0;
+        for (int i = 0; i < count; i++) {
+            KonquestWaypoint* w = AT(e[i].path);
+            int steps = w ? get_row_count_for_table_by_pointer(konquest_pdata->script_owner, w) : 0;
+            for (int k = 0; k + 1 < steps; k++) least = fminf(least, line_away(x, z, w[k].position.x, w[k].position.z, w[k + 1].position.x, w[k + 1].position.z));
+        }
+    }
+    return least;
+}
+static float triggers_away(float x, float z) {
+    float least = 99;
+    MkPtr* lists[] = {konquest_pdata->temporary_triggers, konquest_pdata->triggers};
+    for (int i = 0; i < 2; i++) for (MkPtr* p = lists[i]; p; p = p->next) {
+        struct KonquestTriggerStruct* t = (struct KonquestTriggerStruct*)p->hdr;
+        if (p->instance != t->hdr.instance || t->owned_data->radius > 15) continue;
+        least = fminf(least, hypotf(x - t->owned_data->position.x, z - t->owned_data->position.z) - t->owned_data->radius);
+    }
+    return least;
+}
+void tour_spots(void) {
+    static int at = -1, wait; static float spot[64][2]; static int spots;
+    if (at < 0) { at = 0; for (const char* c = getenv("MKD_SPOTS"); c && spots < 64 && sscanf(c, "%f,%f", &spot[spots][0], &spot[spots][1]) == 2; spots++) { c = strchr(c, ','); c = c ? strchr(c + 1, ',') : 0; if (c) c++; } }
+    if (mode_of_play != 7 || !konquest_pdata || !konquest_hero() || at >= spots || get_konquest_game_mode()) return;
+    if (g_game_info.flag_bits.controllers_disabled || ++wait < 60) return;
+    if (wait == 60) { set_monk_position(spot[at][0], konquest_hero()->pos.value.y, spot[at][1], 0); return; }
+    if (wait < 90) return;
+    int told = 0;
+    for (float r = 0; r < 14 && told < 4; r += 1) for (int a = 0; a < 16 && told < 4; a++) {
+        float x = spot[at][0] + r * sinf(a * 0.3927f), z = spot[at][1] + r * cosf(a * 0.3927f);
+        Vec hit, up = {x, 50, z}, down = {x, -50, z};
+        float y = collide_segment_against_global_collision_list_quads(&up, &down, &hit) ? hit.y : 0;
+        int free = 1; float rough = 0;
+        for (int b = 0; b < 16 && free; b++) for (int h = 0; h < 3 && free; h++) {
+            Vec from = {x, y + 0.6f + h * 1.6f, z}, to = {x + 2.8f * sinf(b * 0.3927f), from.y, z + 2.8f * cosf(b * 0.3927f)};
+            if (collide_segment_against_global_collision_list(&from, &to, &hit, 0) || collide_segment_against_global_collision_list(&to, &from, &hit, 0)) free = 0;
+            Vec u = {to.x, 50, to.z}, d = {to.x, -50, to.z};
+            float g = collide_segment_against_global_collision_list_quads(&u, &d, &hit) ? hit.y : 0;
+            rough = fmaxf(rough, fabsf(g - y));
+        }
+        float people = people_away(x, z), triggers = triggers_away(x, z);
+        if (!free || rough > 0.6f || people < 2.2f || triggers < 3) continue;
+        printf("spot %d (%.0f %.0f): %.1f %.2f %.1f, rough %.2f, people %.1f, triggers %.1f\n", at, spot[at][0], spot[at][1], x, y, z, rough, people, triggers); told++;
+    }
+    if (!told) printf("spot %d (%.0f %.0f): nothing\n", at, spot[at][0], spot[at][1]);
+    fflush(stdout); at++; wait = 30;
+}
+
+/* MKD_VISIT=ticks: to each of the realm's waypoints in turn, from further off, then before it, where it is woken. */
+#include "waypoints.h"
+static int only(int i) { char n[8]; snprintf(n, sizeof n, ",%d,", i); return strstr(getenv("MKD_ONLY"), n) != 0; }
+void tour_visit(void) {
+    static int at, t, settled; float near = getenv("MKD_NEAR") ? atof(getenv("MKD_NEAR")) : 2.8f; int all = atoi(getenv("MKD_VISIT"));
+    if (exec_tick_ctr < 600 && !settled) return;
+    settled = 1;
+    if (mode_of_play != 7 || !konquest_pdata || !konquest_hero() || (get_konquest_game_mode() && t == 0)) return;
+    if (g_game_info.flag_bits.controllers_disabled && t == 0) return;
+    while (at < waypoint_count && (waypoints[at].region != konquest_pdata->region_index || (getenv("MKD_ONLY") && !only(at)))) at++;
+    if (at >= waypoint_count) return;
+    const Waypoint* w = &waypoints[at];
+    float s = sinf(w->angle), c = cosf(w->angle);
+    extern void konquest_waypoint_arrive(float, float, float, float);
+    if (t == 0) { konquest_waypoint_arrive(w->x + s * 8, konquest_hero()->pos.value.y, w->z + c * 8, w->angle + 3.14159265f); printf("visit %d: %d %s\n", exec_tick_ctr, at, w->name); }
+    if (t == all / 3) konquest_waypoint_arrive(w->x + s * near, near < 1 ? w->y + 1 : konquest_hero()->pos.value.y, w->z + c * near, w->angle + 3.14159265f);
+    if (t == all / 3 + 30) printf("at %.1f %.2f %.1f, ground %.2f\n", konquest_hero()->pos.value.x, konquest_hero()->pos.value.y, konquest_hero()->pos.value.z, konquest_hero()->ground_colls_y);
+    if (t == all * 2 / 3) printf("woken: %d\n", waypoints_press());
+    if (++t >= all) { t = 0; at++; }
 }
 
 /* MKD_WHERE=from-to: where the camera and Shujinko are, tick by tick. */

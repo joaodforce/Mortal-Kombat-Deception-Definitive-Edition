@@ -923,7 +923,7 @@ public:
 struct PageLines : LineCopy { static void lead_to(SEObject_t* o, SEObject_t* up, SEObject_t* down) { lead(o, UP, up); lead(o, DOWN, down); } };
 
 const struct { const char *name, *text; } extra_options[] = {      /* numbers 0x3334 on, in settings.c */
-    {"DARK_FATALITIES", "DARK FATALITIES"}, {"SKIP_LOADING", "SKIP LOADING"}, {"DETAILED_TOWER", "DETAILED TOWER"}, {"PUZZLE_IN_FRONT", "PUZZLE IN FRONT"},
+    {"DARK_FATALITIES", "DARK FATALITIES"}, {"SKIP_LOADING", "SKIP LOADING"}, {"DETAILED_TOWER", "DETAILED TOWER"}, {"PUZZLE_IN_FRONT", "PUZZLE IN FRONT"}, {"WAYPOINTS", "WAYPOINTS"},
     {"TOP_SHELF", "TOP SHELF"},      /* the last, because only an Apple TV has it */
 };
 enum { EXTRA_OPTIONS = sizeof extra_options / sizeof *extra_options };

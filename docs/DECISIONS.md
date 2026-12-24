@@ -365,6 +365,7 @@ The pause menus of the fights, Chess, Puzzle and Konquest have a line OPTIONS th
 - The page saves its own settings when it closes, and nothing else that may have changed since the last save.
 - **Online**, only the player who paused sees the page and changes only their own game. Blood Level and Dark Fatalities are the host's rules, so they are not on it. HDR turns on without its setup. The page is part of what both computers play, by the buttons alone, so they stay in step; the changes are saved after the match.
 - The Krypt has no pause menu in the original, and so no such line.
+- For tests, `MKD_VISIT=180` goes to each waypoint of the realm in turn and unlocks it, `MKD_ONLY=,3,7,` only to these, and `MKD_NEAR=0.5` stands on them. `MKD_WAYPOINTS=1` prints what happens, `2` has all of them unlocked and `3` turns the setting off. `MKD_SPOTS=x,z,x,z` prints open places near those.
 - For tests, `MKD_TOUR_END=n` stops Konquest's automatic play after n ticks and leaves the rest to `--input`, and `MKD_STAY=1` goes on after an online match.
 
 ### The arcade tower
@@ -427,6 +428,7 @@ It is the game's own code, with the scripts, people and realms of whichever disc
 - **"Press X to skip"** stands in the upper black bar in conversations as in story scenes, where the GameCube's program puts it. The PS2's height for it was meant for its 448 lines.
 - **Houses.** All houses of a realm stand in the same place, each with its own chests and items. The game lists only those of the house you are in, and the port draws them only from then on; before, it drew those of every house at once.
 - **People out of sight.** The game takes away whoever leaves its 4:3 view and keeps the figure for the next person who needs it. The port draws a wider picture, so it takes people away 3 units beyond the picture's edges instead, and allows 24 people at once instead of 15. It also draws only the figures that the game counts as shown; before, some stood frozen where they had been taken away. People who come into view more than 40 units away fade in, where the original shows them at once. For tests, `MKD_PEOPLE=1` reports anyone who comes or goes at a blow, and `MKD_TOUR=w` walks about.
+- **Talking to someone who is not there yet.** Somebody without a figure can be spoken to for a moment. The original then waited for the end of a text that never came, and the game froze. The port lets it go, and you can speak to them once they show.
 - **Shadows and camera** follow the PS2's program where the two consoles differ.
 - **Painted colours.** Each corner of a realm's scenery has a colour painted on it. The PS2 counts 128 as full strength on the ground and 255 on houses, trees, water, flames and portals. The GameCube's files hold the same colours at half strength, so we double them. After that every part has the PS2's values with either disc.
 - **The green beam** goes away when you stand in it, as on the PS2, which leaves out triangles that reach far outside the picture.
@@ -438,6 +440,13 @@ It is the game's own code, with the scripts, people and realms of whichever disc
 - **First start.** The console began by showing what is on its two memory cards. That screen returns only while there are no profiles, and offers to create one or go on without. It waits, and shows profiles that arrive from the player's other devices in the meantime. Creating a profile asks for a name and an icon; the kode, its confirmation and the choice of a memory card are gone. A profile's number is random on every device, because syncing tells profiles apart by it.
 - **Leaving the list.** The program is the GameCube's and the menus the PS2's. The triangle closed the list on the screen while the program went on waiting for the GameCube's button, and the next choice went wrong. It now listens to the button that the screen uses.
 - **Saving.** "Save and quit" is in the pause menu. The game also saves when you go to another realm. With Konquest in it, the file of profiles grows from 12 KB to about 76 KB.
+- **Waypoints and fast travel** are ours (`src/waypoints.c`). 38 teleporters stand in the realms, five to seven in each. Stand on or beside one and press the button that talks to unlock it. Each gives 100 koins once.
+  - They are Chaosrealm's own teleporters at under half their size, read from the disc, with their lights in one colour for each realm. They are dark until unlocked; then they glow and sparks rise from them. The light is the green beam's model in that colour.
+  - An unlocked one opens the map, and so does the usual button. Choose a waypoint with the directions and confirm, or click or touch it. The realm's clock does not move.
+  - The map also shows the other realms you have been to, if you unlocked a waypoint there and could leave through the portal at that moment. The Earthrealm of Shujinko's youth is left for good, as in the story.
+  - You cannot travel from inside houses, nor from Orderrealm's jail while the story keeps you there.
+  - Which ones are unlocked is kept in the story's save, in five bytes that the original leaves unused, so it syncs like the rest.
+  - They are on by default. Waypoints in Game Options, Gameplay turns them off; what you unlocked stays saved.
 - **The two discs' files.** The GameCube counts the bits of a word from the other end, so people's flags in its scripts are turned round (`NPC_FLAGS`).
 
 ### Saving

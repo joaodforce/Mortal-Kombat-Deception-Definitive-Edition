@@ -120,6 +120,12 @@ RwTexture* read_texture_and_alpha(unsigned char* data, Member* m, int i, int wit
     return t;
 }
 
+const char* const* wanted_pictures;     /* only these are read for the next model; 0: all */
+static int picture_wanted(const unsigned char* p) {
+    if (wanted_pictures == 0) return 1;
+    for (int i = 0; wanted_pictures[i]; i++) if (strlen(wanted_pictures[i]) == p[0] && !strncasecmp(wanted_pictures[i], (const char*)p + 1, p[0])) return 1;
+    return 0;
+}
 RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int which) {
     RWbastreamUnk03 memory;
     RWbastreamUnk02* stream;
@@ -131,7 +137,7 @@ RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int
     RwTexDictionarySetCurrent(textures);
     for (unsigned int i = 0, n = 0; i < count; i++) {
         if ((m[i].type & 0x3FFFFFFF) != 3) continue;
-        if ((int)n >= range[0] && (int)n <= range[1]) {
+        if ((int)n >= range[0] && (int)n <= range[1] && picture_wanted(data + m[i].offset)) {
             RwTexture* texture = read_texture(data, m, i);
             if (texture) RwTexDictionaryAddTexture(textures, texture);
         }
