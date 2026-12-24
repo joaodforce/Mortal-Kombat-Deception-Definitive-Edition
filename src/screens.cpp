@@ -1019,9 +1019,9 @@ class OptionsMenu : LineCopy {
         set(&actions[1], ELSE_, 0);
         if (otherwise) actions[count] = *otherwise;
         for (int i = 1; i < all; i++) actions[i].startOfSubAction = all;
-        actions[0].startOfSubAction = 1; actions[0].numOfSubActions = count - 1;
+        actions[0].startOfSubAction = 2; actions[0].numOfSubActions = count - 2;       /* an else only counts right after its if, on the same level */
         actions[1].startOfSubAction = count; actions[1].numOfSubActions = otherwise != 0;
-        e->id = id; e->actionCount = all; e->numActions = 1;
+        e->id = id; e->actionCount = all; e->numActions = 2;
         memcpy(e->actions, actions, all * sizeof(SEAction_t));
         ScreenEventList* more = (ScreenEventList*)game_alloc(sizeof *more + (o->events->count + 1) * sizeof(void*));
         memcpy((void*)more, (void*)o->events, sizeof *more + o->events->count * sizeof(void*));
