@@ -8,7 +8,7 @@
 
 enum { ACROSS = 6, CELL = 152 };        /* points; the stick is the largest */
 static const float radius[SIGNS] = {[SIGN_STICK] = 72, [SIGN_KNOB] = 32, [SIGN_1] = 29, [SIGN_2] = 29, [SIGN_3] = 29, [SIGN_4] = 29, [SIGN_BLOCK] = 33, [SIGN_STYLE] = 26,
-    [SIGN_THROW] = 26, [SIGN_PICK_UP] = 26, [SIGN_PAUSE] = 17, [SIGN_BACK] = 17, [SIGN_RUN] = 33, [SIGN_MAP] = 26, [SIGN_SKIP] = 26};
+    [SIGN_THROW] = 26, [SIGN_PICK_UP] = 26, [SIGN_PAUSE] = 17, [SIGN_BACK] = 17, [SIGN_RUN] = 20, [SIGN_INTERACT] = 36, [SIGN_PUNCH] = 29, [SIGN_ITEMS] = 26, [SIGN_SKIP] = 26};
 enum { DOWN = (2 * SIGNS + ACROSS - 1) / ACROSS };
 
 void touch_part(int sign, int pressed, float part[4]) {
@@ -34,7 +34,7 @@ static void words(CGContextRef c, const char* text, float x, float y, float size
 }
 
 unsigned char* touch_picture(float dots, int* w, int* h) {
-    static const char* const said[SIGNS] = {[SIGN_BLOCK] = "BLOCK", [SIGN_STYLE] = "STYLE", [SIGN_THROW] = "THROW", [SIGN_PICK_UP] = "PICK", [SIGN_RUN] = "RUN", [SIGN_MAP] = "MAP", [SIGN_SKIP] = "SKIP"};
+    static const char* const said[SIGNS] = {[SIGN_BLOCK] = "BLOCK", [SIGN_STYLE] = "STYLE", [SIGN_THROW] = "THROW", [SIGN_PICK_UP] = "PICK", [SIGN_RUN] = "RUN", [SIGN_INTERACT] = "INTERACT", [SIGN_PUNCH] = "PUNCH", [SIGN_ITEMS] = "ITEMS", [SIGN_SKIP] = "SKIP"};
     *w = (int)(ACROSS * CELL * dots); *h = (int)(DOWN * CELL * dots);
     unsigned char* pixels = calloc(*w * *h, 4);
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
@@ -59,7 +59,7 @@ unsigned char* touch_picture(float dots, int* w, int* h) {
         if (sign == SIGN_4) CGContextStrokeEllipseInRect(c, CGRectMake(x - q * 1.05f, y - q * 1.05f, 2.1f * q, 2.1f * q));
         if (sign == SIGN_PAUSE) for (int k = -1; k <= 1; k += 2) CGContextFillRect(c, CGRectMake(x + k * 4 - 1.75f, y - 6.5f, 3.5f, 13));
         if (sign == SIGN_BACK) { CGContextMoveToPoint(c, x + 3, y + 7); CGContextAddLineToPoint(c, x - 4, y); CGContextAddLineToPoint(c, x + 3, y - 7); CGContextStrokePath(c); }
-        if (said[sign]) words(c, said[sign], x, y + (sign == SIGN_PICK_UP ? 7 : 0), r > 30 ? 14 : 12.5f, ink);
+        if (said[sign]) words(c, said[sign], x, y + (sign == SIGN_PICK_UP ? 7 : 0), sign == SIGN_INTERACT || sign == SIGN_RUN ? 11.5f : r > 30 ? 14 : 12.5f, ink);
         if (sign == SIGN_PICK_UP) words(c, "UP", x, y - 7, 12.5f, ink);
     }
     CGContextRelease(c);

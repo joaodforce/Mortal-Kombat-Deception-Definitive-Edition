@@ -112,7 +112,7 @@ brew install xcodegen
 MKD_REGISTER=1 MKD_TEAM=ABCDE12345 ios/build.sh "Name of the iPhone"
 ```
 
-Without a controller there are buttons on the screen. In the menus, tap what you want, also the profile at the bottom of the main menu to change it; a stroke up or down goes through a list. In Konquest, drag in the middle of the screen to look round, and touch RUN to start or stop running. The buttons go away while a controller is connected. So far this has only been tested in Apple's simulator. [How the buttons work](docs/DECISIONS.md#iphone-and-ipad).
+Without a controller there are buttons on the screen. In the menus, tap what you want, also the profile at the bottom of the main menu to change it; a stroke up or down goes through a list. In Konquest, drag in the middle of the screen to look round, touch RUN to start or stop running, tap the compass for the map, and tap the calendar to meditate. The buttons go away while a controller is connected. So far this has only been tested in Apple's simulator. [How the buttons work](docs/DECISIONS.md#iphone-and-ipad).
 
 ## Sharing saves through iCloud
 

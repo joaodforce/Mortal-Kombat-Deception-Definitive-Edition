@@ -101,6 +101,7 @@ static int finishing_move(void) {
     extern int f_fatality_was_done, round_winner;
     return (f_fatality_was_done && round_winner) || g_game_info.flag_bits.level_fatality_active;
 }
+int konquest_display(void) { return konquest_pdata != 0 && konquest_pdata->hud_visible; }
 int touch_layout(void) {
     extern int get_game_state(void);
     int state = get_game_state();

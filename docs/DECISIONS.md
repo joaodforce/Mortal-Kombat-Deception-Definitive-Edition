@@ -157,6 +157,7 @@ The same program as on the Apple TV, built by `ios/build.sh` for iOS 17 and late
 - A finger may slide from one button to the next, and a button takes touches a little beside it.
 - The stick gives eight directions. In fights it stays in its place; in Konquest it is where the thumb comes down.
 - In Konquest a drag in the middle of the screen turns the camera, and run stays on until it is touched again.
+- Konquest has its own buttons, which say what they do: interact, punch and items, and a small one beside the stick for running. A tap on the compass opens the map, and one on the calendar starts or ends meditating. Hints that name a button say this instead.
 - The names of the fighting styles, and the realm's name in Konquest, move up to make room.
 - The buttons go away while somebody in Konquest speaks, and SKIP at the top right ends the talk, in place of the line that names a button. A touch before the first word counts too. They also go away during finishing moves, those of Puzzle Kombat too.
 - In the menus a tap is a click of the mouse, so everything the mouse can do works by touch.

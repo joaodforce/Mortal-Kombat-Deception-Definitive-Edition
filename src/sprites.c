@@ -138,6 +138,14 @@ void screen_touch(int on) {
     if (touch_layout() == TOUCH_TALK) native_skip_text(!on);        /* there is a button that says so */
 }
 
+/* Hints in Konquest that name a button which is not on the screen when playing by touch. The sign in the middle is one letter. */
+const char* native_words(const char* text) {
+    static const char *const said[] = {" to meditate.", " to break the boards"}, *const says[] = {"Tap the calendar to meditate.", "Tap PUNCH to break the boards"};
+    if (strncmp(text, "Press ", 6) || !text[6] || native_style_y == 0) return text;       /* that: by touch */
+    for (int i = 0; i < 2; i++) if (!strcmp(text + 7, said[i])) return says[i];
+    return text;
+}
+
 float screen_laid_for(void) { return (float)screen_width / screen_height; }
 
 /* ---- render states: only the blending matters to flat pictures ---- */
