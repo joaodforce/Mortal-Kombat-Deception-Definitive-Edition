@@ -430,12 +430,15 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 
 ### Deadly Alliance's stages
 
-The same disc adds nine stages to the arena choice, after Deception's own: House of Pekara, Wu Shi Academy, the Palace Grounds, Shang Tsung's Palace, the Lost Tomb, the Nethership, the Acid Bath, the Lin Kuei Temple and the Lava Shrine. More will follow, but none that Deception already has, such as Kuatan Palace. Without the files they are not listed.
+The same disc adds fourteen stages to the arena choice, after Deception's own: House of Pekara, Wu Shi Academy, the Palace Grounds, Shang Tsung's Palace, the Lost Tomb, the Nethership, the Acid Bath, the Lin Kuei Temple, the Lava Shrine, the Dragonfly, the Drum Arena, the Lung Hai Temple, the Sarna Ruins and Moloch's Lair. Those that Deception already has, such as Kuatan Palace, are left out. Without the files they are not listed.
 
-- **Ordinary arena files.** `tools/deadly_alliance.py` writes each as an arena of Deception, `data/da_*.ssf`, with its lamps, fog, walls and size from that game's program, and its sounds in a bank of its own. What the program did besides is in `src/stages.c`: ghosts, hail, lightning and thunder, flames, souls, a ship that rides the waves, snow, falling rocks and lava, and walls that hide when the camera is behind them.
+- **Ordinary arena files.** `tools/deadly_alliance.py` writes each as an arena of Deception, `data/da_*.ssf`, with its lamps, fog, walls and size from that game's program, and its sounds in a bank of its own. What the program did besides is in `src/stages.c`: ghosts, hail, lightning and thunder, flames, souls, a ship that rides the waves, snow, falling rocks and lava, beating wings, a crowd and its drummers, rowers, waterfalls, a tornado and blowing sand, and walls that hide when the camera is behind them.
 - **The statues in the Lost Tomb** rock when a fighter walks into them and break when hit. They are breakable obstacles of Deception's own kind, so the computer's fighters know them too. The six spires of ice in the Lin Kuei Temple work the same way: hit one, or throw somebody into it, and its top falls and shatters. Obstacles have to be numbered from 61 on for that; the game does not report the lower ones.
+- **The columns in Moloch's Lair** break when somebody is thrown at them, and the skull on top falls off.
+- **Its torchlight** needed a lamp that shines from one spot, which Deception's scenery does not have. The renderer now gives scenery one such lamp.
+- **People and things with bones** in the scenery, such as the drummers, stand in the scenery's lamps. Those with their light painted on them, such as the tornado and the Dragonfly's wings, keep it.
 - **The Acid Bath's statues** spit at whoever stands before them, and it costs life.
-- **A second texture layer** lies over many walls and floors, mostly shadows and reflections. It is drawn as that game does, in all nine stages. What the ice mirrors is drawn before the ice.
+- **A second texture layer** lies over many walls and floors, mostly shadows and reflections. It is drawn as that game does, in all of them. What the ice mirrors is drawn before the ice.
 - **The weather on the Nethership** is that game's: rain three times in four, and otherwise waves that break over the side.
 - **Music** is the stage's own: its tune during the rounds, one for the finishing move and one for the end.
 - **Where the fighters start** is that game's: the same side in every stage. They stand as far apart as in Deception's arenas.

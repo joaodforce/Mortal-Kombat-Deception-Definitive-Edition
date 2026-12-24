@@ -7833,7 +7833,7 @@ index aa136118..fd0a422d 100644
          if (flight_sound != 0) {
              proj_pdata->flight_sound = flight_sound;
 diff --git a/src/game/pselect.c b/src/game/pselect.c
-index 5afc6cb1..fb6f4956 100644
+index 5afc6cb1..7e35ca28 100644
 --- a/src/game/pselect.c
 +++ b/src/game/pselect.c
 @@ -1,3 +1,7 @@
@@ -7880,7 +7880,7 @@ index 5afc6cb1..fb6f4956 100644
      {0, "BGS_BEETLE", 6},
      {19, "BGS_SLAUGHTER", 7},
      {18, "BGS_SKYTEMPLE", 7},
-@@ -167,6 +181,11 @@ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
+@@ -167,6 +181,13 @@ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
      {11, "BGS_FOREST", 0},
      {4, "BGS_DKA", 1},
      {15, "BGS_NEXUS", 1},
@@ -7888,11 +7888,13 @@ index 5afc6cb1..fb6f4956 100644
 +    {FIRST_STAGE, "", 0}, {FIRST_STAGE + 1, "", 0}, {FIRST_STAGE + 2, "", 0},
 +    {FIRST_STAGE + 3, "", 0}, {FIRST_STAGE + 4, "", 0}, {FIRST_STAGE + 5, "", 0},
 +    {FIRST_STAGE + 6, "", 0}, {FIRST_STAGE + 7, "", 0}, {FIRST_STAGE + 8, "", 0},
++    {FIRST_STAGE + 9, "", 0}, {FIRST_STAGE + 10, "", 0}, {FIRST_STAGE + 11, "", 0},
++    {FIRST_STAGE + 12, "", 0}, {FIRST_STAGE + 13, "", 0},
 +#endif
  };
  
  struct PselectBgndEntry bg_pselect_bgnd_table[5] = {
-@@ -783,7 +802,7 @@ static int pselect_bgnd_check_flag(int flag) {
+@@ -783,7 +804,7 @@ static int pselect_bgnd_check_flag(int flag) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -7901,7 +7903,7 @@ index 5afc6cb1..fb6f4956 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -851,6 +870,9 @@ void pselect_start_code_entry(int player, int port) {
+@@ -851,6 +872,9 @@ void pselect_start_code_entry(int player, int port) {
      pdata->player = player;
      pdata->port = port;
      profile_code_state[player] = 0;
@@ -7911,7 +7913,7 @@ index 5afc6cb1..fb6f4956 100644
  }
  
  static float p_enter_profile_code(void) {
-@@ -906,6 +928,11 @@ static float p_enter_profile_code(void) {
+@@ -906,6 +930,11 @@ static float p_enter_profile_code(void) {
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
          case 3:
@@ -7923,7 +7925,7 @@ index 5afc6cb1..fb6f4956 100644
              profile_code_state[player] = 9;
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
-@@ -971,7 +998,7 @@ int pselect_get_arena_index(void) {
+@@ -971,7 +1000,7 @@ int pselect_get_arena_index(void) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -7932,7 +7934,7 @@ index 5afc6cb1..fb6f4956 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -1010,7 +1037,7 @@ void pselect_set_arena(int new_pos) {
+@@ -1010,7 +1039,7 @@ void pselect_set_arena(int new_pos) {
      switch (pselect_mode) {
      case 0:
          table = pselect_bgnd_tbl;
@@ -7941,7 +7943,7 @@ index 5afc6cb1..fb6f4956 100644
          break;
      case 1:
          table = bg_pselect_bgnd_table;
-@@ -1070,7 +1097,7 @@ void pselect_init_arena_select(void) {
+@@ -1070,7 +1099,7 @@ void pselect_init_arena_select(void) {
  int get_num_selectable_bgnds(void) {
      switch (pselect_mode) {
      case 0:
@@ -7950,7 +7952,7 @@ index 5afc6cb1..fb6f4956 100644
      case 1:
          return 5;
      case 2:
-@@ -1112,7 +1139,7 @@ void get_background_select_textures(PselectTexOut out) {
+@@ -1112,7 +1141,7 @@ void get_background_select_textures(PselectTexOut out) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -7959,7 +7961,7 @@ index 5afc6cb1..fb6f4956 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -1129,6 +1156,9 @@ void get_background_select_textures(PselectTexOut out) {
+@@ -1129,6 +1158,9 @@ void get_background_select_textures(PselectTexOut out) {
      i = 0;
      while (i < n) {
          out.colors[dst] =
@@ -7969,7 +7971,7 @@ index 5afc6cb1..fb6f4956 100644
              load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].tex_name);
          out.alphas[dst] = load_named_alpha_texture_from_slot(
              PSELECT_SEC_SLOT, tbl[i].tex_name);
-@@ -1304,7 +1334,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
+@@ -1304,7 +1336,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
  
      for (i = 0; i < n; i++) {
          if (is_char_locked(get_char_from_tbl(i), 0)) {
@@ -7981,7 +7983,7 @@ index 5afc6cb1..fb6f4956 100644
              PSELECT_HEAD_SET_ALPHA(out, i, load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT, tbl[i].head_lock));
          } else if (tbl[i].head_name != 0) {
              PSELECT_HEAD_COLORS(out)[i] = load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].head_name);
-@@ -1361,6 +1395,11 @@ char* pselect_get_arena_name(void) {
+@@ -1361,6 +1397,11 @@ char* pselect_get_arena_name(void) {
          bgnd_id = pz_pselect_bgnd_table[background_selbox_pos].bgnd_id;
          break;
      }
@@ -7993,7 +7995,7 @@ index 5afc6cb1..fb6f4956 100644
      if (bgnd_id != 0x23) {
          return get_string_by_id(
              (unsigned int)global_background_data[bgnd_id].field8 | 0x10000u);
-@@ -1726,6 +1765,13 @@ int pselect_get_selbox_pos(int player) {
+@@ -1726,6 +1767,13 @@ int pselect_get_selbox_pos(int player) {
      return 0;
  }
  
@@ -9814,10 +9816,33 @@ index a3c5b48b..ecfc92c0 100644
                          render_screen_obj(obj);
                          end_2d_render();
 diff --git a/src/runtime/mk_anim.c b/src/runtime/mk_anim.c
-index 4c300202..dac9dfdf 100644
+index 4c300202..331c553b 100644
 --- a/src/runtime/mk_anim.c
 +++ b/src/runtime/mk_anim.c
-@@ -1109,11 +1109,20 @@ static inline void unpack_quat64_frame(
+@@ -595,6 +595,22 @@ struct MorphState* obj_start_morph(
+     return morph;
+ }
+ 
++#ifdef MKD_NATIVE
++/* The same part takes another shape from here on, as in Deadly Alliance. */
++void morph_begin(struct MorphState* morph, struct MorphScript* script, unsigned int flags) {
++    morph->script = script;
++    morph->frame_table = script->frame_table;
++    morph->frame_count = script->frame_count;
++    morph->current_frame = &morph->frame_table->frame;
++    morph->frame = morph->low_frame = 0.0f;
++    morph->high_frame = morph->frame_table[morph->frame_count].frame - 1;
++    morph->flags = flags;
++    morph->frame_step = 1.0f;
++    pose_morph(morph);
++}
++int morph_over(struct MorphState* morph) { return morph->frame_step == 0.0f; }
++#endif
++
+ void start_morph_proc(void) {
+     MkProcInitFlags flags;
+ 
+@@ -1109,11 +1125,20 @@ static inline void unpack_quat64_frame(
  
      out->x = scale * (float)(short)frame->packed_xy.x;
      word = frame->packed_yzw;
@@ -9838,7 +9863,7 @@ index 4c300202..dac9dfdf 100644
  }
  
  static inline void anim_run_tag_frames(
-@@ -3111,7 +3120,7 @@ static void process_obj_bones(MkObj* obj, int* tags) {
+@@ -3111,7 +3136,7 @@ static void process_obj_bones(MkObj* obj, int* tags) {
              int tag;
  
              bone->bone_index = i;

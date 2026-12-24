@@ -35,6 +35,7 @@ typedef struct SceneLights {
     float scenery_dir[2][4], scenery_color[2][4];       /* most arenas have none: their light is painted on */
     float scenery_ambient[4], back[4], near_clip, far_clip;
     float point_at[2][4], point_color[2][4];    /* glows from hits and projectiles: w of the place is how far they reach, 0 for none */
+    float lamp_at[4], lamp_color[4];        /* a lamp that hangs in the arena and shines on the scenery alone, kept as those are */
     float fog[4], fog_from, fog_to;         /* scenery fades to this colour with distance; w is 1 when it does */
     /* the fighters' shadows: the lamp's right, up and forward, how dark, and the floor they fall on */
     float shadow_axes[3][4], shadow_strength, shadow_floor;

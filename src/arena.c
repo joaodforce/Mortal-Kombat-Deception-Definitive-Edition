@@ -247,6 +247,28 @@ static RpAtomic* add_atomic(RpAtomic* atomic, void* none) {
     return atomic;
 }
 
+/* Boned models with their light painted on them, such as Deadly Alliance's tornado, are drawn like the scenery around them. */
+static void pose_painted(SceneModel* m) {
+    NativeMesh* mesh = m->mesh;
+    if (mesh->rest == 0) { mesh->rest = malloc(mesh->vertex_count * sizeof *mesh->rest); memcpy(mesh->rest, mesh->vertices, mesh->vertex_count * sizeof *mesh->rest); }
+    for (unsigned int i = 0; i < mesh->vertex_count; i++) {
+        const NativeVertex* v = &mesh->rest[i];
+        float to[3] = {0};
+        for (int b = 0; b < 3; b++) if (v->weight[b] > 0 && v->bone[b] < m->bone_count) {
+            const float (*at)[4] = (const float (*)[4])m->bones[v->bone[b]];
+            for (int k = 0; k < 3; k++) to[k] += v->weight[b] * (at[0][k] * v->pos[0] + at[1][k] * v->pos[1] + at[2][k] * v->pos[2] + at[3][k]);
+        }
+        memcpy(mesh->vertices[i].pos, to, sizeof to);
+    }
+    mesh->moved = 1; m->scenery = 1;
+}
+/* The people in a stage stand in the lamps of its scenery. */
+void people_in_scenery(void) {
+    memcpy(skinned_lights.ambient, scene_lights->scenery_ambient, sizeof skinned_lights.ambient);
+    memcpy(skinned_lights.dir, scene_lights->scenery_dir, sizeof skinned_lights.dir); memcpy(skinned_lights.color, scene_lights->scenery_color, sizeof skinned_lights.color);
+    memcpy(skinned_lights.shine_dir, skinned_lights.dir[0], sizeof skinned_lights.shine_dir);
+}
+
 static RwFrame* list_frames(RwFrame* f, void* depth) {
     const RwMatrix *m = &f->modelling, *l = RwFrameGetLTM(f);
     printf("frame %*s at %.2f %.2f %.2f world %.2f %.2f %.2f skeleton %d\n", (int)(intptr_t)depth, "", m->pos.x, m->pos.y, m->pos.z, l->pos.x, l->pos.y, l->pos.z, RpHAnimFrameGetHierarchy(f) != 0);
@@ -390,7 +412,9 @@ static void read_lights(Ref refs, float ambient[4], float dir[2][4], float color
             float x = l->angles[0], y = l->angles[1];
             float d[3] = {sinf(y) * cosf(x), -sinf(x), cosf(y) * cosf(x)};
             memcpy(dir[n], d, sizeof d); turn_with_camera(dir[n], follows(l) ? l->angles : 0); memcpy(color[n++], l->color, 12);
-        } else fprintf(stderr, "a light of type %d is not drawn\n", l->type);
+        } else if (l->type == 2 && color == scene_lights->scenery_color) {      /* how far, where; the last of that is where nothing else was */
+            memcpy(scene_lights->lamp_at, (float[]){l->angles[1], l->angles[2], l->color[3], l->angles[0]}, 16); memcpy(scene_lights->lamp_color, l->color, 12);
+        } else if (l->type != 2) fprintf(stderr, "a light of type %d is not drawn\n", l->type);
     }
 }
 
@@ -723,7 +747,7 @@ void arena_sight(SceneLights* lights) {
 
 /* Lamps, fog, shadows and how far one sees, from the script's tables. */
 static void light_place(SceneLights* lights) {
-    scene_lights = lights; in_might = 0;
+    scene_lights = lights; in_might = 0; memset(lights->lamp_at, 0, sizeof lights->lamp_at);
     read_lights(level->lights_bgnd, lights->scenery_ambient, lights->scenery_dir, lights->scenery_color);
     /* get_bgnd_specular_light: the first lamp of the arena's own list, or a standard one */
     static const struct { float color[4], dir[4]; } standard = {{0.75f, 0.75f, 0.75f}, {0.2654f, -0.0998f, 0.959f}};
@@ -936,6 +960,7 @@ void arena_update(const float eye[4][4]) {
                 RwMatrixMultiply(&bone, &RpSkinGeometryGetSkin(atomic->geometry)->skinToBoneMatrices[b], &skeleton->pMatrixArray[b]);
                 to_columns(m->bones[b], &bone);
             }
+            if (owners[i]->oid == 0x3039 && owners[i]->light_flags == 0 && atomic->geometry->flags & 8) pose_painted(m);
         }
         if (m->scenery && owners[i]->oid == 0xC01D && mode_of_play == 9) {     /* the power squares: the fighters' lamps too, but the board shows through their pictures */
             static SceneLights lent;
@@ -953,10 +978,10 @@ void arena_update(const float eye[4][4]) {
         }
         if (in_konquest && m->sky) m->lights = &sky_lights;      /* its own light, by the time of day */
         m->glowed_on = (owners[i]->light_flags & 0x1000) != 0;
-        if (owners[i]->light_flags == 0 && atomic->geometry->flags & 8 && !RpSkinGeometryGetSkin(atomic->geometry)) {
+        if (owners[i]->light_flags == 0 && atomic->geometry->flags & 8 && (owners[i]->oid == 0x3039 || !RpSkinGeometryGetSkin(atomic->geometry))) {
             static SceneLights none;        /* no lamp reaches it: only the colours painted on it, such as the ice ball's */
             static SceneLights hazy;        /* the arena's own parts still fade into its fog */
-            int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F || in_might;
+            int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F || owners[i]->oid == 0x3039 || in_might;
             memcpy(hazy.fog, scene_lights->fog, sizeof hazy.fog); hazy.fog_from = scene_lights->fog_from; hazy.fog_to = scene_lights->fog_to;
             m->scenery = 1; m->lights = part ? &hazy : &none;
         }

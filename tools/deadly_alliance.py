@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Takes Test Your Might, Test Your Sight and nine stages from your own Deadly Alliance disc (USA, PlayStation 2), for the main menu's
+"""Takes Test Your Might, Test Your Sight and fourteen stages from your own Deadly Alliance disc (USA, PlayStation 2), for the main menu's
 minigames and the arena choice.
    deadly_alliance.py <disc image, .iso>
 Writes data/tymight.ssf and data/tysight.ssf (the rooms, what stands in them, the crowd's and the fighters' animations) and
@@ -95,6 +95,7 @@ class Program:                                      # the numbers in Deadly Alli
     def f(self, at, n=1): return struct.unpack_from('<%df' % n, self.b, at - 0xFFF00)
 TABLE = 0x3E2BD0                                    # its list of stages, 25 words each
 TURNS = {0x13CE70: 0, 0x13CDB0: 3.1415927}          # lamps that follow the camera: what their angle is counted from
+FIXED = {0x254990: 5.497787, 0x2548E0: 5.497787}    # and one that hangs on Lung Hai's sky
 # row: in that list; sounds: (bank, number) in MSLASSET.MS2, as src/stages.c numbers them; air: pictures of what is in the air, from the stage or from those all share; morphs: what gives some parts of the scenery another shape; statues: what can be broken, its number and place; books: its own flip books; None: not shown there
 STAGES = [
     dict(file='da_cruins.ssf', row=2, sounds=[(92, 0), (92, 1), (92, 2), (10, 0)], models=['BACKGROUND', 'GHOST_1', 'GHOST_2', 'GHOST_3'], air={'HAIL': 0x76}, morphs=[(2, 0x35FE30), (5, 0x35FE50)]),
@@ -111,7 +112,18 @@ STAGES = [
     dict(file='da_icepalace.ssf', row=6, sounds=[(93, 0), (93, 1), (93, 2), (6, 0), (6, 1)], models=['BACKGROUND', 'SKY'], pictures=[None, None, 'ICE'], air={'SNOW': 0x7F, 'MELT': 0x80, 'SMOKE': 0x82}, sky_far=800.0,
          fog=(153, 153, 229.5, 255, 0.1, 0, 1), statues=[(61, 3.42, -6.4), (62, 7.07, 0.34), (63, 2.02, -1.4), (64, 3.27, 7.02), (65, -5.24, 6.11), (66, -6.45, -1.54)]),
     dict(file='da_lavashrine.ssf', row=14, sounds=[(95, 0), (95, 1), (95, 2), *((13, i) for i in (0, 5, 6, 7, 10, 11, 15, 16, 17))], models=['BACKGROUND', None], pictures=['ROCK', 'BURST', 'BLOB'], air={'SMOKE': 0x82}, books=['CRACKS'],
-         morphs=[(6, 0x369EF0), (4, 0x369DD0), (4, 0x369E00), (12, 0x369E30), (8, 0x369EA0), (17, 0x369F30), (17, 0x369FC0)], back=(190, 100, 12, 255), fog=(63.75, 30.6, 20.4, 255, 1, -100, 1))]
+         morphs=[(6, 0x369EF0), (4, 0x369DD0), (4, 0x369E00), (12, 0x369E30), (8, 0x369EA0), (17, 0x369F30), (17, 0x369FC0)], back=(190, 100, 12, 255), fog=(63.75, 30.6, 20.4, 255, 1, -100, 1)),
+    dict(file='da_dragonfly.ssf', row=3, sounds=[(86, 0), (86, 1), (86, 2), (4, 1), (4, 0)], books=['FIRE', 'FUMES'], pictures=[None, 'CLOUD'], sky_far=2100.0, back=(179, 145, 105, 255), fog=(178.5, 145.35, 104.55, 255, 1, 150, 1),
+         models=['BACKGROUND', *('MOUNTAIN_%d' % i for i in range(3, 10)), 'TORCH_0', 'TORCH_1', None, 'BIRD', 'SMOKE_0', 'SMOKE_1', 'WINGS', 'SKY'], morphs=[(4, 0x35F290)]),
+    dict(file='da_drum_arena.ssf', row=4, sounds=[(86, 0), (86, 1), (86, 2), (5, 0)], pictures=[None, None, *('FLARE_%d' % i for i in range(7)), 'SAND'], air={'PUFF': 0x73}, fog=(255, 229.5, 178.5, 255, 0.1, -46, 1),
+         models=['BACKGROUND', 'PEASANT_0', 'PEASANT_1', 'DRUMMER', 'TARP_0', 'TARP_1', 'HILL_0', 'HILL_1', 'BANNER_0', 'BANNER_1', None], morphs=[(25, 0x35F870), (24, 0x35F940), (10, 0x35FA10), (11, 0x35FA70)]),
+    dict(file='da_sb_center.ssf', row=11, sounds=[(90, 0), (90, 1), (90, 2), (14, 0)], models=['OUTSIDE', 'BACKGROUND', 'SKY', 'ROWER'], pictures=[None, 'FOAM', 'WATERFALL'], air={'DROP': 0x77, 'SPLASH': 0x79}, flames=1, sky_far=2000.0,
+         morphs=[(25, 0x3C12D0), (24, 0x3C13A0), (64, 0x3C1470), (5, 0x3C1680)]),
+    dict(file='da_temple.ssf', row=15, sounds=[(90, 0), (90, 1), (90, 2), (5, 0)], pictures=['FLARE_%d' % i for i in range(7)], sky_far=700.0, fog=(107.1, 109.65, 109.65, 255, 1, 25, 1),
+         models=['BACKGROUND', 'TORNADO', 'TORNADO_FOOT', 'SKY', 'SAND_0', 'SAND_1', 'SAND_2', 'SAND_3', 'FACE', 'DEVIL_LOW', 'DEVIL_TOP'],
+         morphs=[(12, 0x35F740), (7, 0x35E100), (3, 0x35E090), (1, 0x35E0B0), (3, 0x35E0C0), (1, 0x35E0E0), (1, 0x35E0F0)]),
+    dict(file='da_molochlair.ssf', row=24, sounds=[(96, 0), (96, 2), (96, 1), (15, 0)], models=['BACKGROUND'], pictures=['SHARDS', 'BONES'], air={'DUST': 0x73}, flames=1, back=(104, 94, 79, 255), fog=(43.35, 35.7, 28.05, 255, 1, -35, 1),
+         statues=[(61, 4, -4, 1, 3.76), (62, -4, -4, 1, 3.76), (63, -4, 4, 1, 3.76), (64, 4, 4, 1, 3.76)])]
 for stage in STAGES: stage['from'] = stage['file'][3:]
 
 class Script:                                       # Deception's compiled scripts: tables whose columns have kinds
@@ -156,17 +168,20 @@ def arena(stage, parts, program, flames, art):      # -> the two sections of a s
     wide = max(abs(v) for p in edge for v in p) + 2; high = 8.0
     quad = lambda *corners: struct.pack('<I12f', 4, *(v for c in corners for v in c))
     # three corners stand for a pillar: the middle's top and foot, and its foot's edge. Numbers from 61 on can be broken
-    statues = [struct.pack('<3I9f', 1, number, 3, x, 2.42, z, x, 0, z, x + 0.63, 0, z) for number, x, z in stage.get('statues', ())]
+    statues = [struct.pack('<3I9f', 1, number, 3, x, high, z, x, 0, z, x + wide, 0, z) for number, x, z, wide, high in ((*s, 0.63, 2.42)[:5] if len(s) == 3 else s for s in stage.get('statues', ()))]
     walls = b''.join(quad((c, 0, d), (c, high, d), (a, high, b), (a, 0, b)) for (a, b), (c, d) in zip(edge, edge[1:] + edge[:1]))
     out.append((6, title + '_COLLISION', struct.pack('<3I', 2 + len(statues), 1, 1) + quad((-wide, 0, wide), (wide, 0, wide), (wide, 0, -wide), (-wide, 0, -wide)) + struct.pack('<2I', len(edge), 0x1F) + walls + b''.join(statues)))
 
+    for x in (x for part in parts[1:] if part[1][:4] == b' CES' for kind, x in members(part[1])[1] if kind == 5 and x): out.append((5, 'MOVES_' + x[4:24].split(b'\0')[0].decode().split('.')[0].upper(), animation(x)))      # how its people and things move
     out.sort(key=lambda member: member[0] == 3)     # the pictures in one row, as an animation counts them
     s = Script(); RAW, TEXT, REF = s.RAW, s.TEXT, s.TABLE
     def lamps(name, at):
         found = []
         while at and program.u(at)[0]:
             p, = program.u(at); at += 4; kind, turns, flags = program.u(p, 3); color = program.f(p + 12, 4); angles = list(program.f(p + 28, 3))
+            if kind == 2: color = (*color[:3], program.f(p + 40)[0])      # a lamp's reach and where it is, one number more than fits
             if turns in TURNS: angles[1] += TURNS[turns]
+            angles[1] = FIXED.get(turns, angles[1])
             found.append(s.table('%s_%d' % (name, len(found)), [RAW] * 10, [(kind, int(turns in TURNS), flags, *color, *angles)]))
         return s.table(name, [REF], [(n,) for n in (found[:3] + [0] * 4)[:4]]) if found else 0
     for i, (n, at) in enumerate(stage.get('morphs', ())): s.table('morph_%d' % i, [RAW] * 2, [program.u(at + 8 * k, 2) for k in range(n + 1)])        # one more: where the last one ends
@@ -240,6 +255,6 @@ def main():
     for name, wanted in (('tymight', [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]), ('tysight', [(99, i) for i in range(14)] + [(1, 45), (1, 46), (1, 47), (1, 48), (66, 201)]),
                          *((stage['file'][:-4], stage['sounds']) for stage in STAGES)):
         open(R + f'data/sound/{name}.bank', 'wb').write(sounds(assets, wanted))
-    print('Deadly Alliance: Test Your Might, Test Your Sight and nine stages are in')
+    print('Deadly Alliance: Test Your Might, Test Your Sight and fourteen stages are in')
 
 if __name__ == '__main__': main()

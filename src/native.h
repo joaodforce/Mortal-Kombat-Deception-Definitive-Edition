@@ -28,6 +28,7 @@ typedef struct NativeMesh {
     void* gpu;                  /* owned by the renderer */
     int plain, moved;           /* made from the engine's own lists, so it can go from one shape to another (pose_mesh); the renderer has not seen the last change yet */
     int shape[2]; float between;
+    NativeVertex* rest;         /* what its bones move, when that is done here (pose_painted) */
 } NativeMesh;
 
 /* PS2 mesh decoder (ps2mesh.c). Returns 0 when the data is not understood. */

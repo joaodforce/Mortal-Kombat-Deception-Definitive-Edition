@@ -43,6 +43,11 @@ extern MkObj *camera_obj, *load_arena_model(const char* name, int type);
 extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 extern void sound_of_setting(int which, float share), mslBankLoadAsync(void* system, unsigned int flags, char* file, void* r);
 extern unsigned int mslBankPlayVolPanPitch(void* bank, int id, int track, int priority, float volume, float pan, float pitch, unsigned int flags);
+typedef struct LensFlareDefinition { float at; const char* name; } LensFlareDefinition;      /* game/src/game/fx.c */
+typedef struct LensflarePdata { MkHdr hdr; Vec* sun; const LensFlareDefinition* rings; void* walls; int count; } LensflarePdata;
+extern float lensflare_proc(void);
+extern void people_in_scenery(void);
+extern void* arena_block(const char* name, int* size);
 enum { ART = 0x2001E };         /* where arena.c keeps an arena's pictures in a fight */
 
 static void* bank;              /* the stage's sounds */
@@ -64,9 +69,9 @@ static void nearer(float by, const int* ids) { for (; *ids >= 0; ids++) { MkSobj
 #define NEARER(by, ...) nearer(by, (const int[]){__VA_ARGS__, -1})
 
 static struct MorphState* morph(MkObj* o, int id, const char* name, int keys, int how) {
-    static MorphScript scripts[4];
+    static MorphScript scripts[16];
     static int next;
-    MorphScript* s = &scripts[next++ & 3];
+    MorphScript* s = &scripts[next++ & 15];
     s->frame_count = keys; s->frame_table = get_data_table_by_name(name);
     return o && s->frame_table ? obj_start_morph(o, id, s, how) : 0;
 }
@@ -85,7 +90,7 @@ typedef struct Stone { int age; float x, y, z; int frame; } Stone;
 typedef struct Splash { int age; float at[3], speed[3]; int frame; float bright; } Splash;
 typedef struct Soul { int here; float away, in, up, angle, age; } Soul;
 typedef struct Mote { int kind, age; float at[3], v[3]; float size; int turn, count; } Mote;     /* smoke, spray, splinters and dust */
-enum { SMOKE = 1, SPRAY, SHARD, DUST, ICE, POWDER, FALLS, MIST, FUMES, JET, ROCK, BURST, BLOB, ACID, SPLAT, FIZZ, MOTE_KINDS };
+enum { SMOKE = 1, SPRAY, SHARD, DUST, ICE, POWDER, FALLS, MIST, FUMES, JET, ROCK, BURST, BLOB, ACID, SPLAT, FIZZ, CLOUD, CASCADE, FOAM, SAND, PUFF, BONE, MOTE_KINDS };
 typedef struct Flyer { int here, orbits; float age, at[3], v[3], trail[TRAIL][3]; } Flyer;
 typedef struct Drop { int age, fill; float at[3]; } Drop;
 typedef struct Ring { int age; float at[3]; } Ring;
@@ -94,7 +99,8 @@ static struct {
     MkProc* proc; unsigned int life;
     int palace, rains, torches, spray; float wind[3]; int wind_age, wind_next, calls;
     int snows, lava, bubbles, thrown, splashed;
-    RwTexture *drop, *splash, *smoke, *spray_picture, *shards, *dust, *flake, *melt, *ice, *rock, *burst, *blob, *acid, *splat, *fizz;
+    RwTexture *drop, *splash, *smoke, *spray_picture, *shards, *dust, *flake, *melt, *ice, *rock, *burst, *blob, *acid, *splat, *fizz, *cloud, *cascade, *foam, *sand, *puff, *bones;
+    int clouds, cloud_rate, cloud_wait; float cloud_z; int cascades, sands, puffs;
     Drop flakes[FLAKES]; float drift[FLAKES][3]; Ring melting[MELTING]; Vent vents[3];
     int spits, stream; float spit[3];       /* the head in the Acid Bath that spits, for how long yet, and which way */
     int burnt[2];
@@ -311,10 +317,29 @@ static void into_lava(const Mote* m) {
     if (m->at[2] > -80 && m->at[2] < 35) play(7 + air.splashed++ % 2, 0.28f * fmaxf(0.2f, 1 - from_camera(m->at[0], m->at[2]) / 90));
 }
 
+/* Clouds that stream over the Dragonfly, the waterfalls of Lung Hai, the sand of the Drum Arena and what its great drum throws up. */
+static void surroundings(void) {
+    Mote* m;
+    if (air.clouds) {
+        if (air.cloud_wait > 0) { if (--air.cloud_wait == 0) { air.cloud_rate = 10 + chance(10); air.cloud_z = part() * 24 - 12; } }
+        else {
+            for (int i = 0; i < 4; i++) if ((m = mote(CLOUD, -50, 1 + part() - 0.5f, air.cloud_z + part() * 4 - 2, 0.4f + part() * 0.2f, part() * 0.02f - 0.01f, part() * 0.02f - 0.01f))) m->size = 1.5f;
+            if (air.cloud_rate-- <= 0) air.cloud_wait = 10 + chance(10);
+        }
+    }
+    for (int side = -1; air.cascades && side < 2; side += 2) for (int i = 0; i < 4; i++) {
+        if ((m = mote(CASCADE, 32.7f + part() * 0.1f - 0.05f, 9.1f + part() * 0.1f - 0.05f, 14.5f * side + part() * 0.1f - 0.05f, -0.13f - part() * 0.03f, part() * 0.01f, part() * 0.04f - 0.02f))) m->size = 1.1f;
+        float a = part() * 6.2831853f, v = 0.08f + part() * 0.02f;
+        if ((m = mote(FOAM, 19.5f + part() * 1.5f, -1.5f + part() * 0.5f, 14.5f * side + part() - 0.5f, v * sinf(a), 0.03f + part() * 0.04f, v * cosf(a)))) m->turn = 0;
+    }
+    if (air.sands && chance(4) == 0) if ((m = mote(SAND, 10, part() * 0.5f, -4 + part() * 20 - 10, -0.09f - part() * 0.03f, 0.001f, 0.03f + part() * 0.02f))) m->size = 1.5f;
+    if (air.puffs > 0) { air.puffs--; for (int i = 0; i < 2; i++) if ((m = mote(PUFF, -14 + part() * 0.4f - 0.2f, 1.95f, 0.18f + part() * 1.2f - 0.6f, part() * 0.02f - 0.01f, part() * 0.03f, part() * 0.02f - 0.01f))) m->size = 0.25f; }
+}
+
 static const float torches[8][4] = {{-5.427f, 1.731f, -14.036f, 0.25f}, {-8.027f, 1.731f, -19.535f, 0.25f}, {-5.383f, 6.846f, -26.259f, 0.5f}, {-2.337f, 2.941f, -21.293f, 0.25f},
     {5.5f, 1.731f, -14.036f, 0.25f}, {8.05f, 1.731f, -19.535f, 0.25f}, {5.65f, 6.846f, -26.259f, 0.5f}, {2.25f, 2.941f, -21.293f, 0.25f}};
 static void motes(void) {
-    static const int lives[MOTE_KINDS] = {0, 200, 180, 180, 120, 900, 60, 500, 300, 360, 40, 900, 50, 40, 150, 340, 60};
+    static const int lives[MOTE_KINDS] = {0, 200, 180, 180, 120, 900, 60, 500, 300, 360, 40, 900, 50, 40, 150, 340, 60, 200, 200, 50, 300, 50, 180};
     if (air.torches) {
         if (air.wind_age++ >= air.wind_next) {      /* the draught there */
             float more = part() * 0.002f;
@@ -333,7 +358,10 @@ static void motes(void) {
         if (m->kind == 0) continue;
         if (m->age++ >= lives[m->kind]) { m->kind = 0; continue; }
         if (m->kind == SPRAY) { m->v[1] -= 0.006f; m->v[0] -= 0.005f; }
-        if (m->kind == SHARD) {
+        if (m->kind == CASCADE) { m->v[1] -= 0.003f; if (m->at[1] < -10) { m->kind = 0; continue; } }
+        if (m->kind == FOAM) m->v[1] -= 0.003f;
+        if (m->kind == SAND && m->at[0] < -20) { m->kind = 0; continue; }
+        if (m->kind == SHARD || m->kind == BONE) {
             m->v[0] *= 0.99f; m->v[1] -= 0.003f; m->v[2] *= 0.99f;
             if (m->at[1] < m->size * 0.5f && m->v[1] < 0) m->v[1] = m->v[1] < -0.02f ? m->v[1] * -0.3f : 0;
             else m->turn++;
@@ -363,6 +391,7 @@ static float p_air(void) {
     motes();
     if (air.snows) { snow(); mist(); }
     if (air.lava) lava();
+    surroundings();
     if (air.hails) hail();
     if (air.souls) souls();
     return 1;
@@ -376,9 +405,10 @@ static void start_air(void) {
     air.stone = load_named_tga_from_slot(ART, "HAIL"); air.soul = load_named_tga_from_slot(ART, "SOUL"); air.tail = load_named_tga_from_slot(ART, "SOUL_TAIL");
     air.drop = load_named_tga_from_slot(ART, "DROP"); air.splash = load_named_tga_from_slot(ART, "SPLASH"); air.smoke = load_named_tga_from_slot(ART, "SMOKE");
     air.spray_picture = load_named_tga_from_slot(ART, "SPRAY"); air.shards = load_named_tga_from_slot(ART, "SHARDS"); air.dust = load_named_tga_from_slot(ART, "DUST");
-    struct { RwTexture** to; const char* name; } more[] = {{&air.flake, "SNOW"}, {&air.melt, "MELT"}, {&air.ice, "ICE"}, {&air.rock, "ROCK"}, {&air.burst, "BURST"}, {&air.blob, "BLOB"}, {&air.acid, "ACID"}, {&air.splat, "SPLAT"}, {&air.fizz, "FIZZ"}};
-    for (int i = 0; i < 9; i++) *more[i].to = load_named_tga_from_slot(ART, more[i].name);
-    for (int i = 0; i < 1500; i++) { if (air.souls) souls(); if (air.hails && i < 100 && camera_obj) hail(); if (air.rains && i < 60 && camera_obj) rain(); if (air.torches && i < 200) motes(); if (air.snows && camera_obj && i < 500) { snow(); mist(); motes(); } if (air.lava && camera_obj && i < 360) { void* quiet = bank; bank = 0; lava(); motes(); bank = quiet; } if (air.palace && camera_obj) { air.calls = 99; flyers(); } }
+    struct { RwTexture** to; const char* name; } more[] = {{&air.flake, "SNOW"}, {&air.melt, "MELT"}, {&air.ice, "ICE"}, {&air.rock, "ROCK"}, {&air.burst, "BURST"}, {&air.blob, "BLOB"}, {&air.acid, "ACID"}, {&air.splat, "SPLAT"}, {&air.fizz, "FIZZ"},
+        {&air.cloud, "CLOUD"}, {&air.cascade, "WATERFALL"}, {&air.foam, "FOAM"}, {&air.sand, "SAND"}, {&air.puff, "PUFF"}, {&air.bones, "BONES"}};
+    for (int i = 0; i < 15; i++) *more[i].to = load_named_tga_from_slot(ART, more[i].name);
+    for (int i = 0; i < 1500; i++) { if (air.souls) souls(); if (air.hails && i < 100 && camera_obj) hail(); if (air.rains && i < 60 && camera_obj) rain(); if (air.torches && i < 200) motes(); if (air.snows && camera_obj && i < 500) { snow(); mist(); motes(); } if ((air.clouds || air.cascades || air.sands) && i < 300) { surroundings(); motes(); } if (air.lava && camera_obj && i < 360) { void* quiet = bank; bank = 0; lava(); motes(); bank = quiet; } if (air.palace && camera_obj) { air.calls = 99; flyers(); } }
     air.calls = 0;        /* as if it had been so for a while */
 }
 
@@ -433,6 +463,12 @@ static void draw_motes(void) {
         case ACID: if (air.acid) dot(air.acid, m->at, m->size, whole, (unsigned char[]){255, 255, 255, 175}); break;
         case SPLAT: frame(air.splat, (m->turn + m->age / 2) % 4, 32, 32, m->at, m->size, 255, 255, 255, t < 180 ? 255 : 255 * (1 - (t - 180) / 161)); break;
         case FIZZ: frame(air.fizz, m->age / 7 % 16, 16, 16, m->at, 0.3f + t / 600, 100 + 155 * t / 61, 255, 100 + 155 * t / 61, 255 * (1 - t / 61)); break;
+        case CLOUD: if (air.cloud) dot(air.cloud, m->at, m->size, whole, (unsigned char[]){255, 255, 255, (int)(40 * sinf(3.1415927f * t / 201))}); break;
+        case CASCADE: if (air.cascade) dot(air.cascade, m->at, m->size, whole, (unsigned char[]){240, 240, 240, 255}); break;
+        case FOAM: frame(air.foam, least(5, t / 8), 42, 64, m->at, 1.3f + t / 50, 200, 200, 200, 255 * (1 - t / 51)); break;
+        case SAND: if (air.sand) dot(air.sand, m->at, m->size, whole, (unsigned char[]){255, 255, 255, least(100, t)}); break;
+        case PUFF: if (air.puff) dot(air.puff, m->at, m->size * (1 + t / 12), whole, (unsigned char[]){190, 170, 150, (int)(110 * (1 - t / 51))}); break;
+        case BONE: frame(air.bones, m->turn / 2 % 12, 64, 85, m->at, m->size, 200, 200, 180, 255 * (1 - t / 181)); break;
         case DUST: if (air.dust) dot(air.dust, m->at, m->size * (1 + t / 60), whole, (unsigned char[]){142, 135, 130, (int)(128 * (1 - t / 121))}); break;
         }
     }
@@ -526,9 +562,11 @@ static float p_rise(void) {
     o->pos.value.y = -3 + 6 * sinf(1.5707963f * up);
     return 1;
 }
+static int in_haze;
 static MkObj* ghost(const char* name, float x, float y, float z, float turn) {
-    MkObj* o = load_arena_model(name, 0x3038);
+    MkObj* o = load_arena_model(name, in_haze ? 0x3039 : 0x3038);         /* arena.c fades the former into the fog */
     if (o == 0) return 0;
+    o->light_flags = 0;
     o->pos.value.x = x; o->pos.value.y = y; o->pos.value.z = z; o->ang.y = turn;
     o->flags.bit08_7 = 1; o->flags.airborne = 1; o->flags.angular_velocity_enabled = 1;      /* place and turn */
     insert_fgnd_mkobj(o);
@@ -981,6 +1019,389 @@ static void lavashrine(void) {
     air.lava = 1; air.bubbles = 90; start_air();
 }
 
+/* ---- people and things that move by themselves ---- */
+static const int as_people[19] = {17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0, 0};
+static AnimScript* clip_of(const char* name) {
+    char whole[32];
+    snprintf(whole, sizeof whole, "MOVES_%s", name);
+    return arena_block(whole, 0);
+}
+static MkObj* lit(MkObj* o) { if (o) o->light_flags = 1; return o; }        /* by the scenery's lamps */
+static AnimPdata* moves(MkObj* o, const char* how, const int* bones, float rate, float from) {
+    AnimScript* clip = o ? clip_of(how) : 0;
+    AnimPdata* a = clip ? animate_obj(o, clip, bones, 0, 0, rate, 0) : 0;
+    if (a) a->frame = from;
+    return a;
+}
+static MkSobj* only(MkObj* o) {       /* the one part of what has no more */
+    if (o == 0) return 0;
+    obj_create_sobjs(o);
+    RpAtomic* a = obj_get_1st_atomic(o);
+    return a ? MK_ATOMIC_PLUGIN(a)->sobj : 0;
+}
+static MkSobj* look(MkObj* o, float z) {
+    MkSobj* s = only(o);
+    if (s) s->z_offset = z;
+    return s;
+}
+static void lens_flare(Vec* sun, const LensFlareDefinition* rings, void* walls, int n) {
+    LensflarePdata* l = 0;
+    MkProc* p = _create_mkproc_generic_tinystack(0x3019, 0x20, lensflare_proc, sizeof *l, &l);
+    if (p == 0 || l == 0) return;
+    l->sun = sun; l->rings = rings; l->walls = walls; l->count = n;
+    mk_insert(&p->hdr, &place()->child_list);
+}
+static void* every_tick(float (*what)(void), unsigned int size) {
+    void* data = 0;
+    MkProc* p = _create_mkproc_generic_nostack(0x3022, 0x1C, what, size, &data);
+    if (p == 0 || data == 0) return 0;
+    memset((char*)data + sizeof(MkHdr), 0, size - sizeof(MkHdr));
+    mk_insert(&p->hdr, &place()->child_list);
+    return data;
+}
+typedef struct Wall { int id; float x, z, far; } Wall;
+static void hide_walls(const Wall* w, int n) {     /* those that come between the camera and the fighters */
+    g_game_info.wall_hider = 0;
+    bgnd_start_wall_hider(0);
+    if (g_game_info.wall_hider == 0) return;
+    g_game_info.wall_hider->hide_distance = 196;
+    for (int i = 0; i < n; i++) { bgnd_add_new_normal_check_for_hider(w[i].x, 0, w[i].z, w[i].far); bgnd_add_wall_to_hide(w[i].id); }
+}
+
+/* The Dragonfly flies: it is the mountains and clouds that go by, and they and the torches rise and fall with the beat of its wings. */
+typedef struct Flight { MkHdr hdr; AnimPdata* wings; unsigned int life; MkObj *hills[10], *torch[2], *bird; int beat, cried; } Flight;
+static const struct { int model; float x, y, z, turn; } hills[10] = {{7, 5200, -154, -20}, {9, 4500, -154, -650}, {6, 4600, -154, 550}, {9, 3450, -154, 650}, {6, 3450, -154, -550},
+    {3, 2650, -154, -193}, {5, 1150, -154, 0}, {4, 0, -254, 175}, {8, 0, -154, -1000}, {8, 2200, -154, 1000, 3.1415927f}};
+static float p_flight(void) {
+    Flight* f = (Flight*)apdata;
+    AnimPdata* w = f ? MK_HDR_LIVE(f->wings, f->life) : 0;
+    if (f == 0) return -1;
+    float now = w ? w->frame : f->beat, a = 0.0209440f * now - 2.35619f;
+    f->beat = (f->beat + 1) % 300;
+    for (int i = 0; i < 10; i++) if (f->hills[i]) {
+        Vec* at = &f->hills[i]->pos.value;
+        at->x += 0.75f; if (at->x > 2475) at->x -= 6000;
+        at->y = hills[i].y + 20 * sinf(a);
+    }
+    for (int i = 0; i < 2; i++) if (f->torch[i]) f->torch[i]->ang.z = 0.10472f * sinf(a);
+    if (f->bird) {
+        Vec* at = &f->bird->pos.value;
+        at->x += 1; at->y = 6 + 4 * sinf(a);
+        if (at->x > 300) { at->x -= 600; at->z = part() * 160 - 80; f->cried = 0; }
+        if (!f->cried && at->x > -20 && fabsf(at->z) < 20) { f->cried = 1; play(SURROUNDINGS_1, 0.24f); }
+    }
+    return 1;
+}
+static void dragonfly(void) {
+    static const Wall walls[16] = {{2, 1, 0, 0.75f}, {3, 0.866f, 0.5f, 0.6f}, {4, 0.707f, 0.707f, 0.6f}, {5, 0.5f, 0.866f, 0.6f}, {6, 0, 1, 0.75f}, {7, -0.5f, 0.866f, 0.6f}, {8, -0.707f, 0.707f, 0.6f}, {9, -0.866f, 0.5f, 0.6f},
+        {10, -1, 0, 0.75f}, {11, -0.866f, -0.5f, 0.6f}, {12, -0.707f, -0.707f, 0.6f}, {13, -0.5f, -0.866f, 0.6f}, {14, 0, -1, 0.75f}, {15, 0.5f, -0.866f, 0.6f}, {16, 0.707f, -0.707f, 0.6f}, {17, 0.866f, -0.5f, 0.6f}};
+    int wing_bones[51], smoke_bones[8] = {6, 1, 2, 3, 4, 5, 0, 0};
+    Flight* f = every_tick(p_flight, sizeof *f);
+    MkObj* o;
+    MkSobj* s;
+    wing_bones[0] = 49; for (int i = 1; i < 49; i++) wing_bones[i] = i; wing_bones[49] = wing_bones[50] = 0;
+    if (g_game_info.sky) { obj_create_sobjs(g_game_info.sky); look(g_game_info.sky, 3500); }
+    if ((o = ghost("WINGS", -0.5f, -2.95f, 0.05f, 0))) {
+        o->flags.scale_active = 1; o->scale = (Vec){1.435f, 1.435f, 1.435f};
+        AnimPdata* a = moves(o, "WINGSKELETON", wing_bones, 1, 0);
+        if (f && a) { f->wings = a; f->life = a->hdr.instance; }
+    }
+    NEARER(500, 1);
+    for (int i = 0; i < 10; i++) {
+        char name[16];
+        snprintf(name, sizeof name, "MOUNTAIN_%d", hills[i].model);
+        o = ghost(name, hills[i].x, hills[i].y, hills[i].z, hills[i].turn);
+        if (f) f->hills[i] = o;
+        if (o == 0) continue;
+        if (hills[i].model == 5) for (int k = 1; k < 4; k++) { if ((s = piece(o, k))) s->z_offset = k == 1 ? 3000 : k == 2 ? 2000 : 500; }
+        else look(o, 2500);
+    }
+    for (int i = 0; i < 2; i++) {
+        o = ghost(i ? "TORCH_1" : "TORCH_0", -18.5f, 8.3f, i ? 20 : -20, 0);
+        if (f) f->torch[i] = o;
+        if ((s = look(o, 200))) { s->flags.bit09_7 = 1; AniTextureControl* a = replace_sobj_texture_with_named_wiff(s, ART, "FIRE", "firetrail01"); if (a) set_ani_texture_framerate(a, 0.65f); }
+        o = ghost(i ? "SMOKE_1" : "SMOKE_0", -18.5f, 8.3f, i ? 20 : -20, 0);
+        moves(o, "SMOKEY", smoke_bones, 1, 275);
+        if ((s = look(o, 150))) { s->flags.bit09_7 = 1; AniTextureControl* a = replace_sobj_texture_with_named_wiff(s, ART, "FUMES", "smokey01"); if (a) set_ani_texture_framerate(a, 1); }
+    }
+    o = ghost("BIRD", 0, 6, 0, 0); morph(o, 0, "morph_0", 4, 0);
+    if (f) f->bird = o;
+    hide_walls(walls, 16);
+    g_game_info.section->secondary_music_id = 0x7DA0000 | SURROUNDINGS;
+    air.clouds = 1; air.cloud_wait = 1; start_air();
+}
+
+/* Drum Arena: thirteen who watch, each with one of the ways to sit, stand or walk; two who drum, and the big one, whose beats shake his drum. */
+typedef struct Watcher { MkHdr hdr; AnimPdata* a; unsigned int life; int pose; } Watcher;
+static const char* const ways[7] = {"P_CROWD4_B", "P_CROWD4_D", "P_CROWD4_E", "P_CROWD1_B", "P_CROWD2_C", "P_CROWD1_A", "P_CROWD5"};
+static AnimScript* way(int pose) { return clip_of(ways[pose == 2 ? 6 : pose * 3 + chance(3)]); }
+static float p_watcher(void) {
+    Watcher* w = (Watcher*)apdata;
+    AnimPdata* a = w ? MK_HDR_LIVE(w->a, w->life) : 0;
+    if (a == 0) return -1;
+    if (a->frame >= a->high_frame - 10) { transition_to_anim_script(a, way(w->pose), 1, 0.025f); a->step = 0.25f; }
+    return 1;
+}
+typedef struct Drummer { MkHdr hdr; AnimPdata* a; unsigned int life; int step, wait; float shake; } Drummer;
+static float p_drummer(void) {
+    /* which hand, how fast, and how long the sticks are then up */
+    static const struct { char right; float rate; int up; } beats[9] = {{1, 0.25f, 32}, {0, 0.25f, 1}, {1, 0.25f, 32}, {0, 0.75f, 0}, {1, 0.75f, 32}, {0, 0.25f, 32}, {1, 0.25f, 1}, {0, 0.25f, 32}, {1, 0.25f, 32}};
+    enum { DOWN, BACK, UP };
+    Drummer* d = (Drummer*)apdata;
+    AnimPdata* a = d ? MK_HDR_LIVE(d->a, d->life) : 0;
+    MkSobj* drum = piece(place(), 20);
+    if (a == 0) return -1;
+    if (drum) { drum->flags.pos_enabled = 1; drum->pos.y += -d->shake; d->shake = fabsf(d->shake) < 0.002f ? 0 : d->shake * -0.9f; drum->pos.y += d->shake; }
+    int beat = d->step / 3 % 9, what = d->step % 3;
+    if (what == DOWN && a->frame >= 4) {
+        if (drum) drum->pos.y -= d->shake;
+        d->shake = 0.1f; if (drum) drum->pos.y += d->shake;
+        air.puffs = 20; d->step++;
+    } else if (what == BACK && a->frame >= a->high_frame - 1) {
+        d->step++; d->wait = beats[beat].up;
+        if (d->wait) { transition_to_anim_script(a, clip_of("DRUM1_LOOP"), 1, 0.33f); a->step = 0.25f; }
+    } else if (what == UP && d->wait-- <= 0) {
+        d->step++; beat = d->step / 3 % 9;
+        transition_to_anim_script(a, clip_of(beats[beat].right ? "DRUM1_RHAND" : "DRUM1_LHAND"), 1, 0.33f); a->step = beats[beat].rate;
+    }
+    return 1;
+}
+static void near_one(MkObj* o, float wide) {
+    BackgroundDangerZone* z = o ? add_background_danger_zone(only(o)->atomic, 1, 1) : 0;
+    if (z) set_danger_zone_properties(z, wide, 0);
+}
+static void drum_arena(void) {
+    static const struct { char model, pose; float x, y, z, turn; } people[13] = {{0, 1, -12.13f, 0, 13.94f, 2.0944f}, {1, 2, -12, 0, 8.02f, 2.0944f}, {0, 1, -3.92f, 0, 15.6f, 3.14159f}, {1, 1, -2.89f, 0, 15.57f, 3.14159f},
+        {0, 0, 3.8f, 0, 16.01f, 3.14159f}, {1, 0, 4.8f, 0, 15.94f, 3.14159f}, {1, 0, 3.4f, 1.75f, 18.05f, 3.14159f}, {0, 0, -2.34f, 1.75f, 18.72f, 3.14159f}, {1, 1, 2.25f, 0, 16.2f, 3.14159f}, {0, 0, -0.4f, 0.8f, 16.9f, 3.14159f},
+        {0, 1, 1.42f, 2.67f, 19.08f, 3.14159f}, {0, 1, 6.41f, 1.75f, 18.2f, 3.14159f}, {0, 1, 7.3f, 0.04f, 15.47f, 3.14159f}};
+    static const Wall walls[7] = {{14, 0.5f, 0.86f, 0.5f}, {11, -0.28f, 0.96f, 0.5f}, {12, -0.94f, -0.34f, 0.53f}, {40, -0.866f, 0.5f, 0.707f}, {41, -0.98f, -0.208f, 0.707f}, {20, 1, 0, 0.5f}, {13, 0, -1, 0.5f}};
+    static Vec sun = {-1166.3f, 703.9f, -1773.6f};
+    static const LensFlareDefinition rings[] = {{-0.65f, "FLARE_2"}, {-0.5f, "FLARE_1"}, {-0.35f, "FLARE_0"}, {-0.08f, "FLARE_6"}, {0.19f, "FLARE_6"}, {0.5f, "FLARE_3"}, {0.75f, "FLARE_4"}, {1, "FLARE_5"}, {0, 0}};
+    MkObj* o;
+    people_in_scenery();
+    look(ghost("HILL_0", 980, 150, 0, -0.13f), 2500); look(ghost("HILL_1", 1431.5f, 408, -770, 0.26f), 5000);
+    morph(lit(ghost("BANNER_0", -8.931f, 4.488f, -7.9f, 6.155f)), 0, "morph_0", 25, 0); morph(lit(ghost("BANNER_1", 4.85f, 4.478f, -12.175f, 0.05f)), 0, "morph_1", 24, 0);
+    morph(lit(ghost("TARP_0", 4.74f, 5.569f, 16.87f, 0)), 0, "morph_2", 10, 0); morph(lit(ghost("TARP_1", -3, 5.56f, 17.56f, 0)), 0, "morph_3", 11, 0);
+    hide_walls(walls, 7);
+    initialize_background_danger_zones();
+    for (int i = 0; i < 13; i++) {
+        o = lit(ghost(people[i].model ? "PEASANT_1" : "PEASANT_0", people[i].x, people[i].y, people[i].z, people[i].turn));
+        AnimScript* clip = way(people[i].pose);
+        AnimPdata* a = o && clip ? animate_obj(o, clip, as_people, 0, 0, 0.25f, 0) : 0;
+        if (a == 0) continue;
+        a->frame = chance(20);
+        Watcher* w = every_tick(p_watcher, sizeof *w);
+        if (w) { w->a = a; w->life = a->hdr.instance; w->pose = people[i].pose; }
+    }
+    for (int i = 0; i < 2; i++) { o = lit(i ? ghost("DRUMMER", 13.05f, 0.6f, 6.8f, 1.4f) : ghost("DRUMMER", 13, 0.6f, -8.75f, 2.2f)); moves(o, "DRUM2_A", as_people, 1, i); near_one(o, 2); }
+    if ((o = lit(ghost("DRUMMER", -14.5f, 0, 0, 1.5708f)))) {
+        o->flags.scale_active = 1; o->scale = (Vec){2.15f, 2.15f, 2.15f};
+        AnimPdata* a = moves(o, "DRUM1_RHAND", as_people, 0.25f, 0);
+        Drummer* d = a ? every_tick(p_drummer, sizeof *d) : 0;
+        if (d) { d->a = a; d->life = a->hdr.instance; }
+        near_one(o, 2);
+    }
+    lens_flare(&sun, rings, 0, 0);
+    g_game_info.section->secondary_music_id = 0x7DA0000 | SURROUNDINGS;
+    air.sands = 1; start_air();
+}
+
+/* Lung Hai Temple stands on a boat on a great beast's back, so the sky and all around tilt, slowly; four row it. */
+typedef struct Beast { MkHdr hdr; MkObj* around; float a, b; int down_a, down_b, now; float before[50][2]; } Beast;
+static void tilt(float* a, int* down, float most) {
+    float by = 0.0006f * (most - fabsf(*a)) / most;
+    if (by < 0.00006f) by = 0.00006f;
+    if (*a > most) *down = 1; else if (*a < -most) *down = 0;
+    *a += *down ? -by : by;
+}
+static float p_beast(void) {
+    Beast* b = (Beast*)apdata;
+    if (b == 0) return -1;
+    MkObj* sky = g_game_info.sky;
+    b->before[b->now][0] = b->a; b->before[b->now][1] = b->b;
+    tilt(&b->a, &b->down_a, 0.05f); tilt(&b->b, &b->down_b, 0.04f);
+    if (b->around) { b->around->ang.z = b->a; b->around->ang.x = b->b; }
+    int then = (b->now + 20) % 50;          /* the sky a little later */
+    if (sky) { sky->ang.z = b->before[then][0]; sky->ang.x = b->before[then][1]; }
+    b->now = (b->now + 1) % 50;
+    return 1;
+}
+static void sb_center(void) {
+    static const char* const fires[3] = {"sb_fire_ph_A", "sb_fire_ph_B", "sb_fire_ph_C"};
+    static const float rowers[4][3] = {{12, 12, 0.78f}, {-12, 12, 5.495f}, {-12, -12, -2.35f}, {12, -12, 2.35f}};
+    static const struct { int id, table, keys, how; } shapes[6] = {{6, 0, 25, 0}, {7, 1, 24, 0}, {4, 2, 64, 2}, {9, 2, 64, 2}, {10, 2, 64, 2}, {2, 3, 5, 2}};
+    static const float back[8][2] = {{4, 100}, {8, 750}, {30, 500}, {31, 750}, {32, 1000}, {9, 50}, {10, 50}};
+    Beast* b = every_tick(p_beast, sizeof *b);
+    people_in_scenery();
+    MkObj* o = lit(ghost("OUTSIDE", 0, 0, 0, 0));
+    MkSobj* s;
+    if (g_game_info.sky) { obj_create_sobjs(g_game_info.sky); look(g_game_info.sky, 3000); g_game_info.sky->flags.airborne = 1; g_game_info.sky->flags.angular_velocity_enabled = 1; }
+    if (o) {
+        obj_create_sobjs(o);
+        for (int i = 0; i < 7; i++) if ((s = piece(o, (int)back[i][0]))) { s->z_offset = back[i][1]; if (i > 4) s->flags.bit08_0 = 0; }
+        if ((s = piece(o, 5))) hide_sobj(s);
+        start_sobj_uv_scroll(o, 4, 0, 0.000625f, 0, 0);
+        for (int i = 0; i < 6; i++) { char name[12]; snprintf(name, sizeof name, "morph_%d", shapes[i].table); morph(o, shapes[i].id, name, shapes[i].keys, shapes[i].how); }
+        if ((s = piece(o, 1))) for (int i = 0; i < 3; i++) {
+            AniTextureControl* a = replace_sobj_texture_with_named_wiff(s, ART, "FLAMES", fires[i]);
+            if (a) { set_ani_texture_frame(a, a->numframes / 3 * i); set_ani_texture_framerate(a, 0.45f + 0.05f * i); }
+        }
+    }
+    if (b) b->around = o;
+    initialize_background_danger_zones();
+    for (int i = 1; i < 9; i++) if ((s = piece(place(), i))) { s->z_offset = -50; danger(i, 1.5f); }
+    for (int i = 0; i < 4; i++) {
+        o = lit(ghost("ROWER", rowers[i][0], 0.25f, rowers[i][1], rowers[i][2]));
+        if (o == 0) continue;
+        o->flags.scale_active = 1; o->scale = (Vec){1.3f, 1.3f, 1.3f};
+        moves(o, "ROWING", as_people, 0.5f, i);
+    }
+    air.rains = chance(4) != 0 && !getenv("MKD_DRY");
+    if (air.rains) g_game_info.section->secondary_music_id = 0x7DA0000 | SURROUNDINGS;
+    air.cascades = 1; start_air();
+}
+
+/* Sarna Ruins: a tornado goes by behind them and comes again; sand blows, and a dust devil gets up now here, now there. */
+extern void morph_begin(struct MorphState* shape, MorphScript* script, unsigned int how);     /* game/src/runtime/mk_anim.c */
+extern int morph_over(struct MorphState* shape);
+typedef struct Storm { MkHdr hdr; MkObj *tornado, *foot, *low, *top; struct MorphState *shape_low, *shape_top; int leg, wait, act, left, spot; } Storm;
+static float p_storm(void) {
+    static const float path[4][2] = {{-50, -45}, {-20, -45}, {-8, -37}, {75, -37}};
+    static const struct { float x, z, vx, vz; int ticks; } spots[2] = {{18.96f, 2.99f, 0.015f, 0.015f, 300}, {19.45f, 19.71f, 0, -0.02f, 180}};
+    static MorphScript acts[5];         /* its top gets up, turns and falls, its foot gets up and falls */
+    static const char keys[5] = {3, 1, 3, 1, 1};
+    enum { TOP_UP, TOP_ON, TOP_DOWN, LOW_UP, LOW_DOWN };
+    Storm* t = (Storm*)apdata;
+    if (t == 0) return -1;
+    if (t->tornado) {
+        Vec* at = &t->tornado->pos.value;
+        if (t->wait > 0) { if (--t->wait == 0) { at->x = path[0][0]; at->z = path[0][1]; t->leg = 1; } }
+        else {
+            float dx = path[t->leg][0] - at->x, dz = path[t->leg][1] - at->z, l = sqrtf(dx * dx + dz * dz);
+            if (l > 0.05f) { at->x += dx / l * 0.05f; at->z += dz / l * 0.05f; }
+            else if (++t->leg == 4) t->wait = 60;
+        }
+        t->tornado->flags.hidden = t->wait > 0;
+        if (t->foot) { t->foot->flags.hidden = t->wait > 0; get_bone_world_pos(t->tornado, 6, &t->foot->pos.value); }
+    }
+    if (t->shape_low == 0 || t->shape_top == 0) return 1;
+    for (int i = 0; i < 5; i++) { char name[12]; snprintf(name, sizeof name, "morph_%d", 2 + i); acts[i].frame_count = keys[i]; acts[i].frame_table = get_data_table_by_name(name); if (acts[i].frame_table == 0) return 1; }
+    for (int i = 0; i < 2; i++) { MkObj* o = i ? t->low : t->top; o->pos.value.x += spots[t->spot].vx; o->pos.value.z += spots[t->spot].vz; }
+    if (t->act == 0) {
+        t->spot = chance(2); t->act = 1;
+        for (int i = 0; i < 2; i++) { MkObj* o = i ? t->low : t->top; o->pos.value = (Vec){spots[t->spot].x, i ? 1.25f : 1, spots[t->spot].z}; o->ang.y = 4.7124f; }
+        morph_begin(t->shape_low, &acts[LOW_UP], 3);
+        morph_begin(t->shape_top, &acts[TOP_UP], 3);
+    } else if (t->act == 1) {
+        if (!morph_over(t->shape_top)) return 1;
+        morph_begin(t->shape_top, &acts[TOP_ON], 2);
+        t->left = spots[t->spot].ticks; t->act = 2;
+    } else if (t->act == 2) {
+        if (t->left-- > 0) return 1;
+        morph_begin(t->shape_low, &acts[LOW_DOWN], 3);
+        morph_begin(t->shape_top, &acts[TOP_DOWN], 3);
+        t->act = 3;
+    } else if (morph_over(t->shape_top)) t->act = 0;
+    return 1;
+}
+static MkObj* blows(const char* name, float x, float y, float z, float nearer, float u, float v) {
+    MkObj* o = ghost(name, x, y, z, 0);
+    MkSobj* s = look(o, nearer);
+    if (s == 0) return 0;
+    s->flags.bit09_7 = 1; start_sobj_uv_scroll(o, s->id_flags & 0xFFF, u, v, 0, 0);
+    return o;
+}
+static void temple(void) {
+    static const Wall walls[4] = {{1, 0, 1, 0.75f}, {2, 0, -1, 0.75f}, {3, 1, 0, 0.75f}, {4, 1, 0, 0.75f}};
+    static const int funnel[10] = {1, 2, 3, 4, 5, 6, 7, 8, 0, 0}, sand[8] = {7, 1, 2, 3, 4, 5, 6, 0};
+    static Vec sun = {-250, 56, 66};
+    static const LensFlareDefinition rings[] = {{-0.65f, "FLARE_2"}, {-0.5f, "FLARE_1"}, {-0.35f, "FLARE_0"}, {-0.08f, "FLARE_6"}, {0.19f, "FLARE_6"}, {0.5f, "FLARE_3"}, {0.75f, "FLARE_4"}, {1, "FLARE_5"}, {0, 0}};
+    static struct { int across; float at; Vec from, to; } ruins[3] = {{0, -15, {-15, 0, -2.8f}, {-15, 8, 2.8f}}, {0, -39.8f, {-39.8f, 0, 0.1f}, {-39.8f, 12, 9}}, {0, -39.8f, {-39.8f, 10, 1.6f}, {-39.8f, 14, 7.5f}}};
+    Storm* t = every_tick(p_storm, sizeof *t);
+    MkObj *tornado = blows("TORNADO", -50, 64, -45, 700, -0.016f, 0.08f), *foot = blows("TORNADO_FOOT", 0, 0, 0, 680, -0.012f, 0);
+    if (g_game_info.sky) { obj_create_sobjs(g_game_info.sky); look(g_game_info.sky, 1500); }
+    moves(tornado, "TORNADO", funnel, 0.5f, 0);
+    blows("SAND_0", 0, 0, 0, -400, -0.016f, 0); blows("SAND_1", 0, 0, 0, 1000, -0.016f, 0); blows("SAND_3", 0, 0, 0, 0, -0.016f, 0);
+    moves(blows("SAND_2", -26.6f, 3.356f, 0, -3000, -0.012f, 0), "SANDBLO8", sand, 1, 0);
+    MkObj* face = ghost("FACE", 0, 0, 0, 0);
+    look(face, 500); morph(face, 0, "morph_0", 12, 2);
+    MkObj *top = blows("DEVIL_TOP", 0, 0, 0, 500, -0.016f, 0.02f), *low = blows("DEVIL_LOW", 0, 0, 0, 490, -0.016f, 0);
+    if (t) {
+        t->tornado = tornado; t->foot = foot; t->leg = 1; t->top = top; t->low = low;
+        t->shape_top = top ? morph(top, 0, "morph_1", 7, 0) : 0; t->shape_low = low ? morph(low, 0, "morph_5", 1, 3) : 0;
+    }
+    hide_walls(walls, 4);
+    lens_flare(&sun, rings, ruins, 3);
+    g_game_info.section->secondary_music_id = 0x7DA0000 | SURROUNDINGS;
+}
+
+/* Moloch's Lair: its four columns break when somebody is thrown at them, and the skull on top falls off. */
+static const float columns[4][2] = {{4, -4}, {-4, -4}, {-4, 4}, {4, 4}};
+static float p_skull(void) {
+    Fall* f = (Fall*)apdata;
+    MkSobj* s = f ? piece(place(), f->id + 8) : 0;
+    if (s == 0) return -1;
+    s->pos_vel.y -= 0.004f;
+    if (s->pos.y > 1) return 1;
+    hide_sobj(s);
+    s->flags.pos_vel_enabled = s->flags.angular_velocity_enabled = 0;
+    play(SURROUNDINGS, 0.4f);
+    burst(&s->pos, f->push, 0.5f);
+    for (int i = 0; i < 40; i++) {
+        Mote* m = mote(BONE, s->pos.x + part() * 0.6f - 0.3f, s->pos.y + part() * 0.6f - 0.3f, s->pos.z + part() * 0.6f - 0.3f, f->push[0] * 0.03f + part() * 0.1f - 0.05f, part() * 0.12f, f->push[2] * 0.03f + part() * 0.1f - 0.05f);
+        if (m) { m->size = 0.1f + part() * 0.15f; m->turn = chance(24); }
+    }
+    return -1;
+}
+static int column_hit(BgndObstacleEventData* e) {
+    int n = (int)e->event_id - 61, state = e->player_pdata ? e->player_pdata->state : 0;
+    if (n < 0 || n > 3 || e->impact_vector == 0) return 0;
+    if (e->flag_bits.player_side && state != 0x602 && state != 0x609) return 0;       /* only walked into */
+    MkSobj *s = piece(place(), 37 + n), *stump = piece(place(), 41 + n), *skull = piece(place(), 45 + n);
+    float x = e->impact_vector->x, z = e->impact_vector->z, l = sqrtf(x * x + z * z);
+    Fall* f = 0;
+    if (!shown(s) || skull == 0) return 0;
+    if (l > 0) { x /= l; z /= l; }
+    if (e->flag_bits.player_side) { x = -x; z = -z; }
+    float push[3] = {x, 0, z};
+    hide_sobj(s); toggle_danger_zone(n);
+    play(SURROUNDINGS, 0.4f);
+    burst(&(Vec){columns[n][0], 1.88f, columns[n][1]}, push, 1);
+    if (stump) unhide_sobj(stump);
+    unhide_sobj(skull);
+    skull->flags.pos_vel_enabled = 1; skull->flags.angular_velocity_enabled = 1;
+    skull->pos_vel = (Vec){x * 0.05f, 0.05f, z * 0.05f}; skull->ang_vel = (Vec){z * 0.05f, 0, -x * 0.05f};
+    MkProc* p = _create_mkproc_generic_nostack(0x3054, 0x1B, p_skull, sizeof *f, &f);
+    if (p && f) { f->id = 37 + n; memcpy(f->push, push, sizeof push); mk_insert(&p->hdr, &place()->child_list); }
+    PlyrPdata* he = e->player_pdata ? e->player_pdata->his_plyr_pdata : 0;
+    if (!e->flag_bits.player_side && he && e->player_pdata->his_obj && he->state & 0x1000) {      /* who is thrown about right next to it falls */
+        float dx = columns[n][0] - e->player_pdata->his_obj->pos.value.x, dz = columns[n][1] - e->player_pdata->his_obj->pos.value.z;
+        if (dx * dx + dz * dz < 5.94579f) reaction_xfer_him(0xE3, 0.05f, 2);
+    }
+    return 1;
+}
+static void molochlair(void) {
+    static const char from[11] = {0, 8, 4, 12, 0, 8, 4, 12, 0, 8, 4};
+    static const Wall walls[27] = {{1, 0.55f, 0.83f, 0.75f}, {2, 0.98f, 0.2f, 0.75f}, {3, 0.55f, -0.83f, 0.75f}, {4, -0.55f, -0.83f, 0.75f}, {5, -0.98f, 0.2f, 0.75f}, {6, -0.55f, 0.83f, 0.75f}, {7, 0, -1, 0.75f}, {8, 0, -1, 0.75f}, {9, 0, -1, 0.75f},
+        {10, 0, -1, 0.75f}, {11, 0, -1, 0.75f}, {14, -0.92f, -0.38f, 0.75f}, {15, 0.92f, -0.38f, 0.75f}, {20, 0, 1, 0.5f}, {21, 0, 1, 0.75f}, {22, -0.55f, 0.83f, 0.75f}, {23, -0.83f, 0.55f, 0.75f}, {24, -0.98f, 0.2f, 0.75f},
+        {25, -0.92f, -0.38f, 0.75f}, {26, -0.55f, -0.83f, 0.75f}, {27, 0, -1, 0.5f}, {28, 0, -1, 0.75f}, {29, 0.55f, -0.83f, 0.75f}, {30, 0.92f, -0.38f, 0.75f}, {31, 0.98f, 0.2f, 0.75f}, {32, 0.83f, 0.55f, 0.75f}, {33, 0.55f, 0.83f, 0.75f}};
+    MkSobj* s;
+    for (int i = 0; i < 11; i++) if ((s = piece(place(), 1 + i))) {
+        AniTextureControl* a = replace_sobj_texture_with_named_wiff(s, ART, "FLAMES", s->atomic->geometry->matList.materials[0]->texture->name);
+        if (a) { set_ani_texture_frame(a, from[i]); set_ani_texture_framerate(a, 0.5f); }
+        s->flags.bit09_5 = 1;
+    }
+    if ((s = piece(place(), 12))) s->flags.bit09_7 = 1;
+    initialize_background_danger_zones();
+    for (int i = 0; i < 4; i++) {
+        if ((s = piece(place(), 37 + i))) { s->z_offset = -50; danger(37 + i, 1.5f); }
+        for (int part = 41; part < 49; part += 4) if ((s = piece(place(), part + i))) { s->z_offset = -50; hide_sobj(s); }
+    }
+    hide_walls(walls, 27);
+    set_arena_obstacle_callback(column_hit);
+    start_air();
+}
+
 static const struct { const char *file, *art, *name; void (*start)(void); } stages[STAGES] = {
     {"da_cruins.ssf", "DA_CRUINS", "HOUSE OF PEKARA", cruins},
     {"da_canvastraining.ssf", "DA_CANVASTRAINING", "WU SHI ACADEMY", canvastraining},
@@ -990,7 +1411,12 @@ static const struct { const char *file, *art, *name; void (*start)(void); } stag
     {"da_ship.ssf", "DA_SHIP", "NETHERSHIP", ship},
     {"da_acidbath.ssf", "DA_ACIDBATH", "ACID BATH", acidbath},
     {"da_icepalace.ssf", "DA_ICEPALACE", "LIN KUEI TEMPLE", icepalace},
-    {"da_lavashrine.ssf", "DA_LAVASHRINE", "LAVA SHRINE", lavashrine}};
+    {"da_lavashrine.ssf", "DA_LAVASHRINE", "LAVA SHRINE", lavashrine},
+    {"da_dragonfly.ssf", "DA_DRAGONFLY", "DRAGONFLY", dragonfly},
+    {"da_drum_arena.ssf", "DA_DRUM_ARENA", "DRUM ARENA", drum_arena},
+    {"da_sb_center.ssf", "DA_SB_CENTER", "LUNG HAI TEMPLE", sb_center},
+    {"da_temple.ssf", "DA_TEMPLE", "SARNA RUINS", temple},
+    {"da_molochlair.ssf", "DA_MOLOCHLAIR", "MOLOCH'S LAIR", molochlair}};
 
 int stages_to_choose(void) {
     static int there = -1;
@@ -1073,6 +1499,7 @@ void stage_begin(const char* art) {
         response.callback = 0;
         mslBankLoadAsync(0, 0, file, &response); bank = response.status ? 0 : response.result;
         g_game_info.section->secondary_music_id = -1;
+        in_haze = i > 8;
         stages[i].start();
         obj_create_sobjs(place());
         RpClumpForAllAtomics(place()->clumps[0], first_ground, 0);
