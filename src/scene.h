@@ -82,8 +82,9 @@ void sprite_pixels(int which, const unsigned char* pixels, int width, int height
 void sprites_gather(void);
 void sprites_behind(void);
 void screen_shape(float wide_over_high);
-enum { TOUCH_MENU, TOUCH_FIGHT, TOUCH_PUZZLE, TOUCH_KONQUEST, TOUCH_CHESS };
+enum { TOUCH_MENU, TOUCH_FIGHT, TOUCH_PUZZLE, TOUCH_KONQUEST, TOUCH_CHESS, TOUCH_TALK, TOUCH_WATCH };      /* the last two: somebody speaks, a finishing move is shown */
 int touch_layout(void);                     /* fight.c: what buttons there are to touch now */
+int touch_skips(void);                      /* in a talk: the main button ends it now */
 int weapon_near(void);                      /* player 1 stands by a weapon that can be picked up */
 void screen_touch(int on);                  /* there are buttons to touch in the lower corners */
 void menus_fill(int on);
@@ -162,7 +163,8 @@ int pointer_pad(void);              /* whose controller that is */
 int pointer_wanted(void);           /* there is something to point at now */
 int pointer_page(float* x, float* y, int* click, int* back);     /* for a page of our own, in the menus' 640 by 480: whether it moved, and a click or a step back since this was last asked */
 int pointer_at(float* x, float* y); /* its place in the picture; whether it moved or was clicked since this was last asked */
-void native_asks(int how);          /* each step by a part of the game that waits for a button: 0 any click is the main button, 1 walking in the Krypt, 2 only its signs */
+void native_asks(int how);          /* each step by a part of the game that waits for a button: 0 any click is the main button, 1 walking in the Krypt, 2 only its signs, 3 as 0, and going back means nothing */
+int pointer_no_back(void);          /* that 3 */
 void native_button(int x, int y, int w, int h, int id);     /* and where its signs are, from the bottom of the screen, with the button's number */
 void native_board(int button);      /* by the chess board, which moves its own cursor: the button a click there is, or 0 */
 int view_point(const float at[3], float* x, float* y);      /* where a place in the arena is in the picture, 0 to 1; 0 if it is behind */

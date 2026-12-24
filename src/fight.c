@@ -9,6 +9,8 @@
 #include <strings.h>
 #include "game/game_info.h"
 #include "game/controller.h"
+#include "game/konquest.h"
+#include "game/konquest_pdata.h"
 #include "game/plyr.h"
 #include "game/moves.h"
 #include "game/bgnd_item.h"
@@ -83,13 +85,30 @@ static void walk_with(GcPadSlot* pad, int which) {
     pad->stick_axis_3 = at[0][0]; pad->stick_axis_2 = at[0][1]; pad->stick_axis_1 = at[1][0]; pad->stick_axis_0 = at[1][1];
 }
 int fight_paused(void) { return find_mkproc_pid(0x208B) != 0; }
+/* Whether somebody in Konquest speaks or a scene is played: 0 no, 1 yes, 2 and it can be skipped */
+enum { FREE_MODE_TALK = 1, FREE_MODE_STORY = 3, SCENE = 0x16, SPEECH = 0xA012, SKIP_SCENE = 0x901A };
+static int talk(int state) {
+    if (flow_place() != PLACE_KONQUEST || konquest_pdata == 0 || fight_paused()) return 0;
+    int mode = get_konquest_game_mode();
+    if (mode == FREE_MODE_STORY && konquest_pdata->region_index == 0) return 2;     /* what comes before the first realm */
+    if (pointer_wanted()) return 0;
+    if (state == SCENE) return find_mkproc_pid(SKIP_SCENE) ? 2 : 1;
+    if (mode == FREE_MODE_TALK) return 2;
+    return find_mkproc_pid(SPEECH) && g_game_info.flag_bits.controllers_disabled;
+}
+int touch_skips(void) { extern int get_game_state(void); return talk(get_game_state()) == 2; }
+static int finishing_move(void) {
+    extern int f_fatality_was_done, round_winner;
+    return (f_fatality_was_done && round_winner) || g_game_info.flag_bits.level_fatality_active;
+}
 int touch_layout(void) {
     extern int get_game_state(void);
     int state = get_game_state();
     if (flow_place() == PLACE_CHESS) return TOUCH_CHESS;
+    if (talk(state)) return TOUCH_TALK;
     if (pointer_wanted() && (flow_place() != PLACE_MENU || state != 7 || fight_paused())) return TOUCH_MENU;      /* a fight from the command line has no place */
-    if (flow_is_puzzle()) return TOUCH_PUZZLE;
-    return flow_place() == PLACE_KONQUEST && state >= 0x13 && state <= 0x15 ? TOUCH_KONQUEST : TOUCH_FIGHT;
+    if (flow_is_puzzle()) { extern int native_puzzle_finish; return native_puzzle_finish ? TOUCH_WATCH : TOUCH_PUZZLE; }
+    return flow_place() == PLACE_KONQUEST && state >= 0x13 && state <= 0x15 ? TOUCH_KONQUEST : finishing_move() ? TOUCH_WATCH : TOUCH_FIGHT;
 }
 int weapon_near(void) {
     extern int native_weapon_near(PlyrInfo* player);

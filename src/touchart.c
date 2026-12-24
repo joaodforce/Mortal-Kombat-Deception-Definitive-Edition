@@ -8,7 +8,7 @@
 
 enum { ACROSS = 6, CELL = 152 };        /* points; the stick is the largest */
 static const float radius[SIGNS] = {[SIGN_STICK] = 72, [SIGN_KNOB] = 32, [SIGN_1] = 29, [SIGN_2] = 29, [SIGN_3] = 29, [SIGN_4] = 29, [SIGN_BLOCK] = 33, [SIGN_STYLE] = 26,
-    [SIGN_THROW] = 26, [SIGN_PICK_UP] = 26, [SIGN_PAUSE] = 17, [SIGN_BACK] = 17, [SIGN_RUN] = 33, [SIGN_MAP] = 26};
+    [SIGN_THROW] = 26, [SIGN_PICK_UP] = 26, [SIGN_PAUSE] = 17, [SIGN_BACK] = 17, [SIGN_RUN] = 33, [SIGN_MAP] = 26, [SIGN_SKIP] = 26};
 enum { DOWN = (2 * SIGNS + ACROSS - 1) / ACROSS };
 
 void touch_part(int sign, int pressed, float part[4]) {
@@ -34,7 +34,7 @@ static void words(CGContextRef c, const char* text, float x, float y, float size
 }
 
 unsigned char* touch_picture(float dots, int* w, int* h) {
-    static const char* const said[SIGNS] = {[SIGN_BLOCK] = "BLOCK", [SIGN_STYLE] = "STYLE", [SIGN_THROW] = "THROW", [SIGN_PICK_UP] = "PICK", [SIGN_RUN] = "RUN", [SIGN_MAP] = "MAP"};
+    static const char* const said[SIGNS] = {[SIGN_BLOCK] = "BLOCK", [SIGN_STYLE] = "STYLE", [SIGN_THROW] = "THROW", [SIGN_PICK_UP] = "PICK", [SIGN_RUN] = "RUN", [SIGN_MAP] = "MAP", [SIGN_SKIP] = "SKIP"};
     *w = (int)(ACROSS * CELL * dots); *h = (int)(DOWN * CELL * dots);
     unsigned char* pixels = calloc(*w * *h, 4);
     CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();

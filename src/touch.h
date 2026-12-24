@@ -14,7 +14,7 @@ void touch_pretend(const char* list, int tick);      /* for tests */
 int touch_shown(void);                              /* the buttons are there */
 int touch_signs(TouchSign* to, int most);
 /* touchart.c: all signs in one picture, dots for each point; the caller frees it */
-enum { SIGN_STICK, SIGN_KNOB, SIGN_1, SIGN_2, SIGN_3, SIGN_4, SIGN_BLOCK, SIGN_STYLE, SIGN_THROW, SIGN_PICK_UP, SIGN_PAUSE, SIGN_BACK, SIGN_RUN, SIGN_MAP, SIGNS };
+enum { SIGN_STICK, SIGN_KNOB, SIGN_1, SIGN_2, SIGN_3, SIGN_4, SIGN_BLOCK, SIGN_STYLE, SIGN_THROW, SIGN_PICK_UP, SIGN_PAUSE, SIGN_BACK, SIGN_RUN, SIGN_MAP, SIGN_SKIP, SIGNS };
 unsigned char* touch_picture(float dots, int* w, int* h);
 void touch_part(int sign, int pressed, float part[4]);
 #else

@@ -11,9 +11,9 @@ typedef struct Button { int sign; unsigned int bit; float x, y, r; } Button;
 
 static Finger fingers[FINGERS];
 static float width = 1, height = 1, safe[4];       /* the window, and what its corners and the camera leave free: left, top, right, below */
-static int layout, shown, was_layout = -1, menu_shown;
+static int layout, shown, skips, was_layout = -1, menu_shown;
 static unsigned int tapped;             /* pressed since the last step, however briefly */
-static bool running;
+static bool running, was_shown;        /* was_shown: no gamepad was there when the buttons were last wanted */
 static int weapon_for;                  /* steps for which picking up is still offered, so that the button does not flicker at the edge */
 static float owed[2];                   /* how far the camera still has to follow the finger */
 static float stick_at[2];               /* the middle of the stick; in Konquest it is where the thumb comes down */
@@ -26,7 +26,8 @@ static int buttons(Button* b) {
     float right = width - SDL_max(safe[2] - 23, 16), below = height - (height > 600 ? 60 : 17);
     float x = right - 134, y = below - 98, gap = 55;
     int n = 0;
-    if (!shown) return 0;
+    if (skips) b[n++] = (Button){SIGN_SKIP, PAD_3, width - SDL_max(safe[2], 16) - SMALL, SDL_max(safe[1], 16) + SMALL, SMALL};
+    if (!shown) return n;
     b[n++] = (Button){SIGN_1, PAD_1, x - gap, y, LARGE}; b[n++] = (Button){SIGN_3, PAD_3, x, y + gap, LARGE}; b[n++] = (Button){SIGN_4, PAD_4, x + gap, y, LARGE};
     if (layout == TOUCH_PUZZLE) return n;
     b[n++] = (Button){SIGN_2, PAD_2, x, y - gap, LARGE};
@@ -92,12 +93,12 @@ static void down(Finger* f) {
         f->use = ON_MENU; wheel_way = 0;
         return;
     }
-    if (!shown) { f->use = FREE; return; }
     if (button_under(f) >= 0) {
         f->use = ON_BUTTONS; enter(f);
         if (f->button == SIGN_RUN) running = !running;
         return;
     }
+    if (!shown) { f->use = FREE; return; }
     bool taken = false;
     for (int i = 0; i < FINGERS; i++) taken |= fingers[i].use == ON_STICK;
     if (!taken && f->x < width * 0.36f && f->y > height * 0.3f) {
@@ -157,13 +158,15 @@ void touch_step(int gamepad) {
     measure(SDL_GetKeyboardFocus());
     layout = touch_layout();
     weapon_for = layout != TOUCH_FIGHT ? 0 : weapon_near() ? 20 : SDL_max(weapon_for - 1, 0);
-    menu_shown = (layout == TOUCH_MENU || layout == TOUCH_CHESS) && flow_place() != PLACE_TITLE && flow_place() != PLACE_KRYPT;      /* that has its own sign for it */
+    menu_shown = (layout == TOUCH_MENU || layout == TOUCH_CHESS) && flow_place() != PLACE_TITLE && flow_place() != PLACE_KRYPT && !pointer_no_back();      /* the Krypt has its own sign for it */
     shown = !gamepad && (layout == TOUCH_FIGHT || layout == TOUCH_PUZZLE || layout == TOUCH_KONQUEST);
+    if (gamepad) was_shown = false; else if (shown) was_shown = true;
+    skips = !gamepad && layout == TOUCH_TALK && touch_skips();
     if (layout == was_layout) return;
     was_layout = layout;       /* a finger that is still down from before does nothing here */
     for (int i = 0; i < FINGERS; i++) if (fingers[i].use != ON_PAUSE) fingers[i].use = FREE;
     pointed.choose = 0; owed[0] = owed[1] = 0;
-    if (layout != TOUCH_KONQUEST && layout != TOUCH_MENU) running = false;
+    if (layout != TOUCH_KONQUEST && layout != TOUCH_MENU && layout != TOUCH_TALK) running = false;
     stick_home();
 }
 
@@ -206,7 +209,7 @@ int touch_menu(Pointer* mouse, float at[2]) {
     return 1;
 }
 
-int touch_shown(void) { return shown; }
+int touch_shown(void) { return shown || skips || (was_shown && (layout == TOUCH_TALK || layout == TOUCH_WATCH)); }        /* what makes room for the buttons stays where it is while they are hidden */
 static void sign(TouchSign* to, int* n, int most, int which, float x, float y, float r, int pressed, float strength) {
     if (*n == most) return;
     float full = r + 2;        /* the line round it */
@@ -220,13 +223,12 @@ int touch_signs(TouchSign* to, int most) {
     float at[2], knob[2] = {stick_at[0], stick_at[1]};
     if (menu_shown) { back_at(at); sign(to, &n, most, SIGN_BACK, at[0], at[1], PAUSE, 0, 0.7f); }
     if (shown || layout == TOUCH_CHESS) { pause_at(at); sign(to, &n, most, SIGN_PAUSE, at[0], at[1], PAUSE, 0, 0.7f); }
-    if (!shown) return n;
     for (int i = 0; i < FINGERS; i++) if (fingers[i].use == ON_STICK) {
         float x = fingers[i].x - stick_at[0], y = fingers[i].y - stick_at[1], far = hypotf(x, y), most_far = STICK - KNOB + 12, k = far > most_far ? most_far / far : 1;
         knob[0] += x * k; knob[1] += y * k;
     }
-    sign(to, &n, most, SIGN_STICK, stick_at[0], stick_at[1], STICK, 0, 0.8f);
-    sign(to, &n, most, SIGN_KNOB, knob[0], knob[1], KNOB, 0, 0.8f);
+    if (shown) sign(to, &n, most, SIGN_STICK, stick_at[0], stick_at[1], STICK, 0, 0.8f);
+    if (shown) sign(to, &n, most, SIGN_KNOB, knob[0], knob[1], KNOB, 0, 0.8f);
     for (int i = 0; i < count; i++) {
         int pressed = b[i].sign == SIGN_RUN && running;
         for (int k = 0; k < FINGERS; k++) pressed |= fingers[k].use == ON_BUTTONS && fingers[k].button == b[i].sign && b[i].sign != SIGN_RUN;

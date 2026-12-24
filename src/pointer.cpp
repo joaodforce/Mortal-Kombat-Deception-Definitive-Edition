@@ -408,6 +408,7 @@ static bool screen_open(void) { ScreenMgr* m = native_screens(); return m->m_act
 /* The parts that are not made of the menus' screens say each step what they wait for. */
 static struct { int how, left, signs, board, board_left; struct { float l, b, r, t; unsigned int bit; } sign[4]; } part;
 static bool nudged;
+int pointer_no_back(void) { return part.left && part.how == 3 && !screen_open(); }
 void native_asks(int how) { part.how = how; part.left = 3; part.signs = 0; }
 void native_button(int x, int y, int w, int h, int id) {
     if (part.signs == 4) return;
