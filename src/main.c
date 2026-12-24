@@ -1,6 +1,7 @@
 /* Scorpion in the fight stance, drawn natively.
    scorpion [data file] [--shot picture.png] [--frame n] [--size 1920x1080]
             [--turn degrees] [--pitch d] [--distance d] [--height h] [--fov d] [--bench frames] */
+#include <unistd.h>
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include <math.h>
@@ -10,7 +11,6 @@
 #include <string.h>
 #if defined(SDL_PLATFORM_TVOS) || defined(SDL_PLATFORM_IOS)
 #include <os/proc.h>
-#include <unistd.h>
 #endif
 #ifdef SDL_PLATFORM_TVOS
 enum { ON_TV = 1 };
@@ -23,9 +23,6 @@ enum { ON_PHONE = 1, SIMULATED = TARGET_OS_SIMULATOR };       /* an iPhone or iP
 enum { ON_PHONE = 0, SIMULATED = 0 };
 #endif
 enum { IN_APP = ON_TV || ON_PHONE };      /* always the whole screen, and files only where the system lets an app write */
-#ifdef MKD_ICLOUD
-#include <unistd.h>
-#endif
 #include "host_data.h"
 #include "agree.h"
 #include "msl.h"
@@ -524,6 +521,10 @@ int finishers_go_dark = 1;       /* the arena darkens during a finishing move, a
 int main(int argc, char** argv) {
 #if defined(SDL_PLATFORM_TVOS) || defined(SDL_PLATFORM_IOS) || defined(MKD_ICLOUD)      /* an app, with its data inside */
     if (chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the app's files\n");
+#else
+    char beside[1024];                 /* its own data, whatever folder it is started from */
+    SDL_snprintf(beside, sizeof beside, "%sdata/gameart.ssf", SDL_GetBasePath() ? SDL_GetBasePath() : "");
+    if (SDL_GetBasePath() && SDL_GetPathInfo(beside, 0) && chdir(SDL_GetBasePath())) fprintf(stderr, "cannot reach the game's files\n");
 #endif
     if (ON_PHONE) {
         SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");        /* touch.c does it better */
