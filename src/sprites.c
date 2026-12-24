@@ -346,6 +346,7 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
             }
             const char* sign = letters && q->letter ? strchr(letters, q->letter) : 0;
             const unsigned char* p = sign ? sign_for(1u << (sign - letters), playing) : 0;
+            if (sign && p == 0 && letters == menu_letters && input_look(0) == LOOK_TOUCH) continue;        /* the words themselves are what to touch */
             if (p) {
                 float x = (q->x0 + q->x1) / 2, y = (q->y0 + q->y1) / 2, half = fminf(fmaxf(fabsf(q->x1 - q->x0), fabsf(q->y1 - q->y0)), s->face == font_table[7].slot.face ? 29 : 25) * 0.56f * hypotf(m[0][0], m[0][1]);
                 sign_corners(v, left + m[0][0] * x + m[0][1] * y, top + m[1][0] * x + m[1][1] * y, half);

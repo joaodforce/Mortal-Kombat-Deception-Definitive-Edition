@@ -112,7 +112,7 @@ brew install xcodegen
 MKD_REGISTER=1 MKD_TEAM=ABCDE12345 ios/build.sh "Name of the iPhone"
 ```
 
-Without a controller there are buttons on the screen. In the menus, tap what you want; a stroke up or down goes through a list. In Konquest, drag in the middle of the screen to look round, and touch RUN to start or stop running. The buttons go away while a controller is connected. So far this has only been tested in Apple's simulator. [How the buttons work](docs/DECISIONS.md#iphone-and-ipad).
+Without a controller there are buttons on the screen. In the menus, tap what you want, also the profile at the bottom of the main menu to change it; a stroke up or down goes through a list. In Konquest, drag in the middle of the screen to look round, and touch RUN to start or stop running. The buttons go away while a controller is connected. So far this has only been tested in Apple's simulator. [How the buttons work](docs/DECISIONS.md#iphone-and-ipad).
 
 ## Sharing saves through iCloud
 
@@ -147,7 +147,7 @@ To change the buttons, open the controls page in the options of the main menu, o
 
 On the select screen, throw opens the arena picker. Quit Game at the end of the main menu closes the game.
 
-The mouse works in the menus too: point at something to select it and click to choose it. Right-click goes back, and the wheel moves up and down. In the Krypt, click the gravestone in front of you to open it, and beside it to walk that way. On the chess board, click a piece and then a square.
+The mouse works in the menus too: point at something to select it and click to choose it. Right-click goes back, and the wheel moves up and down. To change the profile, press U in the main menu or click the profile at the bottom. In the Krypt, click the gravestone in front of you to open it, and beside it to walk that way. On the chess board, click a piece and then a square.
 
 In Puzzle Kombat, down speeds the pieces up, up drops them at once, attacks 3 and 4 turn them, and attack 1 uses the super move when the bar is full.
 

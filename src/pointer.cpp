@@ -22,6 +22,7 @@ void native_poly_corner(ScreenPoly* p, ScreenMatrixStack* of, int i, float* x, f
 ScreenMgr* native_screens(void);
 int native_text_button(const char* text, float down);
 int native_first_profile(const char* text);
+extern int profile_code_state[2];       /* 0: no profile is chosen, 7: there is one; else its list or a message is open */
 }
 #include <math.h>
 #include <stdio.h>
@@ -316,6 +317,13 @@ bool volume_line(const Chain* c, int* option, Box* left, Box* right) {
 }
 unsigned int volume_here(int option, const Box* left, const Box* right) { return set_volume_to(option, (int)lroundf((mouse_x - left->r) / (right->l - left->r) * 100)); }
 
+/* The main menu's line at the bottom, where the profile's name and "CHANGE PROFILE" take turns: L1 opens the list. */
+bool profile_line() {
+    static const Box line = {270, 402, 480, 448};
+    ScreenMgr* m = native_screens();
+    return !strcmp(m->m_stack[m->m_activeCount]->GetName(), "m_mode_select") && (profile_code_state[0] == 0 || profile_code_state[0] == 7) && line.has(mouse_x, mouse_y);
+}
+
 /* What a click means here. */
 unsigned int click(const Chain* c, int user) {
     static List l;
@@ -323,6 +331,7 @@ unsigned int click(const Chain* c, int user) {
     float nearest = 1e12f;
     sign(c->part[0]->m_ext, &said, &nearest);
     if (said) return said;
+    if (profile_line()) return PAD_STYLE;
     bool choice = false, on_it = false, takes = false, starts = false, sideways = false;
     for (int i = c->count - 1; i >= 0; i--) {
         ScreenObject* o = c->part[i];
