@@ -395,7 +395,16 @@ void tour_spots(void) {
 /* MKD_VISIT=ticks: to each of the realm's waypoints in turn, from further off, then before it, where it is woken. */
 #include "waypoints.h"
 static int only(int i) { char n[8]; snprintf(n, sizeof n, ",%d,", i); return strstr(getenv("MKD_ONLY"), n) != 0; }
+/* MKD_STAND=x,z,angle: puts him there once he may walk after tick 600 */
+static void stand(void) {
+    static int stood; float x, z, angle; const char* at = getenv("MKD_STAND");
+    if (stood || !at || exec_tick_ctr < 600 || mode_of_play != 7 || !konquest_pdata || !konquest_hero() || get_konquest_game_mode() || g_game_info.flag_bits.controllers_disabled) return;
+    stood = 1;
+    if (sscanf(at, "%f,%f,%f", &x, &z, &angle) == 3) set_monk_position(x, konquest_hero()->pos.value.y, z, angle);
+}
 void tour_visit(void) {
+    stand();
+    if (!getenv("MKD_VISIT")) return;
     static int at, t, settled; float near = getenv("MKD_NEAR") ? atof(getenv("MKD_NEAR")) : 2.8f; int all = atoi(getenv("MKD_VISIT"));
     if (exec_tick_ctr < 600 && !settled) return;
     settled = 1;

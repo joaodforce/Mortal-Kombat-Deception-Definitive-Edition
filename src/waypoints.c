@@ -22,6 +22,7 @@
 #include "scene.h"
 #include "native.h"
 #include "waypoints.h"
+#include "quests.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -331,23 +332,32 @@ static int may_go(int region) {
 }
 static int next_region(void) { for (int i = 1; i <= 8; i++) { int r = (shown_region + i - 1) % 8 + 1; if (may_go(r)) return r; } return shown_region; }
 
+/* where the word Quests stands: beside the next realm, if there is one */
+static int quests_at(void) { return waypoints_on() && from_here() && next_region() != shown_region ? 0x100 + 130 : 0x100; }
+
 static void map_words(void) {
     static char line[80], realm[64];
 #ifdef MKD_PS2
-    const char go = '{', turn = '[';
+    const char go = '{', turn = '[', quests = ']';
 #else
-    const char go = '+', turn = '[';
+    const char go = '+', turn = '[', quests = '<';
 #endif
+    static char list[32];
+    int turns = waypoints_on() && from_here() && next_region() != shown_region;
     del_string_obj_by_id(NOTE_TEXT);
+    PfxFontSlot* font = &font_table[6].slot;       /* the GameCube's letters have no picture for this button: as much room as its L has */
+    if (font->metrics && font->metrics->glyphs[quests - 0x20].advance == 0) font->metrics->glyphs[quests - 0x20] = font->metrics->glyphs[']' - 0x20];
+    snprintf(list, sizeof list, "%c  Quests", quests);
+    string_center_xy(NOTE_TEXT, 6, list, map_left + quests_at(), screen_height - 0x28, 0x1E);
     if (!waypoints_on()) return;
     if (!from_here()) snprintf(line, sizeof line, "No way to travel from here");
     else if (chosen >= 0) snprintf(line, sizeof line, "%c  Travel to %s", go, waypoints[chosen].name);
     else snprintf(line, sizeof line, shown_region == konquest_pdata->region_index ? "Unlock more waypoints to travel" : "No waypoints here yet");
     if (line[0]) string_center_xy(NOTE_TEXT, 6, line, map_left + 0x100, 0x18, 0x1E);
-    if (from_here() && next_region() != shown_region) {
+    if (turns) {
         static const char* const names[] = {"", "", "Earthrealm", "Netherrealm", "Chaosrealm", "Outworld", "Orderrealm", "Edenia", "the Nexus"};
         snprintf(realm, sizeof realm, "%c  Look at %s", turn, names[next_region()]);
-        string_center_xy(NOTE_TEXT, 6, realm, map_left + 0x100, screen_height - 0x28, 0x1E);
+        string_center_xy(NOTE_TEXT, 6, realm, map_left + 0x100 - 80, screen_height - 0x28, 0x1E);
     }
 }
 
@@ -383,6 +393,8 @@ int waypoints_map_step(int port) {
     int before = chosen, over = -1;
     beat++;
     native_asks(2);
+    if (quests_up()) return 0;
+    if (check_switch_edge(port, 0)) { quests_open(shown_region, 1); return 0; }
     int moved = pointer_at(&x, &y);
     x *= screen_width; y = (1 - y) * screen_height;
     for (int i = 0; i < WAYPOINT_ROOM; i++) if (pictures[i]) {
@@ -396,7 +408,8 @@ int waypoints_map_step(int port) {
         native_button(o->x - 4, o->y - 4, 40, 40, 6);
         if (x >= o->x - 4 && x < o->x + 36 && y >= o->y - 4 && y < o->y + 36) over = i;
     }
-    if (from_here() && next_region() != shown_region) native_button(map_left + 0x100 - 120, screen_height - 0x30, 240, 0x28, 2);
+    if (from_here() && next_region() != shown_region) native_button(map_left + 0x100 - 80 - 115, screen_height - 0x30, 230, 0x28, 2);
+    native_button(map_left + quests_at() - 60, screen_height - 0x30, 120, 0x28, 0);
     native_button(0, 0, screen_width, screen_height, 4);
     if (moved && over >= 0) chosen = over;
     for (int w = 0; w < 4; w++) if (chosen >= 0 && check_switch_edge(port, ways[w][0])) {
@@ -416,6 +429,7 @@ int waypoints_map_step(int port) {
 }
 
 void waypoints_map_close(int go) {
+    quests_shut();
     if (!go) chosen = -1;
     map_open = 0;
     note(0, 0); near_now = -2;

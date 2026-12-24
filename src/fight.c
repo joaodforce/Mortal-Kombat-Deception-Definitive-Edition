@@ -249,6 +249,7 @@ void fight_step(void) {
     if (left != (held[0] | held[1])) { held[0] = left; held[1] = 0; }       /* the controls page took them */
     if (hdr_setup(held[0] | held[1]) == 0) held[0] = held[1] = 0;      /* its pages took them */
     pause_options(held);
+    quests_step(held);
     if (!g_game_info.flag_bits.controller_disable_guard) game_tick_ctr++;       /* not while paused */
     if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */
     for (int i = 0; i < 2; i++) {
@@ -275,7 +276,7 @@ void fight_step(void) {
     if (getenv("MKD_WHERE")) tour_where();
     if (getenv("MKD_OBJECTS")) tour_objects();
     if (getenv("MKD_SPOTS")) tour_spots();
-    if (getenv("MKD_VISIT")) tour_visit();
+    if (getenv("MKD_VISIT") || getenv("MKD_STAND")) tour_visit();
     if (camera_mat && Camera) RwFrameUpdateObjects(Camera->object.object.parent);       /* moves with a camera of their own write its place straight in; particles look it up to face it */
     _rwFrameSyncDirty();
     stage_publish();

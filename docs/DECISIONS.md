@@ -447,6 +447,12 @@ It is the game's own code, with the scripts, people and realms of whichever disc
   - You cannot travel from inside houses, nor from Orderrealm's jail while the story keeps you there.
   - Which ones are unlocked is kept in the story's save, in five bytes that the original leaves unused, so it syncs like the rest.
   - They are on by default. Waypoints in Game Options, Gameplay turns them off; what you unlocked stays saved.
+- **The quest list** is ours too (`src/quests.c`). It is a page with the side quests of each realm, active ones first and finished ones below, opened by QUESTS in Konquest's pause menu or by a button on the map, which starts at the realm the map shows.
+  - The game itself already keeps, for each of its "mini missions", whether it was started and whether it was completed, and has a line of text for almost all of them. The page only reads both, so it also knows what an older save has done. `src/quests.inc` says which mission belongs to which realm; three have no text on the disc and got our own words.
+  - Only quests somebody has given you are shown. For the rest there is just the count, such as "4 of 9 found".
+  - Quests of Shujinko's youth that he did not finish stand apart, because that Earthrealm cannot be entered again.
+  - Main story steps and the parts of a longer quest are left out. The Chaosrealm cleric's quest counts as completed the moment it is given, so there the chest decides. Mavado's trade of koins is never completed and stays active.
+  - For tests, `MKD_QUESTS=1` prints each page and `2` makes up a state for every quest. `MKD_STAND=x,z,angle` puts Shujinko somewhere, for instance in the way of who gives a quest.
 - **The two discs' files.** The GameCube counts the bits of a word from the other end, so people's flags in its scripts are turned round (`NPC_FLAGS`).
 
 ### Saving

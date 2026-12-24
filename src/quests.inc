@@ -1,0 +1,18 @@
+/* realm, the game's number for the quest, and its text: a number in konquest_info_box_descriptions, or words of our own where the
+   game says nothing. In the order of the scripts, which give each quest three marks: started, going on, done. */
+{YOUNG, 1, 178}, {YOUNG, 2, 177}, {YOUNG, 3, 186}, {YOUNG, 4, 189}, {YOUNG, 6, 176}, {YOUNG, 7, 184}, {YOUNG, 8, 0, "Catch the pickpocket who took your koins."},
+{YOUNG, 9, 183}, {YOUNG, 10, 180}, {YOUNG, 11, 182}, {YOUNG, 12, 192}, {YOUNG, 13, 188}, {YOUNG, 14, 190}, {YOUNG, 15, 191}, {YOUNG, 16, 175},
+{YOUNG, 17, 185}, {YOUNG, 18, 181}, {YOUNG, 19, 208},
+{EARTH, 22, 0, "Win back the old fisherman's key from the bandits."}, {EARTH, 24, 130}, {EARTH, 25, 129}, {EARTH, 27, 133}, {EARTH, 28, 132},
+{EARTH, 29, 0, "Find Kai in Outworld and tell him that Kung Lao needs him."}, {EARTH, 30, 134}, {EARTH, 31, 135}, {EARTH, 32, 136}, {EARTH, 33, 137},
+{EARTH, 34, 138}, {EARTH, 35, 139}, {EARTH, 36, 131}, {EARTH, 37, 140}, {EARTH, 38, 141},
+{NETHER, 39, 195}, {NETHER, 40, 201}, {NETHER, 41, 199}, {NETHER, 42, 200}, {NETHER, 43, 197}, {NETHER, 44, 202}, {NETHER, 45, 204}, {NETHER, 46, 198},
+{NETHER, 47, 196}, {NETHER, 48, 203},
+{CHAOS, 104, 120}, {CHAOS, 105, 122}, {CHAOS, 106, 123}, {CHAOS, 107, 124}, {CHAOS, 108, 121}, {CHAOS, 109, 126}, {CHAOS, 110, 125}, {CHAOS, 111, 127},
+{CHAOS, CLERIC, 128},
+{OUTWORLD, 92, 165}, {OUTWORLD, 93, 166}, {OUTWORLD, 94, 167}, {OUTWORLD, 95, 168}, {OUTWORLD, 96, 169}, {OUTWORLD, 97, 170}, {OUTWORLD, 98, 171},
+{OUTWORLD, 99, 172}, {OUTWORLD, 100, 173}, {OUTWORLD, 101, 174},
+{ORDER, 55, 153}, {ORDER, 57, 154}, {ORDER, 58, 155}, {ORDER, 59, 156}, {ORDER, 60, 152}, {ORDER, 62, 157}, {ORDER, 63, 158}, {ORDER, 65, 159},
+{ORDER, 64, 160}, {ORDER, 66, 161}, {ORDER, 67, 163}, {ORDER, 68, 164}, {ORDER, 69, 162},
+{EDENIA, 75, 148}, {EDENIA, 76, 151}, {EDENIA, 77, 147}, {EDENIA, 79, 150}, {EDENIA, 82, 149}, {EDENIA, 85, 142}, {EDENIA, 86, 143}, {EDENIA, 88, 144},
+{EDENIA, 90, 145}, {EDENIA, 91, 146},

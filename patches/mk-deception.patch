@@ -8976,7 +8976,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..b56a60f2 100644
+index 6cdebcdd..b3b0636f 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -9194,11 +9194,13 @@ index 6cdebcdd..b56a60f2 100644
  void set_target_game_mode(int menu_player_arg, int mode) {
      target_game_mode = mode;
      switch (mode) {
-@@ -1756,15 +1843,30 @@ mkScreenEngineResourceLibrary::~mkScreenEngineResourceLibrary() {
+@@ -1756,15 +1843,32 @@ mkScreenEngineResourceLibrary::~mkScreenEngineResourceLibrary() {
      hashtable_destroy(&this->strings);
  }
  
 +#ifdef MKD_NATIVE
++extern "C" void quests_open(int region, int on_map);
++extern "C" int quests_up(void);       /* src/quests.c */
 +extern "C" char* extra_option_text(const char* name);       /* src/screens.cpp */
 +extern "C" char* changed_text(const char* name);
 +#endif
@@ -9225,7 +9227,7 @@ index 6cdebcdd..b56a60f2 100644
      return result;
  }
  
-@@ -2281,6 +2383,28 @@ void ScreenPoly::GetPosition(int index, _MKV3D* pos) {
+@@ -2281,6 +2385,28 @@ void ScreenPoly::GetPosition(int index, _MKV3D* pos) {
      pos->z = 0.0f;
  }
  
@@ -9254,7 +9256,7 @@ index 6cdebcdd..b56a60f2 100644
  void ScreenPoly::Render(ScreenRenderInfo* info) {
      Pfx2dVert* dst;
      mkScreenEngineMatrixStack* stack;
-@@ -2346,21 +2470,32 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
+@@ -2346,21 +2472,32 @@ void ScreenPoly::Render(ScreenRenderInfo* info) {
              dst->x = world.x;
          }
          dst->y = 480.0f - world.y;
@@ -9291,7 +9293,7 @@ index 6cdebcdd..b56a60f2 100644
      pfx2d_render(pfx);
  }
  
-@@ -2520,6 +2655,9 @@ void ScreenModel::Dispose() {
+@@ -2520,6 +2657,9 @@ void ScreenModel::Dispose() {
      }
  }
  
@@ -9301,7 +9303,7 @@ index 6cdebcdd..b56a60f2 100644
  void ScreenModel::Render(ScreenRenderInfo* info) {
      MkObj* mkobj;
  
-@@ -2536,6 +2674,10 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
+@@ -2536,6 +2676,10 @@ void ScreenModel::Render(ScreenRenderInfo* info) {
  
      if (mkobj != 0) {
          mkobj->flags.hidden = 0;
@@ -9312,7 +9314,7 @@ index 6cdebcdd..b56a60f2 100644
          render_mkobj(mkobj);
          render_transl_atomics();
          mkobj->flags.hidden = 1;
-@@ -4880,7 +5022,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -4880,7 +5024,7 @@ int mkGameVariables::GetInt(int id) {
      if (id >= 0x1fbd && id <= 0x1fc3) {
          return controller_get_texture_index_for_button(1, id - 0x1fbd);
      }
@@ -9321,7 +9323,7 @@ index 6cdebcdd..b56a60f2 100644
          return get_game_option(id);
      }
  
-@@ -4984,9 +5126,13 @@ int mkGameVariables::GetInt(int id) {
+@@ -4984,9 +5128,13 @@ int mkGameVariables::GetInt(int id) {
      case 0x3714:
          return get_contrast_value();
      case 0x3717:
@@ -9338,7 +9340,7 @@ index 6cdebcdd..b56a60f2 100644
      case 0x371a:
          return get_brightness_value();
      case 0x3718:
-@@ -5020,7 +5166,7 @@ int mkGameVariables::GetInt(int id) {
+@@ -5020,7 +5168,7 @@ int mkGameVariables::GetInt(int id) {
  }
  
  void mkGameVariables::SetInt(int id, int value) {
@@ -9347,7 +9349,7 @@ index 6cdebcdd..b56a60f2 100644
          set_game_option(id, value);
          return;
      }
-@@ -5117,6 +5263,32 @@ void mkGameVariables::SetInt(int id, int value) {
+@@ -5117,6 +5265,33 @@ void mkGameVariables::SetInt(int id, int value) {
      case 0x1ffa:
          controller_setup_p2_state(value);
          break;
@@ -9357,7 +9359,8 @@ index 6cdebcdd..b56a60f2 100644
 +        }
 +        break;
 +    case 0x3726:       /* OPTIONS in the pause menu */
-+        pause_options_open();
++        if (value == 2) quests_open(-1, 0);        /* QUESTS */
++        else pause_options_open();
 +        break;
 +    case 0x3725:
 +        if (value >= 0 && value <= 10) {
@@ -9380,7 +9383,7 @@ index 6cdebcdd..b56a60f2 100644
      case 0x3715:
          adjust_brightness(value);
          break;
-@@ -5176,7 +5348,7 @@ void set_popup_options_text(const char* text) {
+@@ -5176,7 +5351,7 @@ void set_popup_options_text(const char* text) {
  }
  
  char* mkGameVariables::GetString(int id) {
@@ -9389,7 +9392,7 @@ index 6cdebcdd..b56a60f2 100644
      temp_string_buf[0] = 0;
  
      switch (id) {
-@@ -5312,6 +5484,10 @@ char* mkGameVariables::GetString(int id) {
+@@ -5312,6 +5487,10 @@ char* mkGameVariables::GetString(int id) {
          return get_current_soundtrack_description();
      case 0x1feb:
          return get_current_soundtrack_title();
@@ -9400,7 +9403,7 @@ index 6cdebcdd..b56a60f2 100644
      case 0x47:
          break;
      case 0x1f96:
-@@ -5406,6 +5582,16 @@ int mkGameVariables::GetStringCollection(int id, char*** out) {
+@@ -5406,6 +5585,16 @@ int mkGameVariables::GetStringCollection(int id, char*** out) {
              strings[i] = get_string_by_id((i + 0xb) | 0x10000);
          }
          return 2;
@@ -9417,7 +9420,7 @@ index 6cdebcdd..b56a60f2 100644
      case 0x37dc:
          strings = (char**)ScreenUtil::Malloc(2 * sizeof(char*), 0, "Game Options: Wide screen adjust");
          *out = strings;
-@@ -5506,13 +5692,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
+@@ -5506,13 +5695,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
          get_left_mcard_text_matrix(profile_test_matrix_a);
          *out = profile_test_matrix_a;
          rows = 1;
@@ -9433,7 +9436,7 @@ index 6cdebcdd..b56a60f2 100644
          break;
      case 0x300c:
          get_storage_device_name_list(create_profile_storage_location_name_list);
-@@ -5669,7 +5855,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5669,7 +5858,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          get_modeselect_portrait_list(pair);
          break;
      case 0x1fe2:
@@ -9442,7 +9445,7 @@ index 6cdebcdd..b56a60f2 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5678,7 +5864,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5678,7 +5867,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          columnsOut = 1;
          break;
      case 0x1fe3:
@@ -9451,7 +9454,7 @@ index 6cdebcdd..b56a60f2 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5812,7 +5998,11 @@ static float p_screen_engine_tick(void) {
+@@ -5812,7 +6001,11 @@ static float p_screen_engine_tick(void) {
      dt = kMsPerSec / rr;
  
      if (screen_manager.m_activeCount < 0) {
@@ -9463,7 +9466,7 @@ index 6cdebcdd..b56a60f2 100644
          screen_manager.Dispose(1);
          fxbanks_unload_by_owner(8);
          return kSleepNegOne;
-@@ -5955,6 +6145,9 @@ void* get_screen_pdata(void) {
+@@ -5955,6 +6148,9 @@ void* get_screen_pdata(void) {
      return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
  }
  
@@ -9473,7 +9476,7 @@ index 6cdebcdd..b56a60f2 100644
  void screen_engine_render(void) {
      int saved_x;
      int saved_y;
-@@ -5967,6 +6160,12 @@ void screen_engine_render(void) {
+@@ -5967,6 +6163,12 @@ void screen_engine_render(void) {
      get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
      pfxsystem_widescreen_offset(0, 0);
      current_render_state = 0;
@@ -9481,12 +9484,12 @@ index 6cdebcdd..b56a60f2 100644
 +    native_menu_layer(1);
 +#endif
 +#ifdef MKD_NATIVE
-+    if (pause_options_drawn()) return;      /* the pause menu makes way for the page it opened */
++    if (pause_options_drawn() || quests_up()) return;      /* the pause menu makes way for the page it opened */
 +#endif
      screen_manager.Render();
  
      state = current_render_state;
-@@ -5980,6 +6179,9 @@ void screen_engine_render(void) {
+@@ -5980,6 +6182,9 @@ void screen_engine_render(void) {
  
      current_render_state = 0;
      pfxsystem_widescreen_offset(saved_x, saved_y);
@@ -9496,7 +9499,7 @@ index 6cdebcdd..b56a60f2 100644
  }
  
  void screen_engine_cleanup(void) {
-@@ -6208,6 +6410,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
+@@ -6208,6 +6413,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
      check_stick_edge_event(port, plyr_idx + 1, 19, SE_EVT_CSTICK_LEFT);
  }
  
@@ -9507,7 +9510,7 @@ index 6cdebcdd..b56a60f2 100644
  static float p_handle_screen_engine_controller(void) {
      ScreenCtrlPdata* ctrl;
      PlyrInfo* player;
-@@ -6235,6 +6441,9 @@ static float p_handle_screen_engine_controller(void) {
+@@ -6235,6 +6444,9 @@ static float p_handle_screen_engine_controller(void) {
              plyr_idx = player->plyr_num;
          }
          edge = g_game_info.pads[port].edge;

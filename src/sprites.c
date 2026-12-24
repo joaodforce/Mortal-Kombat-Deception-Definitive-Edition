@@ -383,6 +383,7 @@ void sprites_gather(void) {
     render_2d_objs(0);
     controls_draw();
     pause_options_draw();
+    quests_draw();
     hdr_setup_draw();
 }
 
