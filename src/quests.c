@@ -5,14 +5,13 @@
 #include "game/konquest_items.h"
 #include "game/konquest_pdata.h"
 #include "game/konquest_save.h"
-#include "game/menu.h"
 #include "game/nbc.h"
 #include "platform/display_metrics.h"
-#include "runtime/asset.h"
 #include "runtime/fonts.h"
 #include "runtime/mk_cmdscript.h"
 #include "scene.h"
 #include "quests.h"
+#include "window.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -32,7 +31,7 @@ enum { QUESTS = sizeof quests / sizeof *quests, LINES = QUESTS * 4 + 8, LETTERS 
 static const char* const names[REALMS] = {"EARTHREALM", "NETHERREALM", "CHAOSREALM", "OUTWORLD", "ORDERREALM", "EDENIA"};
 
 /* The page, from the left and the top of the middle 640 */
-enum { LEFT = 50, RIGHT = 590, TOP = 26, LIST = 112, END = 428, BOTTOM = 464, ROW = 19, APART = 7 };
+enum { LEFT = 50, RIGHT = 590, TOP = 26, LIST = 126, END = 418, BOTTOM = 446, ROW = 19, APART = 7 };
 enum { TITLE, WORDS, MORE };        /* MORE: a quest's further lines */
 /* the letters that stand for the button that goes back: sprites.c */
 #ifdef MKD_PS2
@@ -159,36 +158,6 @@ unsigned int quests_point(const Pointer* p) {
     return 0;
 }
 
-/* The top of Konquest's pause menu, from that menu's own pictures: a roof over each half with a strip between them, and the line
-   that dips below the title. They stand to this frame as they stand to the menu's. Without them: a plain line. */
-static void picture(const RwTexture* t, float l, float top, float r, float b, int side) {      /* l: where the picture's left side goes; side: only its left edge, drawn long */
-    SpriteVertex v[4];
-    const RwRaster* p = t->raster;
-    float x[4] = {l, l, r, r}, y[4] = {b, top, top, b}, iu = 0.5f / p->unk0C, iv = 0.5f / p->unk10;
-    memset(v, 0, sizeof v);
-    for (int i = 0; i < 4; i++) {
-        v[i].pos[0] = (x[i] + (screen_width - 640) / 2) / screen_width; v[i].pos[1] = y[i] / screen_height;
-        v[i].uv[0] = i < 2 || side ? iu : 1 - iu; v[i].uv[1] = i == 1 || i == 2 ? iv : 1 - iv;
-        memset(v[i].color, 255, 4);
-    }
-    sprite_add(1, t, 5, 6, v);
-}
-static int roof(void) {
-    enum { OUT = 25, WIDE = 128, HIGH = 32, UP = TOP - 20, BELT = TOP + 22 };
-    int slot = get_pause_menu_ssh();
-    const RwTexture *half = load_named_tga_from_slot(slot, "MC_FRAMEROOF"), *strip = load_named_tga_from_slot(slot, "MC_FRAMEBTM");
-    const RwTexture *belt = load_named_tga_from_slot(slot, "MC_FRAMEBELT"), *dip = load_named_tga_from_slot(slot, "MC_FRAMEBELTMED");
-    if (!half || !strip || !belt || !dip) return 0;
-    float l = LEFT - OUT, r = RIGHT + OUT, middle = (LEFT + RIGHT) / 2;
-    picture(strip, l + WIDE, UP + 10, r - WIDE, UP + 26, 0);
-    picture(half, l + WIDE, UP, l, UP + HIGH, 0); picture(half, r - WIDE, UP, r, UP + HIGH, 0);
-    /* the belt keeps its shape in the middle and is a straight line from there to the sides */
-    picture(belt, LEFT, BELT, middle - 10 - WIDE, BELT + 16, 1); picture(belt, RIGHT, BELT, middle + 10 + WIDE, BELT + 16, 1);
-    picture(belt, middle - 10 - WIDE, BELT, middle - 10, BELT + 16, 0); picture(belt, middle + 10 + WIDE, BELT, middle + 10, BELT + 16, 0);
-    picture(dip, middle - 14, BELT + 9, middle, BELT + 17, 0); picture(dip, middle + 14, BELT + 9, middle, BELT + 17, 0);
-    return 1;
-}
-
 static void shape(const float at[4][2], const unsigned char* c) {
     SpriteVertex v[4];
     memset(v, 0, sizeof v);
@@ -201,31 +170,21 @@ static void shape(const float at[4][2], const unsigned char* c) {
 static void box(float l, float t, float r, float b, const unsigned char* c) { const float at[4][2] = {{l, b}, {l, t}, {r, t}, {r, b}}; shape(at, c); }
 /* its point, and how far its back is from it */
 static void arrow(float x, float y, float wide, float high, const unsigned char* c) { const float at[4][2] = {{x, y}, {x, y}, {x + wide, y + high}, {x + wide, y - high}}; shape(at, c); }
-static void words(const char* text, float x, float y, int middle, const unsigned char* colour) {
-    static PfxFontString s;
-    PfxFontSlot* font = &font_table[TEXT_FONT].slot;
-    if (font->face == 0) return;
-    pfxfont_string_init(&s); pfxfont_string_set(&s, font, text, 0, 0);
-    for (PfxFontInstance* i = &s.instance0; i; i = i->next) memcpy(i->rgba, colour, 3);
-    pfxfont_begin_render(); pfxfont_string_render(&s, middle ? x - s.width / 2 : x, screen_height - y); pfxfont_end_render();
-    pfxfont_string_cleanup(&s);
-}
-
+static void words(const char* text, float x, float y, int middle, const unsigned char* colour) { window_words(&font_table[TEXT_FONT].slot, text, x, y, middle, colour); }
 void quests_draw(void) {
-    static const unsigned char edge[3] = {95, 120, 118}, dark[3] = {15, 18, 18}, inner[3] = {60, 78, 77}, ground[3] = {22, 16, 12}, rule[3] = {80, 102, 100};
-    static const unsigned char gold[3] = {214, 160, 40}, white[3] = {235, 235, 230}, grey[3] = {140, 150, 146}, dim[3] = {70, 74, 70};
+    static const unsigned char ground[3] = {30, 15, 13};
+    static const unsigned char gold[3] = {190, 140, 30}, white[3] = {235, 235, 230}, grey[3] = {140, 150, 146}, dim[3] = {70, 74, 70};
     char text[64];
     float middle = (LEFT + RIGHT) / 2;
     if (!open || controls_shown()) return;
     native_menu_layer(1);
-    box(LEFT - 5, TOP - 5, RIGHT + 5, BOTTOM + 5, edge); box(LEFT - 3, TOP - 3, RIGHT + 3, BOTTOM + 3, dark);
-    box(LEFT - 1, TOP - 1, RIGHT + 1, BOTTOM + 1, inner); box(LEFT, TOP, RIGHT, BOTTOM, ground);
-    if (!roof()) box(LEFT, TOP + 28, RIGHT, TOP + 30, rule);
-    words("QUESTS", middle, TOP + 21, 1, gold);
-    words(names[realm], middle, TOP + 56, 1, white);
-    arrow(middle - 118, TOP + 49, 9, 8, gold); arrow(middle + 118, TOP + 49, -9, 8, gold);
+    PfxFontSlot* line = window_font(FONT_LINE);
+    window_frame(LEFT, TOP, RIGHT, BOTTOM);
+    window_words(window_font(FONT_TITLE), "QUESTS", middle, TOP + WINDOW_TITLE, 1, gold);
+    window_words(window_font(FONT_TITLE), names[realm], middle, TOP + 65, 1, white);
+    arrow(middle - 118, TOP + 57, 9, 8, gold); arrow(middle + 118, TOP + 57, -9, 8, gold);
     snprintf(text, sizeof text, "%d of %d found", found, whole);
-    words(text, middle, TOP + 74, 1, grey);
+    words(text, middle, TOP + 89, 1, grey);
     if (count == 0) words("Nobody here has asked you for anything yet.", middle, LIST + 120, 1, grey);
     float y = LIST;
     for (int i = first; i < count; i++) {
@@ -233,10 +192,10 @@ void quests_draw(void) {
         const unsigned char* c = l->state == GOING ? white : grey;
         if (i > first) y += above(i);
         if (l->kind != MORE && y + tall(i, next(l->kind == TITLE ? i + 1 : i, 1)) > END) break;       /* never half a quest, nor a heading alone */
-        if (l->kind == TITLE) words(l->text, LEFT + 18, y + 15, 0, l->state == GOING ? gold : grey);
+        if (l->kind == TITLE) window_words(line, l->text, LEFT + 18, y + 11, 0, l->state == GOING ? gold : grey);
         else words(l->text, LEFT + 40, y + 15, 0, c);
         if (l->kind == WORDS) {      /* a square, filled once it is done */
-            float x = LEFT + 20, t = y + 4;
+            float x = LEFT + 20, t = y + 2;
             box(x, t, x + 10, t + 10, l->state == GOING ? gold : l->state == FINISHED ? grey : dim);
             if (l->state != FINISHED) box(x + 2, t + 2, x + 8, t + 8, ground);
         }
@@ -246,8 +205,8 @@ void quests_draw(void) {
         float all = tall(0, count), high = END - LIST, part = high * high / all, at = LIST + (high - part) * first / most();
         box(RIGHT - 14, LIST, RIGHT - 10, END, dim); box(RIGHT - 14, at, RIGHT - 10, at + part, gold);
     }
-    box(LEFT, END + 7, RIGHT, END + 8, rule);
+    window_line(LEFT + 6, RIGHT - 6, END + 5, 60);
     snprintf(text, sizeof text, "%c  Back", BACK_SIGN);
-    words(text, LEFT + 20, BOTTOM - 7, 0, grey);
+    words(text, LEFT + 20, BOTTOM - 1, 0, grey);
     native_menu_layer(0);
 }
