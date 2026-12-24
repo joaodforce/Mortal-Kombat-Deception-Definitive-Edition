@@ -308,11 +308,11 @@ static unsigned int scripted_mouse(const char* list, int tick) {
 static const struct { unsigned int bit; int button; SDL_Scancode key; } made_of[] = {
     {PAD_UP, SDL_GAMEPAD_BUTTON_DPAD_UP, SDL_SCANCODE_W}, {PAD_DOWN, SDL_GAMEPAD_BUTTON_DPAD_DOWN, SDL_SCANCODE_S},
     {PAD_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, SDL_SCANCODE_A}, {PAD_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_SCANCODE_D},
-    {PAD_1, SDL_GAMEPAD_BUTTON_WEST, SDL_SCANCODE_J}, {PAD_2, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_I},
-    {PAD_3, SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_K}, {PAD_4, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_L},
-    {PAD_STYLE, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_U}, {PAD_THROW, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_O},
+    {PAD_1, SDL_GAMEPAD_BUTTON_WEST, SDL_SCANCODE_T}, {PAD_2, SDL_GAMEPAD_BUTTON_NORTH, SDL_SCANCODE_U},
+    {PAD_3, SDL_GAMEPAD_BUTTON_SOUTH, SDL_SCANCODE_G}, {PAD_4, SDL_GAMEPAD_BUTTON_EAST, SDL_SCANCODE_J},
+    {PAD_STYLE, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, SDL_SCANCODE_LSHIFT}, {PAD_THROW, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_SCANCODE_LCTRL},
     {PAD_START, SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_RETURN}, {PAD_LOOK_LEFT, SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_SCANCODE_ESCAPE},
-    {PAD_BLOCK, -1, SDL_SCANCODE_SPACE}, {PAD_ITEM, -2, SDL_SCANCODE_Y}};
+    {PAD_BLOCK, -1, SDL_SCANCODE_SPACE}, {PAD_ITEM, -2, SDL_SCANCODE_TAB}};
 static void pretend_pad(int which, const char* script, int tick) {
     static SDL_Joystick* made[2]; static SDL_JoystickID id[2];
     if (script == 0) return;
@@ -731,7 +731,7 @@ int main(int argc, char** argv) {
 #endif
                 if (IN_APP && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) pausing = 0;      /* an address from the Top Shelf */
                 if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN && e.gbutton.button == SDL_GAMEPAD_BUTTON_RIGHT_STICK && input_free_control(CONTROL_R3)) filter_turn();
-                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_T && input_free_key(SDL_SCANCODE_T)) filter_turn();
+                if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat && e.key.scancode == SDL_SCANCODE_P && input_free_key(SDL_SCANCODE_P)) filter_turn();
                 if (e.type == SDL_EVENT_QUIT || (!fighting && e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE)) run = 0;       /* in the game, Escape goes back or pauses */
                 if (e.type == SDL_EVENT_MOUSE_MOTION && (e.motion.state & SDL_BUTTON_LMASK)) {
                     turn += e.motion.xrel * 0.4f;

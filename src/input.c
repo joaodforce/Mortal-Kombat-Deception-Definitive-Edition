@@ -3,9 +3,14 @@
    In play the buttons do what the players chose on the controls page (controls.c). In menus they always do the same, so that no
    choice there can lock anybody out. The game itself keeps the original controller's buttons and never learns of any of this,
    which also keeps two computers in step online. */
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "host_data.h"
 #include "input.h"
@@ -17,8 +22,12 @@ enum { MOST_PADS = 8, STICK = 16000, TRIGGER = 8000, IDLE = 120 };
 static const unsigned int bits[KEY_DOES] = {PAD_1, PAD_2, PAD_3, PAD_4, PAD_BLOCK, PAD_STYLE, PAD_THROW, PAD_ITEM, PAD_UP, PAD_DOWN, PAD_LEFT, PAD_RIGHT,
     PAD_LOOK_UP, PAD_LOOK_DOWN, PAD_LOOK_LEFT, PAD_LOOK_RIGHT};
 static const int usual_pad[PAD_DOES] = {CONTROL_WEST, CONTROL_NORTH, CONTROL_SOUTH, CONTROL_EAST, CONTROL_R2, CONTROL_L1, CONTROL_R1, CONTROL_L2};
-static const int usual_keys[KEY_DOES] = {SDL_SCANCODE_J, SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_L, SDL_SCANCODE_SPACE, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_Y,
+/* the keys of Mortal Kombat 9 on the PC; its key to change partners picks up weapons here */
+static const int usual_keys[KEY_DOES] = {SDL_SCANCODE_T, SDL_SCANCODE_U, SDL_SCANCODE_G, SDL_SCANCODE_J, SDL_SCANCODE_SPACE, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_LCTRL, SDL_SCANCODE_TAB,
     SDL_SCANCODE_W, SDL_SCANCODE_S, SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_R, SDL_SCANCODE_F, SDL_SCANCODE_Q, SDL_SCANCODE_E};
+
+/* the usual keys of the first version of the controls page */
+static const int first_keys[PAD_DOES] = {SDL_SCANCODE_J, SDL_SCANCODE_I, SDL_SCANCODE_K, SDL_SCANCODE_L, SDL_SCANCODE_SPACE, SDL_SCANCODE_U, SDL_SCANCODE_O, SDL_SCANCODE_Y};
 
 /* ---- what the players chose, kept on this device alone: another one has other gamepads ---- */
 
@@ -38,7 +47,12 @@ static void prepare(void) {
     if (ready) return;
     ready = 1;
     struct Chosen* kept = save_beside_read("controls", &n);
-    if (kept && n == sizeof chosen && good(kept)) chosen = *kept;
+    if (kept && n == sizeof chosen && good(kept)) {
+        chosen = *kept;
+        int same = 1;           /* nobody chose these: they were only saved along with something else */
+        for (int i = 0; i < KEY_DOES; i++) same &= chosen.bound[SET_KEYS][i] == (i < PAD_DOES ? first_keys[i] : usual_keys[i]);
+        if (same) usual(SET_KEYS);
+    }
     else { memcpy(chosen.mark, "MKC1", 4); for (int s = 0; s < SETS; s++) usual(s); }
     SDL_free(kept);
 }
@@ -113,7 +127,29 @@ static Uint32 held_on(SDL_Gamepad* g) {
 /* The Apple TV's remote counts as a very small gamepad. */
 static int is_remote(SDL_Gamepad* g) { return !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_START); }
 
+/* Windows asks about Sticky Keys when Shift is pressed five times, which changing styles does all the time. The question is off while the
+   game has the keyboard, as Microsoft advises games; the setting is put back afterwards and never saved. Who uses Sticky Keys keeps them. */
+static void sticky_question(int ask) {
+#ifdef _WIN32
+    static STICKYKEYS before; static int off;
+    if (ask == !off) return;
+    if (!ask) {
+        before.cbSize = sizeof before;
+        if (!SystemParametersInfoW(SPI_GETSTICKYKEYS, sizeof before, &before, 0) || (before.dwFlags & SKF_STICKYKEYSON) || !(before.dwFlags & SKF_HOTKEYACTIVE)) return;
+        STICKYKEYS quiet = before;
+        quiet.dwFlags &= ~(DWORD)(SKF_HOTKEYACTIVE | SKF_CONFIRMHOTKEY);
+        off = SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof quiet, &quiet, 0) != 0;
+    } else { SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof before, &before, 0); off = 0; }
+    if (SDL_getenv("MKD_INPUT")) fprintf(stderr, "sticky keys: %s\n", off ? "no question" : "as before");
+#else
+    (void)ask;
+#endif
+}
+static void sticky_back(void) { sticky_question(1); }
+
 void input_event(const SDL_Event* e, int on_tv) {
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_GAINED) { static int told; if (!told++) atexit(sticky_back); sticky_question(0); }
+    if (e->type == SDL_EVENT_WINDOW_FOCUS_LOST) sticky_question(1);
     if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
         if (e->key.scancode <= 0 || e->key.scancode >= SDL_SCANCODE_COUNT) return;
         key_down[e->key.scancode] = e->type == SDL_EVENT_KEY_DOWN;
@@ -152,8 +188,8 @@ static unsigned int menu_pad(int look, int control) {
     return b;
 }
 static const struct { SDL_Scancode key; unsigned int bit; } menu_keys[] = {       /* the first of each is the one shown */
-    {SDL_SCANCODE_J, PAD_1}, {SDL_SCANCODE_I, PAD_2}, {SDL_SCANCODE_L, PAD_4}, {SDL_SCANCODE_U, PAD_STYLE}, {SDL_SCANCODE_O, PAD_THROW}, {SDL_SCANCODE_Y, PAD_ITEM}, {SDL_SCANCODE_H, PAD_BLOCK},
-    {SDL_SCANCODE_SPACE, PAD_START}, {SDL_SCANCODE_K, PAD_3},
+    {SDL_SCANCODE_T, PAD_1}, {SDL_SCANCODE_U, PAD_2}, {SDL_SCANCODE_J, PAD_4}, {SDL_SCANCODE_LSHIFT, PAD_STYLE}, {SDL_SCANCODE_LCTRL, PAD_THROW}, {SDL_SCANCODE_TAB, PAD_ITEM}, {SDL_SCANCODE_H, PAD_BLOCK},
+    {SDL_SCANCODE_SPACE, PAD_START}, {SDL_SCANCODE_G, PAD_3},
     {SDL_SCANCODE_UP, PAD_UP}, {SDL_SCANCODE_DOWN, PAD_DOWN}, {SDL_SCANCODE_LEFT, PAD_LEFT}, {SDL_SCANCODE_RIGHT, PAD_RIGHT},
     {SDL_SCANCODE_W, PAD_UP}, {SDL_SCANCODE_S, PAD_DOWN}, {SDL_SCANCODE_A, PAD_LEFT}, {SDL_SCANCODE_D, PAD_RIGHT}};
 static int is_enter(int k) { return k == SDL_SCANCODE_RETURN || k == SDL_SCANCODE_KP_ENTER; }
