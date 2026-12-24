@@ -341,7 +341,7 @@ index bec1c03f..992af572 100644
  float p_move_pbars_off_screen(void);
  int adjust_p2_life(float amount);
 diff --git a/include/game/settings.h b/include/game/settings.h
-index c2fcc30e..828841c5 100644
+index c2fcc30e..d4dae5c0 100644
 --- a/include/game/settings.h
 +++ b/include/game/settings.h
 @@ -20,8 +20,8 @@ typedef struct GameSettings {
@@ -359,7 +359,7 @@ index c2fcc30e..828841c5 100644
      int contrast;
  } GameSettings;
  
-+enum { EXTRA_SKIP_LOADING = 1, EXTRA_PLAIN_TOWER = 2, EXTRA_DEEP_BLACKS = 4, EXTRA_PUZZLE_BEHIND = 32, EXTRA_NO_SHELF = 64, EXTRA_HDR = 128, EXTRA_NO_WAYPOINTS = 256, EXTRA_HDR_SETUP = 127 << 9 /* src/hdrsetup.c */, EXTRA_CRT = 63 << 16, EXTRA_CRT_OFF = 1 << 16 /* from before it had steps */, EXTRA_CRT_STEP = 1 << 18 /* times the step + 1 */, EXTRA_FILTER = 8 | 16, EXTRA_FILTER_ON = 8, EXTRA_FILTER_OFF = 8 | 16 };      /* no choice of filter yet: as is best for the device */
++enum { EXTRA_SKIP_LOADING = 1, EXTRA_PLAIN_TOWER = 2, EXTRA_DEEP_BLACKS = 4, EXTRA_PUZZLE_BEHIND = 32, EXTRA_NO_SHELF = 64, EXTRA_HDR = 128, EXTRA_NO_WAYPOINTS = 256, EXTRA_HDR_SETUP = 127 << 9 /* src/hdrsetup.c */, EXTRA_CRT = 63 << 16, EXTRA_CRT_OFF = 1 << 16 /* from before it had steps */, EXTRA_CRT_STEP = 1 << 18 /* times the step + 1 */, EXTRA_RANDOM_TOWER = 1 << 22, EXTRA_FILTER = 8 | 16, EXTRA_FILTER_ON = 8, EXTRA_FILTER_OFF = 8 | 16 };      /* no choice of filter yet: as is best for the device */
 +
  extern GameSettings game_settings;
  
@@ -5789,7 +5789,7 @@ index 2ba832a1..ee03f99d 100644
          text = put_bio_text(entry->unlock_or_movie, entry->kontent_type != 0xD);
          if (text != 0) {
 diff --git a/src/game/ladder.c b/src/game/ladder.c
-index d047b141..fd794660 100644
+index d047b141..2a14fb40 100644
 --- a/src/game/ladder.c
 +++ b/src/game/ladder.c
 @@ -1,3 +1,5 @@
@@ -5835,7 +5835,7 @@ index d047b141..fd794660 100644
  const char* ladder_koins[4] = {
      "LAD_WALLETKOIN_SAPPHIRE",
      "LAD_WALLETKOIN_JADE",
-@@ -513,10 +523,10 @@ int ladder_piece_bones[18] = {
+@@ -513,10 +523,13 @@ int ladder_piece_bones[18] = {
      17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0
  };
  
@@ -5846,10 +5846,88 @@ index d047b141..fd794660 100644
 -static int curr_ladder_pos;
 +static OUTLIVES int curr_ladder_char;
 +static OUTLIVES int curr_ladder_pos;
++#ifdef MKD_NATIVE
++extern void native_say_ladder(int* entries, int* looks);     /* for tests */
++#endif
  
  static int ladder_str_to_koin_type(const char* name) {
      int i;
-@@ -624,23 +634,179 @@ static const char* get_rnd_pz_ladder_koin_type(void)
+@@ -537,6 +550,74 @@ static const char* get_rnd_ladder_koin_type(void) {
+     return coin;
+ }
+ 
++#ifdef MKD_NATIVE
++#include "outfits.h"
++#include "stages.h"
++
++/* The option RANDOM TOWER: a list of our own in place of the original's. It is drawn when the tower is first shown, because
++   only then is it known whose profile says what is open, and it stays until the tower is over. */
++enum { NOOB_SMOKE = 27, ONAGA = 29, ONAGAS_ARENA = 4, FIGHTERS = 0x2C, ARENAS = 22 };
++static OUTLIVES struct LadderEntry random_ladder[8];
++static OUTLIVES int random_looks[8];
++static OUTLIVES int ladder_drawn;
++
++static int take_one(int* from, int* count) {
++    int n = randu0(*count), taken = from[n];
++    from[n] = from[--*count];
++    return taken;
++}
++
++static void draw_random_ladder(void) {
++    int fighters[FIGHTERS], arenas[ARENAS + STAGES], fighter_count = 0, arena_count = 0, i, look;
++
++    if (ladder_drawn) {
++        return;
++    }
++    ladder_drawn = 1;
++    if (mode_of_play == 6 || !(game_settings.extras & EXTRA_RANDOM_TOWER)) {
++        return;
++    }
++    for (i = 0; i < FIGHTERS; i++) {
++        if (i != NOOB_SMOKE && i != ONAGA && !is_char_locked(i, 0)) {
++            fighters[fighter_count++] = i;
++        }
++    }
++    for (i = 0; i < ARENAS + STAGES; i++) {
++        int arena = i < ARENAS ? i : FIRST_STAGE + i - ARENAS;
++        if (arena != ONAGAS_ARENA && !is_bgnd_locked(arena)) {
++            arenas[arena_count++] = arena;
++        }
++    }
++    if (fighter_count < 6 || arena_count < 7) {
++        return;
++    }
++    for (i = 0; i < 8; i++) {
++        struct LadderEntry* e = &random_ladder[i];
++        int looks[LOOKS], look_count = 0;
++
++        e->character_id = i == 7 ? ONAGA : i == 6 ? NOOB_SMOKE : take_one(fighters, &fighter_count);
++        e->background_id = i == 7 ? ONAGAS_ARENA : take_one(arenas, &arena_count);
++        e->locked_character_id = e->character_id;
++        e->locked_background_id = e->background_id;
++        random_looks[i] = LOOK_FIRST;
++        for (look = LOOK_SECOND; i < 6 && look < LOOKS; look++) {
++            if (outfit_open(e->character_id, look)) {
++                looks[look_count++] = look;
++            }
++        }
++        if (look_count > 0 && randu0(2) == 0) {      /* every other one comes in another outfit */
++            random_looks[i] = looks[randu0(look_count)];
++        }
++    }
++    current_ladder_tbl = random_ladder;
++    native_say_ladder(&random_ladder[0].background_id, random_looks);
++}
++
++static int ladder_look(int position) {
++    return current_ladder_tbl == random_ladder ? random_looks[position] : LOOK_FIRST;
++}
++#endif
++
+ static int ladder_get_bgnd_at_pos(int position)
+ {
+     if (is_bgnd_locked(current_ladder_tbl[position].background_id)) {
+@@ -624,23 +705,211 @@ static const char* get_rnd_pz_ladder_koin_type(void)
      return coin;
  }
  
@@ -5884,16 +5962,23 @@ index d047b141..fd794660 100644
 +    return mode_of_play != 6 && !(game_settings.extras & EXTRA_PLAIN_TOWER);
 +}
 +
-+static MkObj* load_full_model(int place, int character, FighterRuntimeData** data) {
++static MkObj* load_full_model(int place, int character, PlyrInfo* wearer, FighterRuntimeData** data) {
 +    ScriptSlot* script;
 +    MkObj* object;
 +
-+    load_ssf(global_player_data[character].model_files);
++    int second = wearer->flags_14_bits.alternate_costume;
++
++    load_ssf(second ? global_player_data[character].alternate_model_files : global_player_data[character].model_files);
 +    script = cmdscript_loadfile_by_name(FULL_MODEL_SCRIPT + place, global_player_data[character].model_script);
 +    if (script == 0 || script->table_count == 0) {
 +        return 0;
 +    }
-+    *data = native_fighter(get_data_table(script, script->table_count));
++    *data = outfit_data(native_fighter(get_data_table(script, script->table_count)), wearer);
++    if (second) {       /* from here on, what is his own is what goes with it */
++        (*data)->primary_art_section = (*data)->alternate_art_section;
++        (*data)->primary_bone_tags = (*data)->alternate_bone_tags;
++        (*data)->primary_script_24 = (*data)->alternate_script_48;
++    }
 +    load_art_section_by_name(FULL_MODEL_SLOT + place, (*data)->primary_art_section);
 +    object = load_named_model_from_slot(FULL_MODEL_SLOT + place, "COSTUME", 0xC022, 0);
 +    if (object == 0) {
@@ -5923,7 +6008,7 @@ index d047b141..fd794660 100644
 +extern AnimPdata* plyr_anim_pdata;
 +
 +/* Hair and clothes move, as the fighter's own script says. */
-+static void dress_full_model(int place, MkObj* object, AnimPdata* animation, FighterRuntimeData* data) {
++static void dress_full_model(int place, MkObj* object, AnimPdata* animation, FighterRuntimeData* data, PlyrInfo* info) {
 +    ScriptSlot* script = cmdscript_finish_load(FULL_MODEL_SCRIPT + place);
 +    CmdScript* previous_script = active_cmdscript;
 +    PlyrPdata* previous_player = plyr_pdata;
@@ -5934,6 +6019,15 @@ index d047b141..fd794660 100644
 +    PlyrPdata* wearer;
 +    int i;
 +
++    /* Cloth can hang from the copy of a joint, made for limbs that come off. The game works out a joint's place
++       in the world only when asked, so the joint it copies has to be asked too. */
++    for (i = 0; i < object->bone_count; i++) {
++        MkBone* bone = object->bones[i];
++        if (bone != 0 && bone->flags.cloth_candidate && bone->transform_parent != 0 &&
++            bone->transform_parent->clone_source != 0) {
++            bone->transform_parent->clone_source->flags.calculation_locked = 1;
++        }
++    }
 +    /* cloth starts from where its bones are, so the fighter has to stand in place first */
 +    update_mkobj(object);
 +    update_bone_hierarchy(&object->hdr);
@@ -5951,7 +6045,7 @@ index d047b141..fd794660 100644
 +        }
 +    }
 +    start_cloth_bones(object);
-+    if (data->primary_script_24 == 0) {
++    if (data->primary_script_24 == 0 && !info->flags_14_bits.outfit) {
 +        return;
 +    }
 +    wearer = get_mem(sizeof *wearer);
@@ -5966,8 +6060,17 @@ index d047b141..fd794660 100644
 +    plyr_anim_pdata = animation;
 +    his_obj = 0;
 +    active_cmdscript = &global_script_interpreter;
-+    cmdscript_setup_execution(script, data->primary_script_24);
-+    cmdscript_execute(script);
++    if (info->flags_14_bits.outfit) {       /* the script then only learns whose clothes they are not */
++        wearer->plyr_info = info;
++        info->pdata = wearer;
++        info->mirror_a = object;
++    }
++    if (data->primary_script_24 != 0) {
++        cmdscript_setup_execution(script, data->primary_script_24);
++        cmdscript_execute(script);
++    }
++    outfit_dress();
++    info->pdata = 0;
 +    active_cmdscript = previous_script;
 +    plyr_pdata = previous_player;
 +    his_pdata = previous_opponent;
@@ -6001,6 +6104,7 @@ index d047b141..fd794660 100644
 +    FighterRuntimeData* data = 0;
 +    int full = full_models_on_ladder();
 +    int place = alternate_model ? 8 : position;
++    PlyrInfo* wearer = outfit_on_tower(place);
 +    int pinned;
 +    Vec foot;
 +#endif
@@ -6010,11 +6114,17 @@ index d047b141..fd794660 100644
          ladder_get_char_at_pos(position),
          alternate_model);
 +#ifdef MKD_NATIVE
-+    if (model_name == 0 && !(full && position == ONAGA_POSITION)) {
++    if (model_name == 0 && position != ONAGA_POSITION) {      /* whoever has no small model: only a random tower has those */
++        full = 1;
++    }
++    if (model_name == 0 && !full) {
 +        return;
 +    }
++    memset(wearer, 0, sizeof *wearer);
++    wearer->player_index = ladder_get_char_at_pos(position);
++    outfit_put_on(wearer, ladder_look(position));
 +    if (full) {
-+        object = load_full_model(place, ladder_get_char_at_pos(position), &data);
++        object = load_full_model(place, ladder_get_char_at_pos(position), wearer, &data);
 +    } else {
 +        object = load_named_model_from_slot(0x18006D, model_name, 0xC022, 0);
 +    }
@@ -6029,7 +6139,7 @@ index d047b141..fd794660 100644
      if (object == 0) {
          return;
      }
-@@ -651,6 +817,12 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
+@@ -651,6 +920,12 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
          object->pos.value.x = 1.437f;
          object->ang.y = -0.5f;
      }
@@ -6042,7 +6152,7 @@ index d047b141..fd794660 100644
  
      if (curr_ladder_pos > position) {
          gxVectCopy(&object->pos.value, &dead_pos_tbl[position].position);
-@@ -683,6 +855,14 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
+@@ -683,6 +958,14 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
          return;
      }
  
@@ -6057,7 +6167,7 @@ index d047b141..fd794660 100644
      sobj_set_priority(first_sobj, 0x12);
      object->flags.launched = 1;
      object->flags.bit09_6 = 1;
-@@ -708,6 +888,41 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
+@@ -708,6 +991,41 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
          break;
      }
  
@@ -6068,7 +6178,7 @@ index d047b141..fd794660 100644
 +            load_ssf(dragonking_file_table);
 +            add_anim_section_async(FULL_MODEL_SLOT + 9, &sec_dragon_king_anims, own, 0, 1);
 +            animation = animate_obj(object, own[0], 0, &flipped_human_bones, char_piece_ground_colls, 1.0f, 1);
-+            dress_full_model(place, object, animation, data);
++            dress_full_model(place, object, animation, data, wearer);
 +            return;
 +        }
 +        object->flipped_bone_map = &flipped_human_bones;
@@ -6090,7 +6200,7 @@ index d047b141..fd794660 100644
 +        set_anim_script(animation, piece_animation, 0x21);      /* once more, now that the steps move the whole fighter */
 +        object->flags.pin_animation = pinned;
 +        object->ground_restore_pos = foot;
-+        dress_full_model(place, object, animation, data);
++        dress_full_model(place, object, animation, data, wearer);
 +        if (ladder_get_char_at_pos(position) == 27) {
 +            tag_team_activate_player(object, alternate_model == 0);
 +        }
@@ -6099,7 +6209,47 @@ index d047b141..fd794660 100644
      animation = animate_obj(
          object,
          piece_animation,
-@@ -806,6 +1021,11 @@ float p_ladder_select(void) {
+@@ -728,6 +1046,21 @@ static void place_plyr_on_ladder(int position, int alternate_model) {
+     }
+ }
+ 
++#ifdef MKD_NATIVE
++/* Deadly Alliance's stages are not among the tower's pictures: one of those makes room, and the stage's own goes there. */
++static void show_stage_on_ladder(int sobj_id, int material_id, int stage) {
++    MkSobj* object;
++    AniTextureControl* control;
++
++    bgnd_append_texture_to_material(sobj_id, material_id, ladder_data_table[0].texture_name, 0);
++    object = obj_find_sobj_by_id(g_game_info.bgnd_obj, sobj_id);
++    control = object ? find_atc_for_atomic_material_id(object->atomic, material_id) : 0;
++    if (control != 0) {
++        control->textures[1] = stage_picture(stage);
++    }
++}
++#endif
++
+ float p_ladder_select(void) {
+     int i;
+     PlyrInfo* player;
+@@ -751,6 +1084,9 @@ float p_ladder_select(void) {
+     }
+     push_game_state(5);
+     turn_controllers_off();
++#ifdef MKD_NATIVE
++    draw_random_ladder();
++#endif
+     if (g_game_info.plyr0.player_state == 0) {
+         opponent = &g_game_info.plyr0;
+         opponent->plyr_num = 0;
+@@ -803,9 +1139,19 @@ float p_ladder_select(void) {
+         }
+     } else {
+         for (i = 0; i < 8; i++) {
++#ifdef MKD_NATIVE
++            if (ladder_get_bgnd_at_pos(i) >= FIRST_STAGE) {
++                show_stage_on_ladder(18-i, 8-i, ladder_get_bgnd_at_pos(i));
++            } else
++#endif
              bgnd_append_texture_to_material(18-i, 8-i,
                  ladder_data_table[ladder_get_bgnd_at_pos(i)].texture_name, 0);
              bgnd_swap_textures(18-i, 8-i, 1);
@@ -6111,7 +6261,40 @@ index d047b141..fd794660 100644
              if (i != curr_ladder_pos && i != 7) {
                  place_plyr_on_ladder(i, 0);
                  if (i == 6) place_plyr_on_ladder(i, 1);
-@@ -1035,6 +1255,9 @@ static void build_ladder_hud_data(void) {
+@@ -819,6 +1165,9 @@ float p_ladder_select(void) {
+     if (curr_ladder_pos > 0 && curr_ladder_char != -1)
+         player->player_index = curr_ladder_char;
+     opponent->field_14 = 0;
++#ifdef MKD_NATIVE
++    outfit_put_on(opponent, ladder_look(curr_ladder_pos));
++#endif
+     resolve_alternate_palettes(player);
+     flags = opponent->field_14;
+     load_plyr_model_async(opponent->plyr_num, opponent->player_index, &flags);
+@@ -964,6 +1313,9 @@ float p_ladder_select(void) {
+                 active_cmdscript = &global_script_interpreter;
+                 cmdscript_setup_execution(opponent->pdata->cmo, script);
+                 cmdscript_execute(opponent->pdata->cmo);
++#ifdef MKD_NATIVE
++                outfit_dress();
++#endif
+                 active_cmdscript = previous_script;
+                 plyr_pdata = previous_player;
+                 his_pdata = previous_opponent;
+@@ -1026,6 +1378,12 @@ static void build_ladder_hud_data(void) {
+     ladder_position = curr_ladder_pos;
+     background_id = ladder_get_bgnd_at_pos(ladder_position);
+ 
++#ifdef MKD_NATIVE
++    if (background_id >= FIRST_STAGE) {
++        text = stage_name(background_id);
++        background_id = 0;      /* for the place of the name */
++    } else
++#endif
+     text = get_string_by_id(
+         global_background_data[background_id].field8 |
+         0x10000u);
+@@ -1035,6 +1393,9 @@ static void build_ladder_hud_data(void) {
  
          x = ladder_data_table[background_id].x;
          y = ladder_data_table[background_id].y;
@@ -6121,7 +6304,7 @@ index d047b141..fd794660 100644
          if (mode_of_play == 6) {
              y += 60;
          }
-@@ -1137,6 +1360,9 @@ static int get_curr_difficulty(void) {
+@@ -1137,12 +1498,18 @@ static int get_curr_difficulty(void) {
      return 0.5f + (step * (float)curr_ladder_pos +
          difficulty_ranges[display_difficulty * 2]);
  }
@@ -6131,7 +6314,16 @@ index d047b141..fd794660 100644
  void one_player_ladder_init(void) {
      int table_index;
  
-@@ -1151,6 +1377,9 @@ void one_player_ladder_init(void) {
+     curr_ladder_pos = 0;
+     curr_ladder_char = -1;
+     g_game_info.play_seconds = 0;
++#ifdef MKD_NATIVE
++    ladder_drawn = 0;
++#endif
+ 
+     if (mode_of_play == 6) {
+         pz_loss_in_a_row = 0;
+@@ -1151,6 +1518,9 @@ void one_player_ladder_init(void) {
          current_ladder_tbl = pz_ladder_data_table_list[table_index];
      } else {
          table_index = randu0(14);
@@ -9278,7 +9470,7 @@ index 8375705a..fb902b19 100644
      plyr_obj->ang.y += 3.14f;
      set_anim_script(plyr_anim_pdata, shared_ani[SHARED_ANI_BACK_GETUP_12], 3);
 diff --git a/src/game/settings.c b/src/game/settings.c
-index c388376f..6cda523e 100644
+index c388376f..7cf1b170 100644
 --- a/src/game/settings.c
 +++ b/src/game/settings.c
 @@ -1,3 +1,4 @@
@@ -9309,7 +9501,7 @@ index c388376f..6cda523e 100644
 +int option_topic(int line) {
 +    static const signed char topics[] = {
 +        TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_BOARDS, TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_KOMBAT, TOPIC_KOMBAT,
-+        TOPIC_KOMBAT, TOPIC_KOMBAT, TOPIC_GENERAL, TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_KONQUEST, TOPIC_GENERAL,
++        TOPIC_KOMBAT, TOPIC_KOMBAT, TOPIC_GENERAL, TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_KONQUEST, TOPIC_KOMBAT, TOPIC_GENERAL,
 +    };
 +
 +    return line >= 0 && line < (int)sizeof(topics) ? topics[line] : -1;
@@ -9335,7 +9527,7 @@ index c388376f..6cda523e 100644
 +        game_settings.blood_level = 3;
 +        game_settings.death_traps = 1;
 +        game_settings.lit_finishers = 0;
-+        game_settings.extras &= ~EXTRA_PLAIN_TOWER;
++        game_settings.extras &= ~(EXTRA_PLAIN_TOWER | EXTRA_RANDOM_TOWER);
 +        break;
 +    case TOPIC_BOARDS:
 +        game_settings.arcade_difficulty = 2;
@@ -9390,7 +9582,7 @@ index c388376f..6cda523e 100644
  void set_game_option(int option_id, int value) {
      int index;
  
-@@ -118,6 +176,26 @@ void set_game_option(int option_id, int value) {
+@@ -118,6 +176,29 @@ void set_game_option(int option_id, int value) {
              game_settings.blood_level = value;
          }
          break;
@@ -9412,12 +9604,15 @@ index c388376f..6cda523e 100644
 +        set_extra(EXTRA_NO_WAYPOINTS, !value);
 +        break;
 +    case 13:
++        set_extra(EXTRA_RANDOM_TOWER, value);
++        break;
++    case 14:
 +        set_extra(EXTRA_NO_SHELF, !value);
 +        break;
      }
  }
  
-@@ -142,6 +220,18 @@ int get_game_option(int option_id) {
+@@ -142,6 +223,20 @@ int get_game_option(int option_id) {
          return game_settings.death_traps;
      case 7:
          return game_settings.blood_level;
@@ -9432,6 +9627,8 @@ index c388376f..6cda523e 100644
 +    case 12:
 +        return (game_settings.extras & EXTRA_NO_WAYPOINTS) == 0;
 +    case 13:
++        return (game_settings.extras & EXTRA_RANDOM_TOWER) != 0;
++    case 14:
 +        return (game_settings.extras & EXTRA_NO_SHELF) == 0;
      default:
          return 0;
@@ -11084,7 +11281,7 @@ index 65b3a807..7c91bc75 100644
 +}
 +#endif
 diff --git a/src/runtime/mk_obj.c b/src/runtime/mk_obj.c
-index f0a5710e..5871313c 100644
+index f0a5710e..334d98d2 100644
 --- a/src/runtime/mk_obj.c
 +++ b/src/runtime/mk_obj.c
 @@ -433,12 +433,31 @@ void obj_get_ang_vel(MkObj* obj, Vec* out) {
@@ -11134,7 +11331,20 @@ index f0a5710e..5871313c 100644
      out->x = obj->pos.value.x;
      out->y = obj->pos.value.y;
      out->z = obj->pos.value.z;
-@@ -1700,7 +1725,7 @@ static void mkobj_update_bone_subhierarchy(MkObj* object, MkBone* root) {
+@@ -1279,7 +1304,11 @@ void ground_me(void* obj) {
+             if (bone != 0 && bone->parent_matrix != 0 &&
+                 bone_index < (int)mkobj->bone_count) {
+                 parent = bone->parent_matrix;
+-                if (bone->flags.calculation_locked == 0) {
++                if (bone->flags.calculation_locked == 0
++#ifdef MKD_NATIVE       /* the pinned foot has just moved a fighter on the tower, so what was worked out is old */
++                    || mkobj->oid == 0xC022
++#endif
++                    ) {
+                     bone->matrix.right.x =
+                         parent->right.x * matrix->right.x +
+                         parent->right.y * matrix->up.x +
+@@ -1700,7 +1729,7 @@ static void mkobj_update_bone_subhierarchy(MkObj* object, MkBone* root) {
  
  void update_bone_hierarchy(void* obj) {
      MkObj* mkobj;
@@ -11143,7 +11353,7 @@ index f0a5710e..5871313c 100644
      MkBone* root;
      MkBone* bone;
      unsigned int count;
-@@ -2367,7 +2392,7 @@ static MkSobj* get_mksobj(RwFrame* frame, unsigned int flags) {
+@@ -2367,7 +2396,7 @@ static MkSobj* get_mksobj(RwFrame* frame, unsigned int flags) {
      RwMatrix* frameMatrix;
  
      new_sobj = _mwMemMalloc(
@@ -11152,7 +11362,7 @@ index f0a5710e..5871313c 100644
      if (new_sobj != 0) {
          new_sobj->hdr.vtbl = MK_VTABLE_ADDRESS(vtbl_mksobj);
          mk_set_instance(&new_sobj->hdr.instance);
-@@ -3288,6 +3313,11 @@ void limb_sever_show_z_meat_chunks_all_plyr_num(int plyr) {
+@@ -3288,6 +3317,11 @@ void limb_sever_show_z_meat_chunks_all_plyr_num(int plyr) {
  }
  
  static unsigned int limb_get_mat_id_offset_for_plyr(MkObj* obj) {
@@ -11164,7 +11374,7 @@ index f0a5710e..5871313c 100644
      if (get_player_number(obj) == 0) {
          if (g_game_info.plyr0.pdata->sidekick_active != 0) {
              return 0x400;
-@@ -3597,9 +3627,9 @@ MkObj* obj_sever_limb(
+@@ -3597,9 +3631,9 @@ MkObj* obj_sever_limb(
                      "ARMCHAIN", player->plyr_num,
                      severed_type, 0);
                  if (chain != 0) {
@@ -11176,7 +11386,7 @@ index f0a5710e..5871313c 100644
                      };
                      ClothInitEntry chain_cloth[6] = {
                          {0x0C, 0.25f, 0.5f, 0.7f, 0.0f, 0.0f, 0.0f, 0.0f,
-@@ -3724,7 +3754,7 @@ static void xfer_bone_tree_from_obj_to_limb_obj(int bone_index, MkBone *parent,
+@@ -3724,7 +3758,7 @@ static void xfer_bone_tree_from_obj_to_limb_obj(int bone_index, MkBone *parent,
  
  static inline void scan_tree_to_xfer_bone_tree_from_obj_to_limb_obj(
      MkObj* source_arg, MkObj* limb_arg, int limb_id) {
@@ -11185,7 +11395,7 @@ index f0a5710e..5871313c 100644
      unsigned int count;
      MkBone* bone;
      unsigned int read_index;
-@@ -3950,12 +3980,21 @@ MkPtr* insert_particle_mkobj(MkObj* obj) {
+@@ -3950,12 +3984,21 @@ MkPtr* insert_particle_mkobj(MkObj* obj) {
      return mk_insert(&obj->hdr, &particle_mkobj_list);
  }
  

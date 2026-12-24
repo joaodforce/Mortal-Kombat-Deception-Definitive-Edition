@@ -4,6 +4,7 @@
 #include "game/mcardmsg.h"
 #include "assets.h"
 #include "outfits.h"
+#include "game/settings.h"
 #include "runtime/mtRand2.h"
 #include "snapshot.h"
 #include "tables.h"
@@ -363,7 +364,13 @@ static int puzzle_test(int which) { int v[2] = {-1, -1}; if (getenv("MKD_PUZZLE"
 int native_puzzle_arena(void) { return puzzle_test(0); }
 int native_puzzle_super(void) { return puzzle_test(1); }
 /* MKD_LADDER=list,beaten: this one of the tower's 14 lists of opponents, and so many of them already beaten */
-void native_ladder_for_tests(int* list, int* beaten) { if (getenv("MKD_LADDER")) sscanf(getenv("MKD_LADDER"), "%d,%d", list, beaten); }
+/* MKD_TOWER="fighter,outfit,arena ..." puts those on a random tower, from the bottom up. */
+void native_say_ladder(int* e, int* looks) {
+    const char* put = getenv("MKD_TOWER");
+    for (int i = 0, n; put && i < 8 && sscanf(put, "%d,%d,%d%n", &e[4 * i + 2], &looks[i], &e[4 * i], &n) == 3; i++, put += n) e[4 * i + 3] = e[4 * i + 2], e[4 * i + 1] = e[4 * i];
+    if (getenv("MKD_LADDER")) for (int i = 0; i < 8; i++) fprintf(stderr, "tower %d: fighter %d, outfit %d, arena %d\n", i, e[4 * i + 2], looks[i], e[4 * i]);
+}
+void native_ladder_for_tests(int* list, int* beaten) { if (getenv("MKD_LADDER")) sscanf(getenv("MKD_LADDER"), "%d,%d", list, beaten); if (*list < 0) { *list = 0; game_settings.extras |= EXTRA_RANDOM_TOWER; } }      /* -1: a random one */
 int native_chess_winner(void) { static int turns; return getenv("MKD_WIN") && ++turns % 4 == 0 ? atoi(getenv("MKD_WIN")) : -1; }      /* after three turns */
 int native_puzzle_winner(int tick) { return getenv("MKD_WIN") && tick == 60 ? atoi(getenv("MKD_WIN")) : -1; }
 

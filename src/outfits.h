@@ -12,6 +12,7 @@ void outfit_put_on(struct PlyrInfo* p, int look);
 int outfit_open(int fighter, int look);                 /* whether it is there and not locked */
 const char* outfit_name(int fighter, int look);
 struct FighterRuntimeData* outfit_data(struct FighterRuntimeData* data, const struct PlyrInfo* p);
+struct PlyrInfo* outfit_on_tower(int place);            /* who stands there on the arcade tower, 0 to 8 (ladder.c) */
 int outfit_section(int slot);                           /* what goes in this slot over the fighter's own file: of data/outfits.ssf, from 24 on of data/freak.ssf, or -1 */
 void outfit_wounds(struct RpClump* clump, struct RpClump* own);
 int outfit_other_cloth(void);

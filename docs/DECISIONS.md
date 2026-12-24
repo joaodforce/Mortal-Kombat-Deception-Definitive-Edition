@@ -360,7 +360,7 @@ The original has one page, Gameplay, for everything that is not sound, picture o
 
 | Page | Lines |
 |---|---|
-| Kombat | Kombat CPU, Rounds to Win, Round Time, Death Traps, Blood Level, Dark Fatalities, Detailed Tower |
+| Kombat | Kombat CPU, Rounds to Win, Round Time, Death Traps, Blood Level, Dark Fatalities, Detailed Tower, Random Tower |
 | Chess and Puzzle | Chess CPU, Puzzle CPU, Puzzle Rounds, Puzzle in Front |
 | Konquest | Waypoints |
 | General | Skip Loading, and Top Shelf on the Apple TV |
@@ -376,6 +376,7 @@ These lines are not in the original:
 | Dark Fatalities | On | The original darkens the arena during finishing moves. Off keeps it lit |
 | Skip Loading | Off | On goes through a short black screen in place of the loading pictures, which the original keeps up for a set time |
 | Detailed Tower | On | [The arcade tower with full models](#the-arcade-tower). Off is the original's |
+| Random Tower | Off | [Other opponents each time](#the-arcade-tower). Off keeps the original's 14 towers |
 | Waypoints | On | [Fast travel in Konquest](#konquest) |
 | Puzzle in Front | On | Puzzle Kombat's boards and pieces cover the fighters. Off draws them behind the fighters, as the original does |
 | Top Shelf | On | Only on the Apple TV: the home screen shows [the shortcuts](#apple-tv). Off shows the game's title picture there |
@@ -407,6 +408,13 @@ The original shows simplified models from Konquest on the tower, and Onaga only 
 - Poses, places and camera are the original's. The poses were made for the simple models' skeleton, so `full_model_bones` in `ladder.c` says which bone is which. Hands are set apart, because the simple models have no fingers.
 - Each fighter's own script says which hair and clothes move, as in a fight. It runs with a stand-in player, so it must not reach for a match (Baraka's blades and Jade's boomerang did).
 - Each stands on a ledge at a different height, so cloth there stops at the wearer's own ledge and not at the arena's floor.
+- Other outfits are set up on copies of joints, made for limbs that come off. Cloth hung there needs the joint that was copied worked out too, or sleeves turn into long stiff rods.
+- **Random Tower** (`draw_random_ladder` in `ladder.c`) draws six different fighters for every new tower. Noob-Smoke and Onaga keep the top two places, and Onaga his arena.
+  - Every other opponent, on average, wears one of their other outfits, Deadly Alliance's included.
+  - The arenas are Deception's and, with that disc, Deadly Alliance's, whose own pictures go on the tower.
+  - It picks from the fighters, outfits and arenas that are open, so whatever is added later takes part by itself. Goro and Shao Kahn, who are on none of the original towers, do too. They have no simple model and always stand there with the full one.
+  - With Detailed Tower off, the simple models only have the usual clothes, also for an opponent who comes in others.
+  - Losing and going on keeps the tower.
 - It adds about 37 MB and one frame of about 80 ms while the screen is black. Drawing takes less than a fight does.
 
 ### The Krypt and Kontent
@@ -476,7 +484,7 @@ The same disc adds fifteen stages to the arena choice, after Deception's own: Ho
 - **Music** is the stage's own: its tune during the rounds, one for the finishing move and one for the end.
 - **Where the fighters start** is that game's: the same side in every stage. They stand as far apart as in Deception's arenas.
 - **Pictures for the arena choice** are not on that disc in a form we use. `tools/stage_pictures.py` takes them with the game itself at the end of a build.
-- **Only by choice.** The arcade ladder and random arenas keep to Deception's, and the stages are not offered online, as the other player may not have the disc.
+- **Only by choice.** The arcade ladder, unless [Random Tower](#the-arcade-tower) is on, and random arenas keep to Deception's, and the stages are not offered online, as the other player may not have the disc.
 
 ### Outfits
 
@@ -669,7 +677,7 @@ If the router does not open the port, the game asks a public STUN server (Google
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_PROFILE=0` to `7` makes that saved profile player one's from the start. The main menu lets go of it again, as in the original.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower, also Puzzle Kombat's. `MKD_PUZZLE=place,super` picks one of its six places (-1 for any) and gives the first player that super move.
-- `MKD_LADDER=list,beaten` starts the arcade tower with that one of its 14 lists of opponents and so many of them already beaten.
+- `MKD_LADDER=list,beaten` starts the arcade tower with that one of its 14 lists of opponents and so many of them already beaten. List -1 is a random tower, and `MKD_TOWER="fighter,outfit,arena ..."` puts those on it from the bottom up.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
 - `MKD_AT=x,z` keeps the second fighter at that place with the first beside them, until the arena takes over; `x,z,a,b` puts the first on the side a,b. After a space, a second place is for a lower level. `MKD_TRAP=n,obstacle` then sets off function n of the arena's script as if they had touched that obstacle. `MKD_AFTER=tick` leaves both alone until then. The piranhas of Yin Yang Island in the dark are `MKD_AT=-14,0`. The statue in Golden Desert is `MKD_AT="20.3,23 26,-4.5,0,1" MKD_TRAP=231,76`.

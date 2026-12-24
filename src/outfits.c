@@ -150,7 +150,12 @@ static int number(int fighter, int look) {      /* in the list above, or -1 */
     return -1;
 }
 static int number_of(const PlyrInfo* p) { return number(p->player_index, outfit_look(p)); }
-static PlyrInfo* who(int slot) { return slot == 0x3000A ? &g_game_info.plyr0 : slot == 0x4000A ? &g_game_info.plyr1 : 0; }
+enum { TOWER_SLOT = 0x7E0000, ON_TOWER = 9 };        /* as in ladder.c */
+static PlyrInfo on_tower[ON_TOWER];
+PlyrInfo* outfit_on_tower(int place) { return &on_tower[place]; }
+static int tower_place(const PlyrInfo* p) { return p >= on_tower && p < on_tower + ON_TOWER ? (int)(p - on_tower) : -1; }
+static int slot_of(const PlyrInfo* p) { return tower_place(p) >= 0 ? TOWER_SLOT + tower_place(p) : p->plyr_num == 0 ? 0x3000A : 0x4000A; }
+static PlyrInfo* who(int slot) { return slot >= TOWER_SLOT && slot < TOWER_SLOT + ON_TOWER ? &on_tower[slot - TOWER_SLOT] : slot == 0x3000A ? &g_game_info.plyr0 : slot == 0x4000A ? &g_game_info.plyr1 : 0; }
 
 int outfit_look(const PlyrInfo* p) { return p->flags_14_bits.outfit ? LOOK_DEADLY_1 - 1 + p->flags_14_bits.outfit : p->flags_14_bits.alternate_costume; }
 void outfit_put_on(PlyrInfo* p, int look) {
@@ -304,8 +309,8 @@ void outfit_faces(PlyrPdata* p) {
 /* After the fighter's own script has started him. */
 void outfit_dress(void) {
     PlyrInfo* p = plyr_pdata->plyr_info;
-    int slot = p->plyr_num == 0 ? 0x3000A : 0x4000A, n = outfit_section(slot) / 2, size = 0, round = 0;
     if (!outfit_other_cloth()) return;
+    int slot = slot_of(p), side = tower_place(p) >= 0 ? 2 : p->plyr_num, n = outfit_section(slot) / 2, size = 0, round = 0;
     dressing = 1;
     ClothInitEntry* table;
     if (n == 12) mks_cloth_bones_init_by_tbl(monster_cloth, 3);
@@ -334,8 +339,8 @@ void outfit_dress(void) {
     }
     dressing = 0;
     if (deadly[n].fighter == RAIDEN) start_lightning(slot);
-    if (deadly[n].fighter == SUBZERO) start_mist(p->plyr_num, slot);
-    if (n == 3) start_fire(p->plyr_num, slot);
+    if (deadly[n].fighter == SUBZERO) start_mist(side, slot);
+    if (n == 3) start_fire(side, slot);
 }
 
 /* ---- Raiden's lightning: a second skin that moves with him, whose pieces flicker each in its own time ---- */
@@ -433,7 +438,7 @@ static void start_lightning(int slot) {
 
 enum { MOTES = 220 };
 typedef struct Mote { Vec at, by; float age, size, alpha, height; int fading; } Mote;
-static struct { int count; Mote all[MOTES]; } fire[2], mist[2];
+static struct { int count; Mote all[MOTES]; } fire[3], mist[3];         /* the third for the tower, where nobody is twice */
 static const struct FxPfxDefinition fire_look = {4, 0x232, 3, {0, 0, 0}, 0.5f, 255, 255, 255, 255, 5, MOTES}, mist_look = {4, 0x32, 3, {0, 0, 0}, 0.1f, 200, 200, 200, 255, 10, MOTES};
 
 static void show(const Mote* m, int count) {
@@ -450,8 +455,10 @@ static void show(const Mote* m, int count) {
     vm->particles.cursor = count;
 }
 static PlyrPdata* wearer(MkObj** body) {
-    PlyrInfo* p = &g_game_info.players[apfx->effect_state];
+    static PlyrPdata nobody;
     *body = (MkObj*)MK_LIVE((MkHdr*)apfx->tracked_object, apfx->tracked_object_instance);
+    if (apfx->effect_state == 2) return *body ? &nobody : 0;
+    PlyrInfo* p = &g_game_info.players[apfx->effect_state];
     return *body && *body == p->mirror_a ? p->pdata : 0;
 }
 
