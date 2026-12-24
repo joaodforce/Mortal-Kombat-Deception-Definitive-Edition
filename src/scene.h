@@ -47,7 +47,6 @@ typedef struct SceneModel {
     int material_count;
     float (*bones)[4][4];           /* model space, column vectors */
     int bone_count;
-    float bias_reach;           /* pieces that are drawn a little nearer do so by a fixed length from this distance on; 0: always as the console does */
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, put_away, two_sided, order, no_depth_test, no_depth_write;
@@ -205,6 +204,9 @@ unsigned int controls_step(unsigned int held);
 void pause_options(unsigned int held[2]), pause_options_draw(void);         /* pauseoptions.c */
 int pause_options_up(void);
 unsigned int pause_options_point(const Pointer* p);
+void quests_step(unsigned int held[2]), quests_draw(void);     /* quests.c */
+int quests_up(void);
+unsigned int quests_point(const Pointer* p);
 void renderer_hdr(float strength);     /* light brighter than white where the screen has room for it; 0: none */
 void renderer_deep_blacks(int on);     /* leave out the PS2's slightly lighter picture */
 void renderer_crt(float strength);     /* the shades, colours and glow of a television with a tube: 0 for none, 1 for all of it */

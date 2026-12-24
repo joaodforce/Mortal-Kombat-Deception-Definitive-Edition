@@ -28,7 +28,7 @@ typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4]
 
 typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4], eyes[4], gaze[4], glare[4], slide[4]; } Surface;
 
-typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char **pictures, **shadow_pictures; const NativeMesh* of; const void* made_from; size_t bytes; int materials; char stale, *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
+typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char **pictures, **shadow_pictures; const NativeMesh* of; const void* made_from; size_t bytes; int materials; char stale, *full, *full_pictures; float chin; /* pieces painted at full strength, and materials whose picture has no hole; how high a fighter's head begins, before any bone moves it */ } ModelBuffers;
 
 static SDL_Window* window;
 static SDL_GPUDevice* gpu;
@@ -559,6 +559,24 @@ static void follow_pictures(SceneModel* model) {
     }
 }
 
+/* The lowest place of a fighter that moves with the head alone. What hangs from the head has bones of its own, and so has the neck. */
+static float find_chin(const SceneModel* model) {
+    float much[256] = {0}, chin = 1000;
+    int head = 0;
+    if (model->bone_count == 0) return chin;
+    for (int turn = 0; turn < 2; turn++) {
+        for (int i = 0; i < model->mesh->sub_count; i++) if (model->materials[model->mesh->subs[i].material].limb == 0) {
+            const NativeSubMesh* sub = &model->mesh->subs[i];
+            for (unsigned k = 0; k < sub->index_count; k++) {
+                const NativeVertex* v = &model->mesh->vertices[model->mesh->indices[sub->first_index + k]];
+                for (int w = 0; w < 3; w++) if (!turn) much[v->bone[w]] += v->weight[w]; else if (v->bone[w] == head && v->weight[w] > 0.9f) chin = fminf(chin, v->pos[1]);
+            }
+        }
+        for (int i = 1; i < 256 && !turn; i++) if (much[i] > much[head]) head = i;
+    }
+    return chin;
+}
+
 static ModelBuffers* upload(SceneModel* model) {
     for (int i = 0; i < sent_count; i++) if (sent[i]->of == model->mesh && sent[i]->made_from == model->mesh->vertices && !sent[i]->stale) { model->mesh->gpu = sent[i]; follow_pictures(model); return sent[i]; }       /* sent before the game went back */
     ModelBuffers* b = calloc(1, sizeof *b);
@@ -584,6 +602,7 @@ static ModelBuffers* upload(SceneModel* model) {
         b->full[i] = 1;      /* 128 is full strength */
         for (unsigned k = 0; k < sub->index_count && b->full[i]; k++) b->full[i] = model->mesh->vertices[model->mesh->indices[sub->first_index + k]].color[3] >= 128;
     }
+    b->chin = find_chin(model);
     return b;
 }
 
@@ -727,11 +746,12 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     int main_axis = 0;      /* depth is a + b / distance; b comes out of the camera's matrix */
     for (int k = 1; k < 3; k++) if (fabsf(vp[k][3]) > fabsf(vp[main_axis][3])) main_axis = k;
     float per_distance = vp[3][2] - vp[main_axis][2] / vp[main_axis][3] * vp[3][3];
-    if (model->bias_reach > 0) {
-        float away = vp[3][3];
-        for (int k = 0; k < 3; k++) away += vp[k][3] * model->world[3][k];
-        if (away > model->bias_reach) per_distance *= model->bias_reach * model->bias_reach / (away * away);
-    }
+    /* The console gives some pieces a step in depth, which is worth ever more the farther away they are: a few centimetres in a close fight,
+       but 30 metres when an arena is first shown from afar, and robes came through the ground. From here on it stays the same length. */
+    enum { STEP_REACH = 4 };
+    float away = vp[3][3];
+    for (int k = 0; k < 3; k++) away += vp[k][3] * model->world[3][k];
+    if (away > STEP_REACH) per_distance *= STEP_REACH * STEP_REACH / (away * away);
     /* as on the console, marked pieces go in two rounds: from the lowest number up what faces away, then from the highest down what faces the camera */
     int rounds = marked_turn ? 2 : 1;
     for (int j = 0; j < pieces * rounds; j++) {
@@ -748,7 +768,7 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         if (model->limbs_off) use_limb(c, &frame, model, m->limb);
         if (glows) for (int k = 0; k < 4; k++) s.ambient[k] = 1;
         memcpy(s.eyes, m->eyes, 16); memcpy(s.gaze, m->gaze, 16); memcpy(s.slide, m->slide, 16);
-        s.glare[0] = m->glare > 0 ? m->glare : 1; s.glare[1] = glows; s.glare[2] = m->only_red; s.glare[3] = 0;
+        s.glare[0] = m->glare > 0 ? m->glare : 1; s.glare[1] = glows; s.glare[2] = m->only_red; s.glare[3] = m->limb == 0 ? b->chin : 1000;
         if (hdr) glare(pass, 0);
         SDL_PushGPUVertexUniformData(c, 1, &s, sizeof s);
         s.mirrors[2] = !marked_turn ? 0 : j < pieces ? -1 : 1;      /* here: which side to draw */

@@ -310,6 +310,36 @@ MkObj* load_named_model_from_slot(int handle, const char* name, int type, int se
     if (i >= 0) return add_scene_object(load_model_from(s->data, s->members, s->count, i), type);
     return load_arena_model(name, type);    /* the arena's file is read by arena.c */
 }
+/* One thing out of a model that holds many, and all that hangs on it, with the pictures it needs. */
+RpClump* load_part_from_slot(int handle, const char* name, unsigned int id, const char* const* pictures) {
+    extern const char* const* wanted_pictures;
+    Section* s; int i = look(handle, name, &s);
+    RwFrame* top = 0;
+    if (i < 0) return 0;
+    wanted_pictures = pictures;
+    RpClump* clump = load_model_from(s->data, s->members, s->count, i);
+    wanted_pictures = 0;
+    if (clump == 0) return 0;
+    for (RwLLLink *l = clump->atomicList.next, *next; l != &clump->atomicList; l = next) {
+        RpAtomic* a = (RpAtomic*)((char*)l - offsetof(RpAtomic, inClumpLink));
+        next = l->next;
+        if ((MK_ATOMIC_PLUGIN(a)->flags & 0xFFF) == id && top == 0) top = a->object.parent;
+    }
+    for (RwLLLink *l = clump->atomicList.next, *next; l != &clump->atomicList; l = next) {
+        RpAtomic* a = (RpAtomic*)((char*)l - offsetof(RpAtomic, inClumpLink));
+        RwFrame* f = a->object.parent;
+        next = l->next;
+        while (f && f != top) f = f->object.parent;
+        if (f && top) {
+            if (getenv("MKD_WAYPOINTS")) { RwSphere* b = &a->geometry->morphTarget->sphere; printf("part around %.2f %.2f %.2f, %.2f wide\n", b->center.x, b->center.y, b->center.z, b->radius); }
+            if (getenv("MKD_WAYPOINTS")) for (int k = 0; k < a->geometry->matList.numMaterials; k++) printf("part %x vertices %d picture %s\n", MK_ATOMIC_PLUGIN(a)->flags, a->geometry->numVertices, a->geometry->matList.materials[k]->texture ? a->geometry->matList.materials[k]->texture->name : "-");
+            continue;
+        }
+        l->prev->next = l->next; l->next->prev = l->prev;
+        RpAtomicDestroy(a);
+    }
+    return clump;
+}
 MkObj* load_named_model_for_bgnd(const char* name, int type, int see_through) { return load_arena_model(name, type); }
 /* Weapons and the like: lit as the fighters are. */
 MkObj* load_named_model_for_player(const char* name, PLYR_NUM player, int type, int flags) {

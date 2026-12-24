@@ -128,18 +128,27 @@ static Uint32 held_on(SDL_Gamepad* g) {
 static int is_remote(SDL_Gamepad* g) { return !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) && !SDL_GamepadHasButton(g, SDL_GAMEPAD_BUTTON_START); }
 
 /* Windows asks about Sticky Keys when Shift is pressed five times, which changing styles does all the time. The question is off while the
-   game has the keyboard, as Microsoft advises games; the setting is put back afterwards and never saved. Who uses Sticky Keys keeps them. */
+   game has the keyboard, as Microsoft advises games; the setting is put back afterwards and never saved. Who uses Sticky Keys keeps them.
+   A note beside the saves tells the next start to put it back, if the game was killed in between. */
 static void sticky_question(int ask) {
 #ifdef _WIN32
     static STICKYKEYS before; static int off;
     if (ask == !off) return;
     if (!ask) {
+        size_t n = 0;
+        DWORD* left = save_beside_read("sticky", &n);
         before.cbSize = sizeof before;
+        if (left && n == sizeof *left && *left && SystemParametersInfoW(SPI_GETSTICKYKEYS, sizeof before, &before, 0) && !(before.dwFlags & (SKF_HOTKEYACTIVE | SKF_STICKYKEYSON))) {
+            before.dwFlags = *left;
+            SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof before, &before, 0);
+        }
+        SDL_free(left);
         if (!SystemParametersInfoW(SPI_GETSTICKYKEYS, sizeof before, &before, 0) || (before.dwFlags & SKF_STICKYKEYSON) || !(before.dwFlags & SKF_HOTKEYACTIVE)) return;
         STICKYKEYS quiet = before;
         quiet.dwFlags &= ~(DWORD)(SKF_HOTKEYACTIVE | SKF_CONFIRMHOTKEY);
+        save_beside_write("sticky", &before.dwFlags, sizeof before.dwFlags);
         off = SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof quiet, &quiet, 0) != 0;
-    } else { SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof before, &before, 0); off = 0; }
+    } else { SystemParametersInfoW(SPI_SETSTICKYKEYS, sizeof before, &before, 0); off = 0; DWORD none = 0; save_beside_write("sticky", &none, sizeof none); }
     if (SDL_getenv("MKD_INPUT")) fprintf(stderr, "sticky keys: %s\n", off ? "no question" : "as before");
 #else
     (void)ask;

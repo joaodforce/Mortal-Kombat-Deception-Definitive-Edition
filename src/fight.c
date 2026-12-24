@@ -239,6 +239,7 @@ int finishing_since;     /* the tick a finishing move began, for tests */
 void service_game_timers(void);
 unsigned int tour_buttons(void);
 void tour_where(void);
+void tour_objects(void), tour_spots(void), tour_visit(void);
 void fight_step(void) {
     flow_step();
     exec_tick_ctr++;
@@ -248,6 +249,7 @@ void fight_step(void) {
     if (left != (held[0] | held[1])) { held[0] = left; held[1] = 0; }       /* the controls page took them */
     if (hdr_setup(held[0] | held[1]) == 0) held[0] = held[1] = 0;      /* its pages took them */
     pause_options(held);
+    quests_step(held);
     if (!g_game_info.flag_bits.controller_disable_guard) game_tick_ctr++;       /* not while paused */
     if (reseed_rnd_tbl) reload_rnd_tbl();       /* the console did this once a picture */
     for (int i = 0; i < 2; i++) {
@@ -272,6 +274,9 @@ void fight_step(void) {
     mkproc_dispatch();
     arena_tick();
     if (getenv("MKD_WHERE")) tour_where();
+    if (getenv("MKD_OBJECTS")) tour_objects();
+    if (getenv("MKD_SPOTS")) tour_spots();
+    if (getenv("MKD_VISIT") || getenv("MKD_STAND")) tour_visit();
     if (camera_mat && Camera) RwFrameUpdateObjects(Camera->object.object.parent);       /* moves with a camera of their own write its place straight in; particles look it up to face it */
     _rwFrameSyncDirty();
     stage_publish();
@@ -356,6 +361,8 @@ static void win_for_tests(void) {
 static int puzzle_test(int which) { int v[2] = {-1, -1}; if (getenv("MKD_PUZZLE")) sscanf(getenv("MKD_PUZZLE"), "%d,%d", &v[0], &v[1]); return v[which]; }
 int native_puzzle_arena(void) { return puzzle_test(0); }
 int native_puzzle_super(void) { return puzzle_test(1); }
+/* MKD_LADDER=list,beaten: this one of the tower's 14 lists of opponents, and so many of them already beaten */
+void native_ladder_for_tests(int* list, int* beaten) { if (getenv("MKD_LADDER")) sscanf(getenv("MKD_LADDER"), "%d,%d", list, beaten); }
 int native_chess_winner(void) { static int turns; return getenv("MKD_WIN") && ++turns % 4 == 0 ? atoi(getenv("MKD_WIN")) : -1; }      /* after three turns */
 int native_puzzle_winner(int tick) { return getenv("MKD_WIN") && tick == 60 ? atoi(getenv("MKD_WIN")) : -1; }
 

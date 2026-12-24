@@ -300,7 +300,6 @@ MkObj* add_scene_object(RpClump* clump, int type) {
     object = get_mkobj(type, clump);
     MK_CLUMP_PLUGIN(clump)->owner = object;
     RpClumpForAllAtomics(clump, add_atomic, 0);
-    if (type == 0xC022) for (int i = first; i < count; i++) list[i].bias_reach = 4;     /* the tower's fighters are far away: the hair at the back of a head would show through the face */
     RpClumpForAllAtomics(clump, start_moving, object);
     owners = realloc(owners, count * sizeof *owners);
     lives = realloc(lives, count * sizeof *lives);

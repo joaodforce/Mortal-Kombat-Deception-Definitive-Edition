@@ -189,9 +189,11 @@ The simulator's graphics report too few features for SDL, so `ios/simulator.m`, 
 
 In a wide window the timer stays in the middle, and the blades, names, icons and style names stay as far from the edges as on a 4:3 screen. Only the straight part of each health bar grows to meet the timer; the blades keep their shape. On a 4:3 screen nothing moves.
 
+The bars stand 20 of the screen's 480 lines higher than on the PS2 (`NATIVE_BARS_UP`), with the timer, names, icons, lights and round markers. The original left that space for televisions that cut off the picture's edges. The horns and blades are now about as far from the top as the blades are from the sides. A television that still cuts off 5% takes the tips of the horns and blades; the bars, names and timer stay whole.
+
 Two small changes from the original, in both shapes. The timer lies over the ends of both bars; the original drew the left bar over its rim. The three small lights sit two lines higher, against the bar, and the shadows run on under the timer. The original left a strip of shadow between bar and lights, and the shadows stopped in square edges beside the timer.
 
-Noob-Smoke is two fighters. The game loads and moves both, and hides the one who is away. The renderer draws up to four fighters, two players and their partners, each with a shadow.
+Noob-Smoke is two fighters. The game loads and moves both, and hides the one who is away. The renderer draws up to four fighters, two players and their partners, each with a shadow. Noob or Smoke alone has no finishing moves. When the computer plays one of them and tries, the console writes to address 0 and nothing happens; here the game leaves that step out, as it used to crash.
 
 ## Lamps that follow the camera
 
@@ -206,6 +208,11 @@ These parts fill in the depth as well, so see-through scenery behind them must b
 Some of their pictures move by themselves, at the speed in the model file. That makes the lights on Kabal's back go on and off, and Smoke's smoke drift. The place of the picture is worked out from the game's clock, so nothing is added to what online play compares.
 
 Fighters' scripts also give some pieces a small depth bonus, so that a layer lying just behind another can still win. Mileena's skirt depends on it: its dark layer is 5 mm behind the bright one. A bonus of -0.05 is worth 0.001 of the PS2's depth range, which we measured there and convert to ours.
+
+That bonus is a fixed step in the depth buffer, so its real length grows with the square of the distance: 4 cm at 3 units from the camera, 14 cm at 6, and 29 whole units at 100. From afar, Tanya's back hair came through the face, loincloths came through legs, and robes showed through the ground in Golden Desert's intro. This is one place where we leave the original's arithmetic, for all fighters alike (`draw_fighter`):
+
+- From 4 units on, the bonus keeps the length it has there. Below 4 units it is the original's. We compared 2, 2.5, 3 and 4: shorter ones cut off Shujinko's front cloth and opened gaps in Tanya's hair.
+- On pieces of the head it shrinks to 15% from the chin up (`find_chin`), so hair beside the face cannot cover the cheeks, while hair that hangs down still lies over the back.
 
 ## Highlights brighter than full
 
@@ -299,7 +306,7 @@ On a screen with room above white, HDR in Game Options, Video lets fire, sparks,
 - The picture is still mixed exactly as without HDR, in the same steps up to white. Its fourth channel, unused before, collects how much light was added at each dot, and what is drawn in front takes that away again. Letting the colours themselves go beyond white would be simpler, but smoke in front of a fire would then come out brighter than without HDR.
 - Only at the end does each dot get brighter, by that amount and by how bright it already is. So thin haze stays as it is, and the brightest dots approach the screen's limit without reaching it.
 - Added light alone left fire and weapon trails too modest, so flames, embers, lava, lightning and weapon trails shine several times stronger, Scorpion's flaming sword trail most of all. They are found by the names of their pictures (`glare_of` in `src/assets.c`).
-- The eyes of Scorpion, Sub-Zero and Smoke glow, in all of their costumes. Only the part of the head's picture that the eyes are painted on does (`give_eyes`), so nothing shows from behind or on the rest of the head. Without HDR they are as in the original.
+- The eyes of Scorpion, Sub-Zero, Smoke, Sindel and Tanya glow, in all of their costumes. Only the part of the head's picture that the eyes are painted on does (`give_eyes`), so nothing shows from behind or on the rest of the head. Without HDR they are as in the original.
 - Videos stay as they are. With HDR off, or on a screen without room above white, nothing here applies.
 - It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. 
 - SDL does not tell an Apple TV's HDR, and tvOS gives no usable brightness for the television. The port asks tvOS whether the television has HDR, and the setup asks the player to raise a square until it no longer stands out from the brightest white. The picture itself goes out the same way as on a Mac.
@@ -364,11 +371,13 @@ The Video page set up a television: contrast, brightness, widescreen, progressiv
 The pause menus of the fights, Chess, Puzzle and Konquest have a line OPTIONS that the original does not have. It opens a page at the side of the paused picture, without the menu's dimming, so each change shows at once.
 
 - It holds what can change in the middle of a game and leaves the game itself as it is: CRT Look, Texture Filter, HDR, Deep Blacks, Blood Level, Dark Fatalities and the five volumes. Without blood there are no fatalities, so the page only goes from Low to Max; None stays in Game Options, and the line is away while it is chosen there.
-- The line is a copy of the menu's last one, and each mode's lines are spread anew (`PauseLine` in `src/screens.cpp`). The page is our own, in the menu's font (`src/pauseoptions.c`).
+- The line is a copy of the menu's last one, and each mode's lines are spread anew (`PauseLine` in `src/screens.cpp`). The page is our own (`src/pauseoptions.c`).
+- The page's window is built from the pause menu's own pieces, which are in memory in every mode: roof, sides, foot, the line under the title, the textured background, the letters and the light behind the chosen line (`src/window.c`). They stand to each other as in the menu and only the straight parts are longer, so Konquest gets its red cloth and the other modes their brown leather and the dragon. The quest list uses the same window.
 - Music and surroundings go on while the page is open, and sounds that are already playing follow a new volume. The original only used it for the next sound.
 - The page saves its own settings when it closes, and nothing else that may have changed since the last save.
 - **Online**, only the player who paused sees the page and changes only their own game. Blood Level and Dark Fatalities are the host's rules, so they are not on it. HDR turns on without its setup. The page is part of what both computers play, by the buttons alone, so they stay in step; the changes are saved after the match.
 - The Krypt has no pause menu in the original, and so no such line.
+- For tests, `MKD_VISIT=180` goes to each waypoint of the realm in turn and unlocks it, `MKD_ONLY=,3,7,` only to these, and `MKD_NEAR=0.5` stands on them. `MKD_WAYPOINTS=1` prints what happens, `2` has all of them unlocked and `3` turns the setting off. `MKD_SPOTS=x,z,x,z` prints open places near those.
 - For tests, `MKD_TOUR_END=n` stops Konquest's automatic play after n ticks and leaves the rest to `--input`, and `MKD_STAY=1` goes on after an online match.
 
 ### The arcade tower
@@ -461,6 +470,7 @@ It is the game's own code, with the scripts, people and realms of whichever disc
 - **"Press X to skip"** stands in the upper black bar in conversations as in story scenes, where the GameCube's program puts it. The PS2's height for it was meant for its 448 lines.
 - **Houses.** All houses of a realm stand in the same place, each with its own chests and items. The game lists only those of the house you are in, and the port draws them only from then on; before, it drew those of every house at once.
 - **People out of sight.** The game takes away whoever leaves its 4:3 view and keeps the figure for the next person who needs it. The port draws a wider picture, so it takes people away 3 units beyond the picture's edges instead, and allows 24 people at once instead of 15. It also draws only the figures that the game counts as shown; before, some stood frozen where they had been taken away. People who come into view more than 40 units away fade in, where the original shows them at once. For tests, `MKD_PEOPLE=1` reports anyone who comes or goes at a blow, and `MKD_TOUR=w` walks about.
+- **Talking to someone who is not there yet.** Somebody without a figure can be spoken to for a moment. The original then waited for the end of a text that never came, and the game froze. The port lets it go, and you can speak to them once they show.
 - **Shadows and camera** follow the PS2's program where the two consoles differ.
 - **Painted colours.** Each corner of a realm's scenery has a colour painted on it. The PS2 counts 128 as full strength on the ground and 255 on houses, trees, water, flames and portals. The GameCube's files hold the same colours at half strength, so we double them. After that every part has the PS2's values with either disc.
 - **The green beam** goes away when you stand in it, as on the PS2, which leaves out triangles that reach far outside the picture.
@@ -472,6 +482,19 @@ It is the game's own code, with the scripts, people and realms of whichever disc
 - **First start.** The console began by showing what is on its two memory cards. That screen returns only while there are no profiles, and offers to create one or go on without. It waits, and shows profiles that arrive from the player's other devices in the meantime. Creating a profile asks for a name and an icon; the kode, its confirmation and the choice of a memory card are gone. A profile's number is random on every device, because syncing tells profiles apart by it.
 - **Leaving the list.** The program is the GameCube's and the menus the PS2's. The triangle closed the list on the screen while the program went on waiting for the GameCube's button, and the next choice went wrong. It now listens to the button that the screen uses.
 - **Saving.** "Save and quit" is in the pause menu. The game also saves when you go to another realm. With Konquest in it, the file of profiles grows from 12 KB to about 76 KB.
+- **Waypoints and fast travel** are ours (`src/waypoints.c`). 38 teleporters stand in the realms, five to seven in each. Stand on or beside one and press the button that talks to unlock it. Each gives 100 koins once.
+  - They are Chaosrealm's own teleporters at under half their size, read from the disc, with their lights in one colour for each realm. They are dark until unlocked; then they glow and sparks rise from them. The light is the green beam's model in that colour.
+  - An unlocked one opens the map, and so does the usual button. Choose a waypoint with the directions and confirm, or click or touch it. The realm's clock does not move.
+  - The map also shows the other realms you have been to, if you unlocked a waypoint there and could leave through the portal at that moment. The Earthrealm of Shujinko's youth is left for good, as in the story.
+  - You cannot travel from inside houses, nor from Orderrealm's jail while the story keeps you there.
+  - Which ones are unlocked is kept in the story's save, in five bytes that the original leaves unused, so it syncs like the rest.
+  - They are on by default. Waypoints in Game Options, Gameplay turns them off; what you unlocked stays saved.
+- **The quest list** is ours too (`src/quests.c`). It is a page with the side quests of each realm, active ones first and finished ones below, opened by QUESTS in Konquest's pause menu or by a button on the map, which starts at the realm the map shows.
+  - The game itself already keeps, for each of its "mini missions", whether it was started and whether it was completed, and has a line of text for almost all of them. The page only reads both, so it also knows what an older save has done. `src/quests.inc` says which mission belongs to which realm; three have no text on the disc and got our own words.
+  - Only quests somebody has given you are shown. For the rest there is just the count, such as "4 of 9 found".
+  - Quests of Shujinko's youth that he did not finish stand apart, because that Earthrealm cannot be entered again.
+  - Main story steps and the parts of a longer quest are left out. The Chaosrealm cleric's quest counts as completed the moment it is given, so there the chest decides. Mavado's trade of koins is never completed and stays active.
+  - For tests, `MKD_QUESTS=1` prints each page and `2` makes up a state for every quest. `MKD_STAND=x,z,angle` puts Shujinko somewhere, for instance in the way of who gives a quest.
 - **The two discs' files.** The GameCube counts the bits of a word from the other end, so people's flags in its scripts are turned round (`NPC_FLAGS`).
 
 ### Saving
@@ -515,10 +538,11 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **Our own page.** The original's controller setup is replaced by `src/controls.c`. It is reached from the same place in the options, and from the pause menu's options, but not during an online match.
 - **The game never learns of it.** `src/input.c` turns what is pressed into the buttons of the original controller. The game's own switch maps stay at their defaults, also those in a profile. So online play sends the same buttons as before, and two players can have different choices.
 - **Menus ignore the choices.** They always use the usual buttons, so no choice can lock anybody out.
+- **Character select goes back like every other screen.** On the PS2's disc, that one screen and its arena picker went back with L2, and triangle opened the handicap; Puzzle and Chess Kombat's select screens already used triangle. `usual_back` in `src/screens.cpp` swaps the two when the screen is read. The GameCube's disc needs no change. Online play got a new version number for it, because both computers must read the buttons alike.
 - **A button that is already in use** trades places with the one it replaces, so every action always has a button.
 - **The choices belong to the device**, in `profiles.mkd.controls`, and are not shared through iCloud: another device has other controllers.
 - **Everybody is player one** until somebody joins from another device. Two players on one keyboard are not supported: they would be cramped, and many keyboards miss keys when several are held.
-- **The keyboard starts with Mortal Kombat 9's PC keys**: W A S D, T, U, G and J to attack, Space, Left Shift and Left Ctrl. Its Tag key, Tab, picks up weapons. Pressing Shift five times makes Windows ask about Sticky Keys, so that question is off while the game has the keyboard, and put back afterwards.
+- **The keyboard starts with Mortal Kombat 9's PC keys**: W A S D, T, U, G and J to attack, Space, Left Shift and Left Ctrl. Its Tag key, Tab, picks up weapons. Pressing Shift five times makes Windows ask about Sticky Keys, so that question is off while the game has the keyboard, and put back afterwards. If the game is killed in between, the next start puts it back, from a note beside the saves.
 - **Which pictures.** SDL tells PlayStation, Xbox and Nintendo controllers apart. Unknown ones get Xbox pictures. On Nintendo controllers the places of the buttons count in play, and in menus A chooses and B goes back, as Nintendo's own games do it.
 - **The pictures are our own**, drawn by `src/buttons.c`, so they are the same with either disc. `src/sprites.c` puts them where the discs' pictures would be: in the menus by the picture's name, in texts by the letter of the font. The Krypt's and Konquest's pictures hold a word and a button together; there the word stays and only the button is replaced.
 
@@ -610,6 +634,7 @@ If the router does not open the port, the game asks a public STUN server (Google
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_PROFILE=0` to `7` makes that saved profile player one's from the start. The main menu lets go of it again, as in the original.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower, also Puzzle Kombat's. `MKD_PUZZLE=place,super` picks one of its six places (-1 for any) and gives the first player that super move.
+- `MKD_LADDER=list,beaten` starts the arcade tower with that one of its 14 lists of opponents and so many of them already beaten.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
 - `MKD_AT=x,z` keeps the second fighter at that place with the first beside them, until the arena takes over; `x,z,a,b` puts the first on the side a,b. After a space, a second place is for a lower level. `MKD_TRAP=n,obstacle` then sets off function n of the arena's script as if they had touched that obstacle. `MKD_AFTER=tick` leaves both alone until then. The piranhas of Yin Yang Island in the dark are `MKD_AT=-14,0`. The statue in Golden Desert is `MKD_AT="20.3,23 26,-4.5,0,1" MKD_TRAP=231,76`.
