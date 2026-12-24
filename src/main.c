@@ -752,6 +752,7 @@ int main(int argc, char** argv) {
                     if (online_on()) {
                         touched();
                         unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons();
+                        screen_touch(touch_shown() || getenv("MKD_TOUCH"));
                         input_step(1);
                         if (clicks) input_used(ON_PHONE && input_pads() == 0 ? LOOK_TOUCH : LOOK_KEYS);
                         if (!online_step(clicks | input_buttons(0) | input_buttons(1) | (made_remote ? scripted_remote(made_remote, ticks) : remote_buttons()))) { if (online_on()) { owed = 0; break; } continue; }
