@@ -104,6 +104,16 @@ Put the game in the top row of the home screen and move up from its icon: shortc
 
 You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. It is also enough for Puzzle Kombat: the sides of the ring move and drop the pieces, a click turns them, Back uses the super move and Play/Pause pauses. We have only tested this with a made-up remote so far.
 
+## iPhone and iPad
+This works like the Apple TV: setup with both discs, Xcode and an Apple developer account. Connect the iPhone or iPad to the Mac, unlock it and trust the Mac.
+
+```sh
+brew install xcodegen
+MKD_REGISTER=1 MKD_TEAM=ABCDE12345 ios/build.sh "Name of the iPhone"
+```
+
+Without a controller there are buttons on the screen. In the menus, tap what you want; a stroke up or down goes through a list. In Konquest, drag in the middle of the screen to look round, and touch RUN to start or stop running. The buttons go away while a controller is connected. So far this has only been tested in Apple's simulator. [How the buttons work](docs/DECISIONS.md#iphone-and-ipad).
+
 ## Sharing saves through iCloud
 
 With a paid Apple developer account, the Mac and the Apple TV can share player profiles, with their koins, unlocks and Konquest. On the Mac this puts a signed app into the Applications folder in your home:

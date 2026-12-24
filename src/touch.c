@@ -43,7 +43,7 @@ static int buttons(Button* b) {
 }
 static void stick_home(void) { stick_at[0] = SDL_max(safe[0] + 9, 40) + STICK; stick_at[1] = height - (height > 600 ? 158 : 115); }
 static void pause_at(float at[2]) { at[0] = width / 2; at[1] = height - 32; }
-static void back_at(float at[2]) { at[0] = SDL_max(safe[0], 16) + PAUSE; at[1] = SDL_max(safe[1], 16) + PAUSE; }
+static void back_at(float at[2]) { at[0] = SDL_max(safe[0], 16) + PAUSE; at[1] = SDL_max(safe[1], 16) + PAUSE + (layout == TOUCH_CHESS ? 44 : 0); }      /* there the player's name is in the corner */
 static bool near(const Finger* f, const float at[2], float r) { return hypotf(f->x - at[0], f->y - at[1]) <= r; }
 
 /* A thumb covers more than it points at, so a button takes what is a little beside it, and the nearest one wins. A finger may slide

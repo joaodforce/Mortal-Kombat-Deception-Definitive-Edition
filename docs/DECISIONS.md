@@ -148,6 +148,22 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 - **Turning the shortcuts off.** The extension is a separate program and cannot read the game's settings. The usual shared place, an app group, has to be registered, so the choice goes into the app's part of the keychain, which the extension may read (`src/topshelf.m`). The home screen follows within a few seconds. For tests, `MKD_TOP_SHELF=1` shows the option on a Mac; with `MKD_SAVES`, an Apple TV's home screen changes only if that is set too.
 - **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place. See "Controls".
 
+## iPhone and iPad
+The same program as on the Apple TV, built by `ios/build.sh` for iOS 17 and later. The picture has the screen's own shape, with at most 1440 lines, as more would only cost battery. A screen with 120 pictures a second still gets 60, because the game moves 60 times a second. An iPad can be held upright; the picture is then above the buttons.
+
+`src/touch.c` turns fingers into the original controller's buttons, and `src/touchart.c` draws the signs with the system's fonts:
+- The buttons only show while no controller is connected. Touch is one more device of player one in `src/input.c`.
+- The attack buttons lie as on a PlayStation controller. Pick up is above them on the left and only appears next to a weapon that can be picked up. Style is above on the right, throw below on the left and block below on the right.
+- A finger may slide from one button to the next, and a button takes touches a little beside it.
+- The stick gives eight directions. In fights it stays in its place; in Konquest it is where the thumb comes down.
+- In Konquest a drag in the middle of the screen turns the camera, and run stays on until it is touched again.
+- The names of the fighting styles, and the realm's name in Konquest, move up to make room.
+- In the menus a tap is a click of the mouse, so everything the mouse can do works by touch.
+
+When the app goes to the background the game stops, and a fight is paused when you come back.
+
+The simulator's graphics report too few features for SDL, so `ios/simulator.m`, which is only in simulator builds, claims the missing ones.
+
 ## Speed
 
 - **Hidden scenery.** Parts of an arena that let nothing through are drawn by a shader that says so. Apple's graphics chips then skip whatever such a part covers. In Beetle Lair that saves about a third of the drawing. Single dots on edges come out slightly different; nothing else does.
