@@ -328,6 +328,18 @@ index 2aed507b..e6dd5790 100644
      int character_id;
      unsigned int field_08;
      int sound_variant;
+diff --git a/include/game/pwrbar.h b/include/game/pwrbar.h
+index bec1c03f..992af572 100644
+--- a/include/game/pwrbar.h
++++ b/include/game/pwrbar.h
+@@ -12,6 +12,7 @@ int check_for_red_light(PlyrInfo* player);
+ int check_for_green_light(PlyrInfo* player);
+ void init_fighting_state_lights(void);
+ void retract_power_bars(void);
++#define NATIVE_BARS_UP 20       /* lines that the port has the health bars and the timer higher than the original */
+ void extend_powerbars(void);
+ float p_move_pbars_off_screen(void);
+ int adjust_p2_life(float amount);
 diff --git a/include/game/settings.h b/include/game/settings.h
 index c2fcc30e..76387d64 100644
 --- a/include/game/settings.h
@@ -1921,7 +1933,7 @@ index 89a1a42c..43645482 100644
      } else {
          screen_x = -0x40;
 diff --git a/src/game/fatality.c b/src/game/fatality.c
-index 2526bd84..ed16cfc3 100644
+index 2526bd84..f604bb4f 100644
 --- a/src/game/fatality.c
 +++ b/src/game/fatality.c
 @@ -1,5 +1,6 @@
@@ -2087,7 +2099,19 @@ index 2526bd84..ed16cfc3 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          obj_create_sobjs(weapon);
-@@ -2047,7 +2108,7 @@ static float call_fatality_script_function(void) {
+@@ -1653,6 +1714,11 @@ void fkbm_obj_face_obj(
+ 
+ static float end_of_fatality(void) {
+     xfer_proc(plyr_anim_proc, p_anim_idle);
++#ifdef MKD_NATIVE
++    if (g_game_info.field_200 == 0) {
++        /* Noob or Smoke alone: they have none, and nothing was set up. The console does what follows at address 0. */
++    } else
++#endif
+     if (g_game_info.field_200 != 3) {
+         xfer_proc(fatality_state.victim_anim_proc, p_anim_idle);
+         xfer_proc(fatality_state.victim_proc, player_sleep_forever);
+@@ -2047,7 +2113,7 @@ static float call_fatality_script_function(void) {
  }
  
  FatalityState* get_fatality_state_ptr(void) {
@@ -2096,7 +2120,7 @@ index 2526bd84..ed16cfc3 100644
  }
  
  MkObj* fatality_ashrah_get_doll(
-@@ -2072,6 +2133,7 @@ MkObj* fatality_ashrah_get_doll(
+@@ -2072,6 +2138,7 @@ MkObj* fatality_ashrah_get_doll(
              doll, fatality_state.attacker_object, destination_bone,
              angles, scale, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -2104,7 +2128,7 @@ index 2526bd84..ed16cfc3 100644
      }
      return doll;
  }
-@@ -2081,7 +2143,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2081,7 +2148,7 @@ MkObj* fatality_boraicho_get_torch(
      MkObj* torch = load_named_model_for_player(
          "TORCH", fatality_state.player->plyr_num,
          fatality_state.player->plyr_num, 0);
@@ -2113,7 +2137,7 @@ index 2526bd84..ed16cfc3 100644
      RpMaterial* material;
      FatalityFakeBoneMatcher* matcher;
      int destination_bone;
-@@ -2100,6 +2162,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2100,6 +2167,7 @@ MkObj* fatality_boraicho_get_torch(
              torch, fatality_state.attacker_object, destination_bone,
              angles, 0, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -2121,7 +2145,7 @@ index 2526bd84..ed16cfc3 100644
          if (fatality_state.context->flags_14_bits.alternate_costume) {
              obj_create_sobjs(torch);
              material = obj_find_material_by_id(torch, 1);
-@@ -2134,8 +2197,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
+@@ -2134,8 +2202,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
  }
  
  MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
@@ -2132,7 +2156,7 @@ index 2526bd84..ed16cfc3 100644
      const int* bone_tags;
      MkObj* jug;
      RpMaterial* material;
-@@ -2208,6 +2271,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+@@ -2208,6 +2276,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
              0,
              0.0f);
          fatality_state.range34.fields34.bone_matcher = matcher;
@@ -2165,7 +2189,7 @@ index 5bdcea38..5dffba99 100644
  #define FX_SND_FREEZE 0x31F
  #endif
 diff --git a/src/game/game.c b/src/game/game.c
-index 92b1c369..46925cf1 100644
+index 92b1c369..943bb6f7 100644
 --- a/src/game/game.c
 +++ b/src/game/game.c
 @@ -1,3 +1,4 @@
@@ -2244,6 +2268,15 @@ index 92b1c369..46925cf1 100644
          }
      }
  
+@@ -1766,7 +1779,7 @@ int update_game_timer(void) {
+         }
+ 
+         timer = string_center_xy(
+-            0x2013, 4, timer_string, screen_width / 2, 0x196, 0x14);
++            0x2013, 4, timer_string, screen_width / 2, 0x196 + NATIVE_BARS_UP, 0x14);
+         if (timer != 0) {
+             game_timer_item.object = timer;
+             game_timer_item.instance = timer->instance;
 @@ -1838,6 +1851,28 @@ static struct LoadingScreenEntry* get_loading_table(void) {
      }
  }
@@ -8177,20 +8210,41 @@ index 5afc6cb1..0f40337d 100644
      int* pos_p;
      int n_cells;
 diff --git a/src/game/pwrbar.c b/src/game/pwrbar.c
-index 4e3da413..7ee647e5 100644
+index 4e3da413..dacaf543 100644
 --- a/src/game/pwrbar.c
 +++ b/src/game/pwrbar.c
-@@ -28,6 +28,9 @@ struct PbarFadePdata {
+@@ -28,6 +28,12 @@ struct PbarFadePdata {
  
  int BAR_BACK_X = 8;
  int PB_CNTR_RING_X = 0x100;
 +int native_bar_extra;       /* how much longer than on a 4:3 screen each bar is, to reach the edge of a wider one */
 +#define BAR_LENGTH (262.0f + native_bar_extra)
-+#define PB_LIGHTS_Y 0x18F   /* the original has 0x18D: the open top of the three lights hung two lines below the bar, whose shadow showed there */
++/* The original left 30 lines free above the timer's horns, for televisions that cut off the picture's edges. All that belongs to the
++   bars stands this much higher: as far from the top as from the sides. */
++#define PB_UP NATIVE_BARS_UP
++#define PB_LIGHTS_Y (0x18F + PB_UP)   /* the original has 0x18D: the open top of the three lights hung two lines below the bar, whose shadow showed there */
  
  int f_p1_warning_given;
  int f_p2_warning_given;
-@@ -383,6 +386,15 @@ static void destroy_fighting_state_lights(void) {
+@@ -135,7 +141,7 @@ static inline ScreenObj* ensure_combo_bolt(
+             } else {
+                 object->x = screen_width - (BAR_BACK_X + x_offset);
+             }
+-            object->y = 0x18C;
++            object->y = 0x18C + PB_UP;
+             latch->object = object;
+             latch->instance = object->instance;
+         }
+@@ -158,7 +164,7 @@ static void update_thisplyr_medals(PlyrInfo* plyr, int object_index, int x) {
+             0x10005, 0x2022, 0x20018, 0, 0x16);
+         if (medal_objs[object_index] != 0) {
+             medal_objs[object_index]->x = x;
+-            medal_objs[object_index]->y = 0x177;
++            medal_objs[object_index]->y = 0x177 + PB_UP;
+             if (plyr->plyr_num == 0) {
+                 x -= 0x18;
+             } else {
+@@ -383,6 +389,15 @@ static void destroy_fighting_state_lights(void) {
      }
  }
  
@@ -8206,7 +8260,7 @@ index 4e3da413..7ee647e5 100644
  void init_fighting_state_lights(void) {
      PlyrFightingLightState* player_1_state =
          &g_game_info.plyr0.fighting_lights;
-@@ -411,8 +423,9 @@ void init_fighting_state_lights(void) {
+@@ -411,8 +426,9 @@ void init_fighting_state_lights(void) {
                  0x10005, 0x2027, 0x2002B, flags.word, 0x28);
              if (base != 0) {
                  base->x = (screen_width - 0x280) / 2 + 0xAB;
@@ -8217,7 +8271,7 @@ index 4e3da413..7ee647e5 100644
              state->base.object = base;
              state->base.instance = base->instance;
          } else {
-@@ -422,8 +435,9 @@ void init_fighting_state_lights(void) {
+@@ -422,8 +438,9 @@ void init_fighting_state_lights(void) {
              if (base != 0) {
                  base->x = screen_width - base->pfx2d->tex_w - 0xAC -
                            (screen_width - 0x280) / 2;
@@ -8228,7 +8282,7 @@ index 4e3da413..7ee647e5 100644
              state->base.object = base;
              state->base.instance = base->instance;
          }
-@@ -434,11 +448,11 @@ void init_fighting_state_lights(void) {
+@@ -434,11 +451,11 @@ void init_fighting_state_lights(void) {
          if (light != 0) {
              if (player_index == 0) {
                  light->x = (screen_width - 0x280) / 2 + 0xAB;
@@ -8242,7 +8296,7 @@ index 4e3da413..7ee647e5 100644
              }
              light->pfx2d->verts[0].a += 0x28;
              light->pfx2d->verts[1].a += 0x28;
-@@ -454,11 +468,11 @@ void init_fighting_state_lights(void) {
+@@ -454,11 +471,11 @@ void init_fighting_state_lights(void) {
          if (light != 0) {
              if (player_index == 0) {
                  light->x = (screen_width - 0x280) / 2 + 0xAB;
@@ -8256,7 +8310,7 @@ index 4e3da413..7ee647e5 100644
              }
              light->pfx2d->verts[0].a += 0x28;
              light->pfx2d->verts[1].a += 0x28;
-@@ -474,11 +488,11 @@ void init_fighting_state_lights(void) {
+@@ -474,11 +491,11 @@ void init_fighting_state_lights(void) {
          if (light != 0) {
              if (player_index == 0) {
                  light->x = (screen_width - 0x280) / 2 + 0xAB;
@@ -8270,7 +8324,7 @@ index 4e3da413..7ee647e5 100644
              }
              light->pfx2d->verts[0].a += 0x28;
              light->pfx2d->verts[1].a += 0x28;
-@@ -631,7 +645,7 @@ static float p_extend_powerbars(void) {
+@@ -631,7 +648,7 @@ static float p_extend_powerbars(void) {
      f_powerbars_retracted = 0;
      bar_speed = 0.12244897f;
      if (p1_back->pfx2d->verts[0].x > p1_bar_back_start) {
@@ -8279,7 +8333,7 @@ index 4e3da413..7ee647e5 100644
          p1_back->pfx2d->verts[1].x = p1_back->pfx2d->verts[0].x;
          if (p1_back->pfx2d->verts[0].x < p1_bar_back_start) {
              p1_back->pfx2d->verts[0].x = p1_bar_back_start;
-@@ -639,7 +653,7 @@ static float p_extend_powerbars(void) {
+@@ -639,7 +656,7 @@ static float p_extend_powerbars(void) {
          }
      }
      if (p2_back->pfx2d->verts[2].x < p2_bar_back_start) {
@@ -8288,7 +8342,7 @@ index 4e3da413..7ee647e5 100644
          p2_back->pfx2d->verts[3].x = p2_back->pfx2d->verts[2].x;
          if (p2_back->pfx2d->verts[2].x > p2_bar_back_start) {
              p2_back->pfx2d->verts[2].x = p2_bar_back_start;
-@@ -647,7 +661,7 @@ static float p_extend_powerbars(void) {
+@@ -647,7 +664,7 @@ static float p_extend_powerbars(void) {
          }
      }
      if (p1_red->pfx2d->verts[0].x > p1_bar_red_start) {
@@ -8297,7 +8351,7 @@ index 4e3da413..7ee647e5 100644
          p1_red->pfx2d->verts[1].x = p1_red->pfx2d->verts[0].x;
          if (p1_red->pfx2d->verts[0].x < p1_bar_red_start) {
              p1_red->pfx2d->verts[0].x = p1_bar_red_start;
-@@ -655,7 +669,7 @@ static float p_extend_powerbars(void) {
+@@ -655,7 +672,7 @@ static float p_extend_powerbars(void) {
          }
      }
      if (p2_red->pfx2d->verts[2].x < p2_bar_red_start) {
@@ -8306,7 +8360,16 @@ index 4e3da413..7ee647e5 100644
          p2_red->pfx2d->verts[3].x = p2_red->pfx2d->verts[2].x;
          if (p2_red->pfx2d->verts[2].x > p2_bar_red_start) {
              p2_red->pfx2d->verts[2].x = p2_bar_red_start;
-@@ -858,23 +872,23 @@ static void update_power_bar_verts(void) {
+@@ -740,7 +757,7 @@ static void update_combo_break_counts(void) {
+             object = load_2d_pfxobj(0x10005, 0x2017, 0x20019, 0, 0x1B);
+             if (object != 0) {
+                 object->x = BAR_BACK_X + 0x45;
+-                object->y = 0x18C;
++                object->y = 0x18C + PB_UP;
+                 p1_bolt_1_item.object = object;
+                 p1_bolt_1_item.instance = object->instance;
+             }
+@@ -858,24 +875,24 @@ static void update_power_bar_verts(void) {
      if (life < 0.5f) {
          life += 0.02f;
      }
@@ -8314,8 +8377,9 @@ index 4e3da413..7ee647e5 100644
 +    fill = BAR_LENGTH * life;
      player1->pfx2d->verts[0].x =
 -        (262.0f + (24.0f + (float)BAR_BACK_X)) - fill;
+-    player1->pfx2d->verts[0].y = 417.0f;
 +        (BAR_LENGTH + (24.0f + (float)BAR_BACK_X)) - fill;
-     player1->pfx2d->verts[0].y = 417.0f;
++    player1->pfx2d->verts[0].y = 417.0f + PB_UP;
      if (p1_disp_life > 0.0f) {
          player1->pfx2d->verts[1].x =
 -            ((262.0f + (24.0f + (float)BAR_BACK_X)) - 7.0f) - fill;
@@ -8325,29 +8389,35 @@ index 4e3da413..7ee647e5 100644
 -            262.0f + (24.0f + (float)BAR_BACK_X);
 +            BAR_LENGTH + (24.0f + (float)BAR_BACK_X);
      }
-     player1->pfx2d->verts[1].y = 431.0f;
+-    player1->pfx2d->verts[1].y = 431.0f;
++    player1->pfx2d->verts[1].y = 431.0f + PB_UP;
      player1->pfx2d->verts[2].x =
 -        262.0f + (24.0f + (float)BAR_BACK_X);
+-    player1->pfx2d->verts[2].y = 431.0f;
 +        BAR_LENGTH + (24.0f + (float)BAR_BACK_X);
-     player1->pfx2d->verts[2].y = 431.0f;
++    player1->pfx2d->verts[2].y = 431.0f + PB_UP;
      player1->pfx2d->verts[3].x =
 -        262.0f + (24.0f + (float)BAR_BACK_X);
+-    player1->pfx2d->verts[3].y = 417.0f;
 +        BAR_LENGTH + (24.0f + (float)BAR_BACK_X);
-     player1->pfx2d->verts[3].y = 417.0f;
++    player1->pfx2d->verts[3].y = 417.0f + PB_UP;
      player1->pfx2d->mirror = 1;
  
-@@ -884,28 +898,28 @@ static void update_power_bar_verts(void) {
+     life = p2_disp_life;
+@@ -884,29 +901,29 @@ static void update_power_bar_verts(void) {
      }
      player2->pfx2d->verts[0].x =
          (float)screen_width -
 -        (262.0f + (24.0f + (float)BAR_BACK_X));
+-    player2->pfx2d->verts[0].y = 417.0f;
 +        (BAR_LENGTH + (24.0f + (float)BAR_BACK_X));
-     player2->pfx2d->verts[0].y = 417.0f;
++    player2->pfx2d->verts[0].y = 417.0f + PB_UP;
      player2->pfx2d->verts[1].x =
          (float)screen_width -
 -        (262.0f + (24.0f + (float)BAR_BACK_X));
+-    player2->pfx2d->verts[1].y = 431.0f;
 +        (BAR_LENGTH + (24.0f + (float)BAR_BACK_X));
-     player2->pfx2d->verts[1].y = 431.0f;
++    player2->pfx2d->verts[1].y = 431.0f + PB_UP;
      if (p2_disp_life > 0.0f) {
          player2->pfx2d->verts[2].x =
              (float)screen_width -
@@ -8361,18 +8431,21 @@ index 4e3da413..7ee647e5 100644
 -            (262.0f + (24.0f + (float)BAR_BACK_X));
 +            (BAR_LENGTH + (24.0f + (float)BAR_BACK_X));
      }
-     player2->pfx2d->verts[2].y = 431.0f;
+-    player2->pfx2d->verts[2].y = 431.0f;
++    player2->pfx2d->verts[2].y = 431.0f + PB_UP;
      player2->pfx2d->verts[3].x =
          1.0f +
          ((float)screen_width -
 -         ((262.0f + (24.0f + (float)BAR_BACK_X)) -
 -          (262.0f * life)));
+-    player2->pfx2d->verts[3].y = 417.0f;
 +         ((BAR_LENGTH + (24.0f + (float)BAR_BACK_X)) -
 +          (BAR_LENGTH * life)));
-     player2->pfx2d->verts[3].y = 417.0f;
++    player2->pfx2d->verts[3].y = 417.0f + PB_UP;
      player2->pfx2d->mirror = 1;
  }
-@@ -998,9 +1012,9 @@ void update_plyr_medals(void) {
+ 
+@@ -998,9 +1015,9 @@ void update_plyr_medals(void) {
          }
      }
  
@@ -8384,98 +8457,153 @@ index 4e3da413..7ee647e5 100644
  }
  
  static void init_plyr_medals(void) {
-@@ -1065,7 +1079,7 @@ static void pbar_show_center_dragon(void) {
+@@ -1060,12 +1077,12 @@ static void pbar_show_center_dragon(void) {
+             pbar_cntr_dragon_item.object = object;
+             pbar_cntr_dragon_item.instance = object->instance;
+             object->x = PB_CNTR_RING_X;
+-            object->y = 0x165;
++            object->y = 0x165 + PB_UP;
+         }
      } else {
          object = load_2d_pfxobj_xy(
              0x10005, 0x204F, 0x20016, 0,
 -            PB_CNTR_RING_X, 0x165, 0x18);
-+            PB_CNTR_RING_X, 0x165, 0x17);      /* 0x18 in the original: under the ends of both bars */
++            PB_CNTR_RING_X, 0x165 + PB_UP, 0x17);      /* 0x18 in the original: under the ends of both bars */
          if (object != 0) {
              pull_screen_obj(object);
              insert_screen_obj(object);
-@@ -1171,16 +1185,16 @@ void init_pwr_bars(void) {
+@@ -1171,17 +1188,17 @@ void init_pwr_bars(void) {
          0x10005, 0x2017, 0x20015, 0, 0x1A);
      if (object != 0) {
          object->pfx2d->verts[0].x =
 -            (262.0f + (24.0f + (float)BAR_BACK_X)) - 262.0f;
+-        object->pfx2d->verts[0].y = 417.0f;
 +            (BAR_LENGTH + (24.0f + (float)BAR_BACK_X)) - BAR_LENGTH;
-         object->pfx2d->verts[0].y = 417.0f;
++        object->pfx2d->verts[0].y = 417.0f + PB_UP;
          object->pfx2d->verts[1].x =
 -            ((262.0f + (24.0f + (float)BAR_BACK_X)) - 7.0f) - 262.0f;
+-        object->pfx2d->verts[1].y = 431.0f;
 +            ((BAR_LENGTH + (24.0f + (float)BAR_BACK_X)) - 7.0f) - BAR_LENGTH;
-         object->pfx2d->verts[1].y = 431.0f;
++        object->pfx2d->verts[1].y = 431.0f + PB_UP;
          object->pfx2d->verts[2].x =
 -            262.0f + (24.0f + (float)BAR_BACK_X);
+-        object->pfx2d->verts[2].y = 431.0f;
 +            BAR_LENGTH + (24.0f + (float)BAR_BACK_X);
-         object->pfx2d->verts[2].y = 431.0f;
++        object->pfx2d->verts[2].y = 431.0f + PB_UP;
          object->pfx2d->verts[3].x =
 -            262.0f + (24.0f + (float)BAR_BACK_X);
+-        object->pfx2d->verts[3].y = 417.0f;
 +            BAR_LENGTH + (24.0f + (float)BAR_BACK_X);
-         object->pfx2d->verts[3].y = 417.0f;
++        object->pfx2d->verts[3].y = 417.0f + PB_UP;
          object->flag_bits.on = 0;
          p1_pbar_red_item.object = object;
-@@ -1200,20 +1214,20 @@ void init_pwr_bars(void) {
+         p1_pbar_red_item.instance = object->instance;
+@@ -1200,21 +1217,21 @@ void init_pwr_bars(void) {
      if (object != 0) {
          object->pfx2d->verts[0].x =
              (float)screen_width -
 -            (262.0f + (24.0f + (float)BAR_BACK_X));
+-        object->pfx2d->verts[0].y = 417.0f;
 +            (BAR_LENGTH + (24.0f + (float)BAR_BACK_X));
-         object->pfx2d->verts[0].y = 417.0f;
++        object->pfx2d->verts[0].y = 417.0f + PB_UP;
          object->pfx2d->verts[1].x =
              (float)screen_width -
 -            (262.0f + (24.0f + (float)BAR_BACK_X));
+-        object->pfx2d->verts[1].y = 431.0f;
 +            (BAR_LENGTH + (24.0f + (float)BAR_BACK_X));
-         object->pfx2d->verts[1].y = 431.0f;
++        object->pfx2d->verts[1].y = 431.0f + PB_UP;
          object->pfx2d->verts[2].x =
              (float)screen_width -
 -            (((262.0f + (24.0f + (float)BAR_BACK_X)) - 7.0f) - 262.0f);
+-        object->pfx2d->verts[2].y = 431.0f;
 +            (((BAR_LENGTH + (24.0f + (float)BAR_BACK_X)) - 7.0f) - BAR_LENGTH);
-         object->pfx2d->verts[2].y = 431.0f;
++        object->pfx2d->verts[2].y = 431.0f + PB_UP;
          object->pfx2d->verts[3].x =
              1.0f +
              ((float)screen_width -
 -             ((262.0f + (24.0f + (float)BAR_BACK_X)) - 262.0f));
+-        object->pfx2d->verts[3].y = 417.0f;
 +             ((BAR_LENGTH + (24.0f + (float)BAR_BACK_X)) - BAR_LENGTH));
-         object->pfx2d->verts[3].y = 417.0f;
++        object->pfx2d->verts[3].y = 417.0f + PB_UP;
          object->flag_bits.on = 0;
          p2_pbar_red_item.object = object;
-@@ -1227,11 +1241,15 @@ void init_pwr_bars(void) {
+         p2_pbar_red_item.instance = object->instance;
+@@ -1226,12 +1243,16 @@ void init_pwr_bars(void) {
+         p1_pbar_back_item.object = back;
          p1_pbar_back_item.instance = back->instance;
          back->x = BAR_BACK_X;
-         back->y = 0x189;
+-        back->y = 0x189;
++        back->y = 0x189 + PB_UP;
 +        back->pfx2d->verts[2].x = back->pfx2d->verts[3].x = 256 + native_bar_extra;
 +        back->pfx2d->native_keep = 40;      /* the blade */
          object = load_2d_pfxobj(
              0x10005, 0x2015, 0x20014, 0, 0x18);
          if (object != 0) {
 -            object->x = back->x + back->pfx2d->tex_w;
+-            object->y = 0x189;
 +            object->x = back->x + 256 + native_bar_extra;
-             object->y = 0x189;
++            object->y = 0x189 + PB_UP;
 +            object->pfx2d->verts[2].u = object->pfx2d->verts[3].u = 26 / 31.0f;       /* the last columns are empty */
 +            native_under_ring(object, 0, 0);
              p1_pbar_backb_item.object = object;
              p1_pbar_backb_item.instance = object->instance;
          }
-@@ -1242,13 +1260,17 @@ void init_pwr_bars(void) {
+@@ -1242,13 +1263,17 @@ void init_pwr_bars(void) {
      if (back != 0) {
          p2_pbar_back_item.object = back;
          p2_pbar_back_item.instance = back->instance;
 -        back->x = screen_width - (BAR_BACK_X + back->pfx2d->tex_w);
+-        back->y = 0x189;
 +        back->x = screen_width - (BAR_BACK_X + 256 + native_bar_extra);
-         back->y = 0x189;
++        back->y = 0x189 + PB_UP;
 +        back->pfx2d->verts[2].x = back->pfx2d->verts[3].x = 256 + native_bar_extra;
 +        back->pfx2d->native_keep = 40;
          object = load_2d_pfxobj(
              0x10005, 0x2015, 0x20014, 0, 0x18);
          if (object != 0) {
 -            object->x = back->x - (object->pfx2d->tex_w - 8);
+-            object->y = 0x189;
 +            object->x = screen_width / 2;
-             object->y = 0x189;
++            object->y = 0x189 + PB_UP;
 +            object->pfx2d->verts[2].x = object->pfx2d->verts[3].x = back->x - object->x;
 +            object->pfx2d->verts[2].u = object->pfx2d->verts[3].u = 26 / 31.0f;
              p2_pbar_backb_item.object = object;
              p2_pbar_backb_item.instance = object->instance;
          }
+@@ -1257,14 +1282,14 @@ void init_pwr_bars(void) {
+     name = string_left_xy(
+         0x2016, 5,
+         global_player_data[g_game_info.plyr0.player_index].name,
+-        BAR_BACK_X + 0x23, 0x1A3, 0x17);
++        BAR_BACK_X + 0x23, 0x1A3 + PB_UP, 0x17);
+     if (name != 0) {
+         name->visibility.hidden = 0;
+         p1_name_item.object = name;
+         p1_name_item.instance = name->instance;
+         object = load_named_2d_pfxobj_xy(
+             0x3000B, 0x2050, "LILHEAD", 0,
+-            BAR_BACK_X + 0xC, 0x184, 0x1C);
++            BAR_BACK_X + 0xC, 0x184 + PB_UP, 0x1C);
+         if (object != 0) {
+             object->flag_bits.hidden = 0;
+             p1_bar_icon_item.object = object;
+@@ -1275,14 +1300,14 @@ void init_pwr_bars(void) {
+     name = string_right_xy(
+         0x2016, 5,
+         global_player_data[g_game_info.plyr1.player_index].name,
+-        screen_width - (BAR_BACK_X + 0x23), 0x1A3, 0x17);
++        screen_width - (BAR_BACK_X + 0x23), 0x1A3 + PB_UP, 0x17);
+     if (name != 0) {
+         name->visibility.hidden = 0;
+         p2_name_item.object = name;
+         p2_name_item.instance = name->instance;
+         object = load_named_2d_pfxobj_xy(
+             0x4000B, 0x2051, "LILHEAD", p2_flags.word,
+-            screen_width - (BAR_BACK_X + 0x8C), 0x184, 0x1C);
++            screen_width - (BAR_BACK_X + 0x8C), 0x184 + PB_UP, 0x1C);
+         if (object != 0) {
+             object->flag_bits.hidden = 0;
+             p2_bar_icon_item.object = object;
 diff --git a/src/game/pz_fatality.c b/src/game/pz_fatality.c
 index e7b84a10..3bad9b91 100644
 --- a/src/game/pz_fatality.c
