@@ -5,6 +5,7 @@
 #include "platform/display_metrics.h"
 #include "platform/fast_rw.h"
 #include "rw/rwcore_types.h"
+#include "game/pwrbar.h"
 #include "game/settings.h"
 #include "places.h"
 #include "input.h"
@@ -133,7 +134,7 @@ int native_style_y;
 void screen_touch(int on) {
     extern void native_realm_sign(int high), native_skip_text(int on);
     extern int mode_of_play;
-    native_style_y = !on ? 0 : mode_of_play == 8 ? 318 : 352;       /* lessons have their own signs there */
+    native_style_y = !on ? 0 : mode_of_play == 8 ? 318 : 352 + NATIVE_BARS_UP;       /* lessons have their own signs there */
     if (touch_layout() == TOUCH_KONQUEST) native_realm_sign(on);
     if (touch_layout() == TOUCH_TALK) native_skip_text(!on);        /* there is a button that says so */
 }

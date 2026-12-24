@@ -189,6 +189,8 @@ The simulator's graphics report too few features for SDL, so `ios/simulator.m`, 
 
 In a wide window the timer stays in the middle, and the blades, names, icons and style names stay as far from the edges as on a 4:3 screen. Only the straight part of each health bar grows to meet the timer; the blades keep their shape. On a 4:3 screen nothing moves.
 
+The bars stand 20 of the screen's 480 lines higher than on the PS2 (`NATIVE_BARS_UP`), with the timer, names, icons, lights and round markers. The original left that space for televisions that cut off the picture's edges. The horns and blades are now about as far from the top as the blades are from the sides. A television that still cuts off 5% takes the tips of the horns and blades; the bars, names and timer stay whole.
+
 Two small changes from the original, in both shapes. The timer lies over the ends of both bars; the original drew the left bar over its rim. The three small lights sit two lines higher, against the bar, and the shadows run on under the timer. The original left a strip of shadow between bar and lights, and the shadows stopped in square edges beside the timer.
 
 Noob-Smoke is two fighters. The game loads and moves both, and hides the one who is away. The renderer draws up to four fighters, two players and their partners, each with a shadow. Noob or Smoke alone has no finishing moves. When the computer plays one of them and tries, the console writes to address 0 and nothing happens; here the game leaves that step out, as it used to crash.
