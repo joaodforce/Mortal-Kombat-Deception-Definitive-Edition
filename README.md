@@ -83,7 +83,7 @@ The game starts as the original does, with its logos and title. A second player 
 
 ## Texture filter
 
-The textures are shown twice as fine, with smooth edges in place of jagged ones. This happens while the game runs and adds no detail. T, or pressing the right stick, switches it off and on at any moment to compare, and so does Texture Filter in Game Options, Video. The game remembers the choice. On the Apple TV it starts switched off. [How it works](docs/DECISIONS.md#texture-filter).
+The textures are shown twice as fine, with smooth edges in place of jagged ones. This happens while the game runs and adds no detail. P, or pressing the right stick, switches it off and on at any moment to compare, and so does Texture Filter in Game Options, Video. The game remembers the choice. On the Apple TV it starts switched off. [How it works](docs/DECISIONS.md#texture-filter).
 
 ## HDR
 
@@ -133,21 +133,23 @@ The game shows the buttons of the controller you hold: PlayStation, Xbox or Nint
 | | Keyboard | PlayStation | Xbox |
 |---|---|---|---|
 | Move | W A S D or arrows | D-pad or left stick | D-pad or left stick |
-| Attacks 1, 2, 3, 4 | J, I, K, L | Square, triangle, cross, circle | X, Y, A, B |
+| Attacks 1, 2, 3, 4 | T, U, G, J | Square, triangle, cross, circle | X, Y, A, B |
 | Block | Space | R2 | RT |
-| Change style | U | L1 | LB |
-| Throw | O | R1 | RB |
-| Pick up a weapon | Y | L2 | LT |
+| Change style | Left Shift | L1 | LB |
+| Throw | Left Ctrl | R1 | RB |
+| Pick up a weapon | Tab | L2 | LT |
 | Start, pause | Return or Esc | Options | Menu |
-| [Texture filter](#texture-filter) on or off | T | Press the right stick | Press the right stick |
+| [Texture filter](#texture-filter) on or off | P | Press the right stick | Press the right stick |
 
 To change the buttons, open the controls page in the options of the main menu, or Controls in the pause menu's options. Each player's controller and the keyboard have their own buttons there, and vibration can be turned off. Menus always use the same buttons: Return, cross or A chooses, and Esc or the button shown beside Back goes back.
+
+The keys are those of Mortal Kombat 9 on the PC, with its Tag key picking up weapons.
 
 **Two players.** Every controller and the keyboard belong to player 1 until a second player joins from another one: press Start on it during a fight against the computer, or any button on a two-player select screen. The keyboard is for one player. If a player's controller is lost during a fight, the game pauses.
 
 On the select screen, throw opens the arena picker. Quit Game at the end of the main menu closes the game.
 
-The mouse works in the menus too: point at something to select it and click to choose it. Right-click goes back, and the wheel moves up and down. To change the profile, press U in the main menu or click the profile at the bottom. In the Krypt, click the gravestone in front of you to open it, and beside it to walk that way. On the chess board, click a piece and then a square.
+The mouse works in the menus too: point at something to select it and click to choose it. Right-click goes back, and the wheel moves up and down. To change the profile, press Left Shift in the main menu or click the profile at the bottom. In the Krypt, click the gravestone in front of you to open it, and beside it to walk that way. On the chess board, click a piece and then a square.
 
 In Puzzle Kombat, down speeds the pieces up, up drops them at once, attacks 3 and 4 turn them, and attack 1 uses the super move when the bar is full.
 
@@ -155,12 +157,12 @@ In Konquest, you walk with the left stick or the movement keys, and turn the cam
 
 | | Keyboard | PlayStation |
 |---|---|---|
-| Talk, open, go in | K | Cross |
+| Talk, open, go in | G | Cross |
 | Run | Space | R2 |
-| Meditate, to let time pass | L | Circle |
-| Punch | J | Square |
-| Map | O | R1 |
-| Inventory | I | Triangle |
+| Meditate, to let time pass | J | Circle |
+| Punch | T | Square |
+| Map | Left Ctrl | R1 |
+| Inventory | U | Triangle |
 
 Fatalities work as in the original: when the opponent is dizzy, enter the whole sequence within 0.83 seconds, from the right distance. Every fighter's fatalities and hara-kiri are on the last page of the move list in the pause menu; from the first page, press left.
 

@@ -482,6 +482,7 @@ Moves and their timing are the original's. A fatality has to be entered within 5
 - **A button that is already in use** trades places with the one it replaces, so every action always has a button.
 - **The choices belong to the device**, in `profiles.mkd.controls`, and are not shared through iCloud: another device has other controllers.
 - **Everybody is player one** until somebody joins from another device. Two players on one keyboard are not supported: they would be cramped, and many keyboards miss keys when several are held.
+- **The keyboard starts with Mortal Kombat 9's PC keys**: W A S D, T, U, G and J to attack, Space, Left Shift and Left Ctrl. Its Tag key, Tab, picks up weapons. Pressing Shift five times makes Windows ask about Sticky Keys, so that question is off while the game has the keyboard, and put back afterwards.
 - **Which pictures.** SDL tells PlayStation, Xbox and Nintendo controllers apart. Unknown ones get Xbox pictures. On Nintendo controllers the places of the buttons count in play, and in menus A chooses and B goes back, as Nintendo's own games do it.
 - **The pictures are our own**, drawn by `src/buttons.c`, so they are the same with either disc. `src/sprites.c` puts them where the discs' pictures would be: in the menus by the picture's name, in texts by the letter of the font. The Krypt's and Konquest's pictures hold a word and a button together; there the word stays and only the button is replaced.
 
