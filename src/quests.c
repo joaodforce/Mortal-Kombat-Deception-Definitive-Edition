@@ -5,8 +5,10 @@
 #include "game/konquest_items.h"
 #include "game/konquest_pdata.h"
 #include "game/konquest_save.h"
+#include "game/menu.h"
 #include "game/nbc.h"
 #include "platform/display_metrics.h"
+#include "runtime/asset.h"
 #include "runtime/fonts.h"
 #include "runtime/mk_cmdscript.h"
 #include "scene.h"
@@ -30,7 +32,7 @@ enum { QUESTS = sizeof quests / sizeof *quests, LINES = QUESTS * 4 + 8, LETTERS 
 static const char* const names[REALMS] = {"EARTHREALM", "NETHERREALM", "CHAOSREALM", "OUTWORLD", "ORDERREALM", "EDENIA"};
 
 /* The page, from the left and the top of the middle 640 */
-enum { LEFT = 50, RIGHT = 590, TOP = 16, LIST = 112, END = 428, BOTTOM = 464, ROW = 19, APART = 7 };
+enum { LEFT = 50, RIGHT = 590, TOP = 26, LIST = 112, END = 428, BOTTOM = 464, ROW = 19, APART = 7 };
 enum { TITLE, WORDS, MORE };        /* MORE: a quest's further lines */
 /* the letters that stand for the button that goes back: sprites.c */
 #ifdef MKD_PS2
@@ -157,6 +159,36 @@ unsigned int quests_point(const Pointer* p) {
     return 0;
 }
 
+/* The top of Konquest's pause menu, from that menu's own pictures: a roof over each half with a strip between them, and the line
+   that dips below the title. They stand to this frame as they stand to the menu's. Without them: a plain line. */
+static void picture(const RwTexture* t, float l, float top, float r, float b, int side) {      /* l: where the picture's left side goes; side: only its left edge, drawn long */
+    SpriteVertex v[4];
+    const RwRaster* p = t->raster;
+    float x[4] = {l, l, r, r}, y[4] = {b, top, top, b}, iu = 0.5f / p->unk0C, iv = 0.5f / p->unk10;
+    memset(v, 0, sizeof v);
+    for (int i = 0; i < 4; i++) {
+        v[i].pos[0] = (x[i] + (screen_width - 640) / 2) / screen_width; v[i].pos[1] = y[i] / screen_height;
+        v[i].uv[0] = i < 2 || side ? iu : 1 - iu; v[i].uv[1] = i == 1 || i == 2 ? iv : 1 - iv;
+        memset(v[i].color, 255, 4);
+    }
+    sprite_add(1, t, 5, 6, v);
+}
+static int roof(void) {
+    enum { OUT = 25, WIDE = 128, HIGH = 32, UP = TOP - 20, BELT = TOP + 22 };
+    int slot = get_pause_menu_ssh();
+    const RwTexture *half = load_named_tga_from_slot(slot, "MC_FRAMEROOF"), *strip = load_named_tga_from_slot(slot, "MC_FRAMEBTM");
+    const RwTexture *belt = load_named_tga_from_slot(slot, "MC_FRAMEBELT"), *dip = load_named_tga_from_slot(slot, "MC_FRAMEBELTMED");
+    if (!half || !strip || !belt || !dip) return 0;
+    float l = LEFT - OUT, r = RIGHT + OUT, middle = (LEFT + RIGHT) / 2;
+    picture(strip, l + WIDE, UP + 10, r - WIDE, UP + 26, 0);
+    picture(half, l + WIDE, UP, l, UP + HIGH, 0); picture(half, r - WIDE, UP, r, UP + HIGH, 0);
+    /* the belt keeps its shape in the middle and is a straight line from there to the sides */
+    picture(belt, LEFT, BELT, middle - 10 - WIDE, BELT + 16, 1); picture(belt, RIGHT, BELT, middle + 10 + WIDE, BELT + 16, 1);
+    picture(belt, middle - 10 - WIDE, BELT, middle - 10, BELT + 16, 0); picture(belt, middle + 10 + WIDE, BELT, middle + 10, BELT + 16, 0);
+    picture(dip, middle - 14, BELT + 9, middle, BELT + 17, 0); picture(dip, middle + 14, BELT + 9, middle, BELT + 17, 0);
+    return 1;
+}
+
 static void shape(const float at[4][2], const unsigned char* c) {
     SpriteVertex v[4];
     memset(v, 0, sizeof v);
@@ -188,12 +220,12 @@ void quests_draw(void) {
     native_menu_layer(1);
     box(LEFT - 5, TOP - 5, RIGHT + 5, BOTTOM + 5, edge); box(LEFT - 3, TOP - 3, RIGHT + 3, BOTTOM + 3, dark);
     box(LEFT - 1, TOP - 1, RIGHT + 1, BOTTOM + 1, inner); box(LEFT, TOP, RIGHT, BOTTOM, ground);
-    words("QUESTS", middle, TOP + 26, 1, gold);
-    box(LEFT, TOP + 36, RIGHT, TOP + 38, rule);
-    words(names[realm], middle, TOP + 62, 1, white);
-    arrow(middle - 118, TOP + 55, 9, 8, gold); arrow(middle + 118, TOP + 55, -9, 8, gold);
+    if (!roof()) box(LEFT, TOP + 28, RIGHT, TOP + 30, rule);
+    words("QUESTS", middle, TOP + 21, 1, gold);
+    words(names[realm], middle, TOP + 56, 1, white);
+    arrow(middle - 118, TOP + 49, 9, 8, gold); arrow(middle + 118, TOP + 49, -9, 8, gold);
     snprintf(text, sizeof text, "%d of %d found", found, whole);
-    words(text, middle, TOP + 82, 1, grey);
+    words(text, middle, TOP + 74, 1, grey);
     if (count == 0) words("Nobody here has asked you for anything yet.", middle, LIST + 120, 1, grey);
     float y = LIST;
     for (int i = first; i < count; i++) {
