@@ -1921,7 +1921,7 @@ index 89a1a42c..43645482 100644
      } else {
          screen_x = -0x40;
 diff --git a/src/game/fatality.c b/src/game/fatality.c
-index 2526bd84..ed16cfc3 100644
+index 2526bd84..f604bb4f 100644
 --- a/src/game/fatality.c
 +++ b/src/game/fatality.c
 @@ -1,5 +1,6 @@
@@ -2087,7 +2087,19 @@ index 2526bd84..ed16cfc3 100644
      weapon = load_weapon(definition, source->mirror_a);
      if (weapon != 0) {
          obj_create_sobjs(weapon);
-@@ -2047,7 +2108,7 @@ static float call_fatality_script_function(void) {
+@@ -1653,6 +1714,11 @@ void fkbm_obj_face_obj(
+ 
+ static float end_of_fatality(void) {
+     xfer_proc(plyr_anim_proc, p_anim_idle);
++#ifdef MKD_NATIVE
++    if (g_game_info.field_200 == 0) {
++        /* Noob or Smoke alone: they have none, and nothing was set up. The console does what follows at address 0. */
++    } else
++#endif
+     if (g_game_info.field_200 != 3) {
+         xfer_proc(fatality_state.victim_anim_proc, p_anim_idle);
+         xfer_proc(fatality_state.victim_proc, player_sleep_forever);
+@@ -2047,7 +2113,7 @@ static float call_fatality_script_function(void) {
  }
  
  FatalityState* get_fatality_state_ptr(void) {
@@ -2096,7 +2108,7 @@ index 2526bd84..ed16cfc3 100644
  }
  
  MkObj* fatality_ashrah_get_doll(
-@@ -2072,6 +2133,7 @@ MkObj* fatality_ashrah_get_doll(
+@@ -2072,6 +2138,7 @@ MkObj* fatality_ashrah_get_doll(
              doll, fatality_state.attacker_object, destination_bone,
              angles, scale, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -2104,7 +2116,7 @@ index 2526bd84..ed16cfc3 100644
      }
      return doll;
  }
-@@ -2081,7 +2143,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2081,7 +2148,7 @@ MkObj* fatality_boraicho_get_torch(
      MkObj* torch = load_named_model_for_player(
          "TORCH", fatality_state.player->plyr_num,
          fatality_state.player->plyr_num, 0);
@@ -2113,7 +2125,7 @@ index 2526bd84..ed16cfc3 100644
      RpMaterial* material;
      FatalityFakeBoneMatcher* matcher;
      int destination_bone;
-@@ -2100,6 +2162,7 @@ MkObj* fatality_boraicho_get_torch(
+@@ -2100,6 +2167,7 @@ MkObj* fatality_boraicho_get_torch(
              torch, fatality_state.attacker_object, destination_bone,
              angles, 0, offset, 1, 0.0f);
          fatality_state.fake_bone_matcher = matcher;
@@ -2121,7 +2133,7 @@ index 2526bd84..ed16cfc3 100644
          if (fatality_state.context->flags_14_bits.alternate_costume) {
              obj_create_sobjs(torch);
              material = obj_find_material_by_id(torch, 1);
-@@ -2134,8 +2197,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
+@@ -2134,8 +2202,8 @@ int fatality_boraicho_light_fart_torch(MkObj* torch) {
  }
  
  MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
@@ -2132,7 +2144,7 @@ index 2526bd84..ed16cfc3 100644
      const int* bone_tags;
      MkObj* jug;
      RpMaterial* material;
-@@ -2208,6 +2271,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
+@@ -2208,6 +2276,7 @@ MkObj* fatality_boraicho_get_jug(Vec* angles, Vec* offset) {
              0,
              0.0f);
          fatality_state.range34.fields34.bone_matcher = matcher;
