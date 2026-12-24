@@ -157,8 +157,8 @@ def arena(stage, parts, program, flames, art):      # -> the two sections of a s
         s.table('flash_%d' % i, [RAW] * 2, rows)
     scenery, players = lamps('scenery_lamps', program.u(row + 36)[0]), lamps('player_lamps', program.u(row + 40)[0])
     near, far = program.f(row + 12, 2); shadow = program.f(row + 48, 4)
-    # player 1 stands so that the camera looks the way the lamps shine: then all of them light the fighters' faces and the shadows fall behind them
-    level = (0.0, 0, 0, 1.5, 0.0, 0.0, 0.0, 4.712389, 0.0, -1.5, 0.0, 0.0, 0.0, 1.5707964, 0.0, 0.0, 0.0, 0.0, scenery, scenery, players, *shadow, 0, 0.0)
+    # the sides are that game's (its GameCube program has them in p_game_loop); how far apart, 1.2 there, is as in Deception's arenas
+    level = (0.0, 0, 0, -1.5, 0.0, 0.0, 0.0, 1.5707964, 0.0, 1.5, 0.0, 0.0, 0.0, 4.712389, 0.0, 0.0, 0.0, 0.0, scenery, scenery, players, *shadow, 0, 0.0)
     levels = s.table('levels', [RAW] * 18 + [REF] * 3 + [RAW] * 6, [level, (0,) * 27])
     fog = tuple(float(v) for v in stage.get('fog', (0, 0, 0, 255, 1, 100, 0)))
     tune = 0x7DA0000                                # src/stages.c plays these
