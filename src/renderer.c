@@ -1472,11 +1472,13 @@ void renderer_draw(SceneModel** models, int count, SceneLights* lights, const fl
     if (!(film_on = draw_film(c))) draw_scene(c, models, count, lights, vp);
     draw_notice(c);
     if (window) {
-        SDL_GPUTexture* screen; Uint32 w, h;
-        if (SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen) {
+        SDL_GPUTexture* screen = 0; Uint32 w, h;
+        SDL_WindowFlags f = SDL_GetWindowFlags(window);
+        bool unseen = !(f & SDL_WINDOW_HIDDEN) && (f & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED));      /* the system might make us wait long for a picture nobody sees; the game goes on, as a controller still plays it */
+        if (!unseen && SDL_WaitAndAcquireGPUSwapchainTexture(c, window, &screen, &w, &h) && screen) {
             finish(c, screen, SDL_GetGPUSwapchainTextureFormat(gpu, window), w, h, hdr);
             draw_signs(c, screen, SDL_GetGPUSwapchainTextureFormat(gpu, window), w, h);
-        }
+        } else SDL_DelayNS(8000000);        /* no screen to wait for */
     }
     SDL_SubmitGPUCommandBuffer(c);
 }

@@ -244,7 +244,10 @@ static unsigned int scripted_remote(const char* list, int tick) {
 static Pointer mouse;
 static float mouse_at[2];           /* in the window, 0 to 1 */
 static Uint64 mouse_seen;
+/* Another window is in front: the player may be writing there. Only controllers still count then. */
+static bool behind(void) { return !IN_APP && SDL_GetKeyboardFocus() == 0; }
 static void point(const SDL_Event* e) {
+    if (behind()) { if (e->type >= SDL_EVENT_MOUSE_MOTION && e->type <= SDL_EVENT_MOUSE_WHEEL) mouse.choose = mouse.back = 0; return; }
     SDL_Window* w = SDL_GetWindowFromEvent(e);
     int width, height;
     if (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
@@ -280,7 +283,7 @@ static void touched(void) {
 #endif
 }
 static void show_mouse(void) {
-    bool show = pointer_wanted() && SDL_GetTicks() - mouse_seen < 3000;
+    bool show = behind() || (pointer_wanted() && SDL_GetTicks() - mouse_seen < 3000);
     if (show != SDL_CursorVisible()) { if (show) SDL_ShowCursor(); else SDL_HideCursor(); }
 }
 /* For tests: tick:x:y or tick:x:y:what, one after the other with commas: from then on the mouse is there, on the game's 640 by 480
@@ -700,7 +703,7 @@ int main(int argc, char** argv) {
         printf("scenery all round %g %g %g fog %g %g %g %g from %g to %g back %g %g %g\n", lights->scenery_ambient[0], lights->scenery_ambient[1], lights->scenery_ambient[2], lights->fog[0], lights->fog[1], lights->fog[2], lights->fog[3], lights->fog_from, lights->fog_to, lights->back[0], lights->back[1], lights->back[2]); }
     if (getenv("MKD_LIGHTS")) for (int i = 0; i < 2; i++) printf("light %g %g %g from %g %g %g, all round %g %g %g\n", lights->color[i][0], lights->color[i][1], lights->color[i][2], lights->dir[i][0], lights->dir[i][1], lights->dir[i][2], lights->ambient[0], lights->ambient[1], lights->ambient[2]);
     if (dump) return !stage_dump(dump_which, dump);
-    if (window_test) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a hidden window never has the focus */
+    if (!IN_APP) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a controller plays on while another window is in front; so does a test, whose hidden window never is */
     if (!draw_from && !renderer_start(w, h, window_test && !IN_APP ? 2 : !shot && !bench)) return 1;
     if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
     if (in_arena) arena_camera(eye_matrix);
@@ -722,7 +725,7 @@ int main(int argc, char** argv) {
         printf("drawing %dx%d, 4x edge smoothing: %.3f ms a frame\n", w, h, renderer_gpu_ms(bench, models, model_count, lights, vp));
     }
     if (!shot && !bench) {
-        SDL_AddEventWatch(leaving, 0);
+        if (IN_APP) SDL_AddEventWatch(leaving, 0);
         cursor_show();
         if (fighting) sound_start();
         Uint64 last = SDL_GetTicksNS();
