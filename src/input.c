@@ -383,7 +383,7 @@ const unsigned char* input_sign(int player, unsigned int bit, int playing) {
     }
     if (look == LOOK_REMOTE) {
         int c = playing ? bit == PAD_3 ? CONTROL_SOUTH : bit == PAD_START ? CONTROL_START : bit == PAD_1 && flow_is_puzzle() ? CONTROL_EAST : -1
-            : bit == PAD_3 ? CONTROL_SOUTH : bit == pointer_back() ? CONTROL_EAST : bit == PAD_START ? CONTROL_START : -1;
+            : bit == PAD_3 ? CONTROL_SOUTH : bit == pointer_back() ? CONTROL_EAST : bit == PAD_START || bit == pointer_outfit_button() ? CONTROL_START : -1;
         return c < 0 ? 0 : button_picture(look, c, 0);
     }
     if (look == LOOK_KEYS) {

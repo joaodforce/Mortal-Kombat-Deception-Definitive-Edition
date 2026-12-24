@@ -17,6 +17,7 @@ extern "C" {
 #include "game/game_info.h"
 #include "scene.h"
 #include "online.h"
+#include "outfits.h"
 extern int screen_width, screen_height;
 int native_cell_open(int slot);
 void native_poly_corner(ScreenPoly* p, ScreenMatrixStack* of, int i, float* x, float* y);
@@ -337,6 +338,7 @@ unsigned int click(const Chain* c, int user) {
     float nearest = 1e12f;
     sign(c->part[0]->m_ext, &said, &nearest);
     if (said) return said;
+    if (pointer_on_fighters(user) && outfits_under(mouse_x, mouse_y)) return pointer_outfit_button();
     if (profile_line()) return PAD_STYLE;
     bool choice = false, on_it = false, takes = false, starts = false, sideways = false;
     for (int i = c->count - 1; i >= 0; i--) {
@@ -513,6 +515,19 @@ unsigned int pointer_back(void) {
 
 unsigned int pointer_usual_back(void) { return BACK_BUTTON; }
 
+/* ---- the outfits on the character select: src/outfits.c ---- */
+
+unsigned int pointer_outfit_button(void) { return BACK_BUTTON == PAD_1 ? PAD_4 : PAD_1; }      /* on the gamepads the same place with either disc */
+int pointer_on_fighters(int user) {
+    ScreenMgr* m = native_screens();
+    if (!screen_open() || m->m_eventsEnabled == 0) return 0;
+    const char* name = m->m_stack[m->m_activeCount]->GetName();
+    if (strcmp(name, "p_select") && strcmp(name, "p_practice")) return 0;
+    Chain c;
+    chain_of(m->m_stack[m->m_activeCount]->GetRoot(), user, &c);
+    return c.count && is_cell(c.part[c.count - 1]);
+}
+
 unsigned int pointer_main(void) {
     if (flow_place() == PLACE_TITLE) return PAD_START;
     if (!screen_open()) return PAD_3;
@@ -538,7 +553,7 @@ unsigned int remote_step(const Remote* r) {
     if (!pointer_wanted()) { way[0] = way[1] = 0; pressed_last = false; still = 0; return 0; }      /* only where the finger is, so that a menu does not start with a jump */
     if (r->click) { b |= flow_place() == PLACE_TITLE ? PAD_START : PAD_3; still = STILL; }
     if (r->back) b |= pointer_back();
-    if (r->start) b |= PAD_START;
+    if (r->start) b |= pointer_on_fighters(pointer_pad() + 1) ? pointer_outfit_button() : PAD_START;
     if (up || (down_now && fabsf(by[0]) + fabsf(by[1]) > 0.5f)) by[0] = by[1] = 0;
     if (still) { still--; way[0] = way[1] = 0; pressed_last = false; return b; }
     if (up && fabsf(way[0]) < STEP && fabsf(way[1]) < STEP) way[0] = way[1] = 0;

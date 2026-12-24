@@ -42,6 +42,7 @@ enum { IN_APP = ON_TV || ON_PHONE };      /* always the whole screen, and files 
 
 static float eye_matrix[4][4];
 static int empty;
+static float alone = -1;      /* from black to white: only the first fighter, before that */
 static int in_arena;
 static float aim[3];
 static float turn = 0, pitch = 0, distance = 3.4f, aim_height = 0.92f, fov = 40;
@@ -119,8 +120,9 @@ static SceneModel** scene(int* count) {
     int n;
     SceneModel* parts = arena_parts(&n);
     int k = 0;
+    if (alone >= 0) { SceneLights* l = stage_lights(); n = 0; l->back[0] = l->back[1] = l->back[2] = alone; }
     if (n + STAGE_FIGHTERS > room) all = realloc(all, (room = n + 64) * sizeof *all);
-    for (int i = 0; i < STAGE_FIGHTERS && !empty; i++) if (stage_model(i)) all[k++] = stage_model(i);
+    for (int i = 0; i < (alone >= 0 ? 1 : STAGE_FIGHTERS) && !empty; i++) if (stage_model(i)) all[k++] = stage_model(i);
     const char* skip = getenv("MKD_SKIP");      /* leaves one part out, to find which one draws what */
     for (int i = 0; i < n; i++) if (skip == 0 || atoi(skip) != i) all[k++] = &parts[i];
     *count = k;
@@ -547,6 +549,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--versus")) { select = 1; begin = 3; continue; }        /* two people */
         else if (!strcmp(argv[i], "--screen")) { select = 1; begin = atoi(v); }
         else if (!strcmp(argv[i], "--mode")) { select = 1; begin = 0; if (!shortcut_take(v)) { fprintf(stderr, "no such mode: %s\n", v); return 2; } }      /* as from an Apple TV's Top Shelf */
+        else if (!strcmp(argv[i], "--alone")) alone = atof(v);              /* for tools/stage_pictures.py too */
         else if (!strcmp(argv[i], "--practice")) { practice = 1; continue; }
         else if (!strcmp(argv[i], "--empty")) { empty = 1; continue; }        /* only the arena, for its picture (tools/stage_pictures.py) */
         else if (!strcmp(argv[i], "--lit-finishers")) { finishers_go_dark = 0; continue; }
@@ -705,7 +708,8 @@ int main(int argc, char** argv) {
     if (in_arena) arena_update(eye_matrix);
     for (int i = 0; i < before; i++) { stage_step(1); if (in_arena) arena_update(eye_matrix); }
     if (fighting) sprites_gather();
-    if (empty) sprites_clear(1);
+    if (empty || alone >= 0) sprites_clear(1);
+    if (alone >= 0) models = scene(&model_count);
     if (shot) {
         renderer_draw(models, model_count, lights, vp);
         if (!renderer_save(shot)) return 1;

@@ -8373,7 +8373,7 @@ index aa136118..fd0a422d 100644
          if (flight_sound != 0) {
              proj_pdata->flight_sound = flight_sound;
 diff --git a/src/game/pselect.c b/src/game/pselect.c
-index 5afc6cb1..751ac4dd 100644
+index 5afc6cb1..e327558e 100644
 --- a/src/game/pselect.c
 +++ b/src/game/pselect.c
 @@ -1,3 +1,7 @@
@@ -8394,7 +8394,19 @@ index 5afc6cb1..751ac4dd 100644
  #ifdef VERSION_GQNE5D
  #define PSELECT_HEAD_COUNT 0x1B
  #define PSELECT_HEAD_COLORS(out) ((out).colors)
-@@ -133,8 +140,8 @@ static RwTexture* p1_alternate;
+@@ -114,6 +121,11 @@ static void check_reset_player_selection(int player, int start_pos);
+ static float p_enter_profile_code(void);
+ 
+ static float p_load_alternate_body(void);
++#ifdef MKD_NATIVE
++#include "outfits.h"
++static void start_loading_alternate_body(int player);
++int pselect_get_selbox_pos(int player);
++#endif
+ static float p_play_name_sound(void);
+ static float p_name_sound_die(void);
+ static float p_random_player_select(void);
+@@ -133,8 +145,8 @@ static RwTexture* p1_alternate;
  static RwTexture* p2_alternate;
  static RwTexture* p1_alternate_alpha;
  static RwTexture* p2_alternate_alpha;
@@ -8405,7 +8417,7 @@ index 5afc6cb1..751ac4dd 100644
  static int f_arena_select_active;
  ProfileUnlockBits64 default_alt_char_bits;
  
-@@ -144,7 +151,14 @@ static const float sleep_ticks_name = 120.0f;
+@@ -144,7 +156,14 @@ static const float sleep_ticks_name = 120.0f;
  
  int wager_koin_order[6] = {5, 4, 3, 2, 1, 0};
  
@@ -8420,7 +8432,7 @@ index 5afc6cb1..751ac4dd 100644
      {0, "BGS_BEETLE", 6},
      {19, "BGS_SLAUGHTER", 7},
      {18, "BGS_SKYTEMPLE", 7},
-@@ -167,6 +181,13 @@ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
+@@ -167,6 +186,13 @@ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
      {11, "BGS_FOREST", 0},
      {4, "BGS_DKA", 1},
      {15, "BGS_NEXUS", 1},
@@ -8434,7 +8446,7 @@ index 5afc6cb1..751ac4dd 100644
  };
  
  struct PselectBgndEntry bg_pselect_bgnd_table[5] = {
-@@ -783,7 +804,7 @@ static int pselect_bgnd_check_flag(int flag) {
+@@ -783,7 +809,7 @@ static int pselect_bgnd_check_flag(int flag) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -8443,7 +8455,7 @@ index 5afc6cb1..751ac4dd 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -851,6 +872,9 @@ void pselect_start_code_entry(int player, int port) {
+@@ -851,6 +877,9 @@ void pselect_start_code_entry(int player, int port) {
      pdata->player = player;
      pdata->port = port;
      profile_code_state[player] = 0;
@@ -8453,7 +8465,7 @@ index 5afc6cb1..751ac4dd 100644
  }
  
  static float p_enter_profile_code(void) {
-@@ -906,6 +930,11 @@ static float p_enter_profile_code(void) {
+@@ -906,6 +935,11 @@ static float p_enter_profile_code(void) {
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
          case 3:
@@ -8465,7 +8477,7 @@ index 5afc6cb1..751ac4dd 100644
              profile_code_state[player] = 9;
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
-@@ -971,7 +1000,7 @@ int pselect_get_arena_index(void) {
+@@ -971,7 +1005,7 @@ int pselect_get_arena_index(void) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -8474,7 +8486,7 @@ index 5afc6cb1..751ac4dd 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -1010,7 +1039,7 @@ void pselect_set_arena(int new_pos) {
+@@ -1010,7 +1044,7 @@ void pselect_set_arena(int new_pos) {
      switch (pselect_mode) {
      case 0:
          table = pselect_bgnd_tbl;
@@ -8483,7 +8495,7 @@ index 5afc6cb1..751ac4dd 100644
          break;
      case 1:
          table = bg_pselect_bgnd_table;
-@@ -1070,7 +1099,7 @@ void pselect_init_arena_select(void) {
+@@ -1070,7 +1104,7 @@ void pselect_init_arena_select(void) {
  int get_num_selectable_bgnds(void) {
      switch (pselect_mode) {
      case 0:
@@ -8492,7 +8504,7 @@ index 5afc6cb1..751ac4dd 100644
      case 1:
          return 5;
      case 2:
-@@ -1112,7 +1141,7 @@ void get_background_select_textures(PselectTexOut out) {
+@@ -1112,7 +1146,7 @@ void get_background_select_textures(PselectTexOut out) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -8501,7 +8513,7 @@ index 5afc6cb1..751ac4dd 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -1129,6 +1158,9 @@ void get_background_select_textures(PselectTexOut out) {
+@@ -1129,6 +1163,9 @@ void get_background_select_textures(PselectTexOut out) {
      i = 0;
      while (i < n) {
          out.colors[dst] =
@@ -8511,7 +8523,7 @@ index 5afc6cb1..751ac4dd 100644
              load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].tex_name);
          out.alphas[dst] = load_named_alpha_texture_from_slot(
              PSELECT_SEC_SLOT, tbl[i].tex_name);
-@@ -1304,7 +1336,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
+@@ -1304,7 +1341,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
  
      for (i = 0; i < n; i++) {
          if (is_char_locked(get_char_from_tbl(i), 0)) {
@@ -8523,7 +8535,7 @@ index 5afc6cb1..751ac4dd 100644
              PSELECT_HEAD_SET_ALPHA(out, i, load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT, tbl[i].head_lock));
          } else if (tbl[i].head_name != 0) {
              PSELECT_HEAD_COLORS(out)[i] = load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].head_name);
-@@ -1361,6 +1397,11 @@ char* pselect_get_arena_name(void) {
+@@ -1361,6 +1402,11 @@ char* pselect_get_arena_name(void) {
          bgnd_id = pz_pselect_bgnd_table[background_selbox_pos].bgnd_id;
          break;
      }
@@ -8535,7 +8547,118 @@ index 5afc6cb1..751ac4dd 100644
      if (bgnd_id != 0x23) {
          return get_string_by_id(
              (unsigned int)global_background_data[bgnd_id].field8 | 0x10000u);
-@@ -1726,6 +1767,13 @@ int pselect_get_selbox_pos(int player) {
+@@ -1462,6 +1508,41 @@ static void stop_alternate_load(int player) {
+     }
+ }
+ 
++#ifdef MKD_NATIVE
++/* The outfit shown for a player on the character select; the next one that is there and not locked. */
++int native_outfit_shown(int player) {
++    return pselect_mode == 0 ? get_char_from_tbl(pselect_get_selbox_pos(player)) : -1;
++}
++static void native_show_outfit(int player, int look) {
++    PlyrInfo* plyr = &g_game_info.players[player];
++    int char_id = get_char_from_tbl(pselect_get_selbox_pos(player));
++
++    stop_alternate_load(player);
++    outfit_put_on(plyr, look);
++    if (look == LOOK_SECOND) {
++        start_loading_alternate_body(player);
++    } else if (look != LOOK_FIRST) {
++        *(player == 0 ? &p1_alternate : &p2_alternate) = outfit_picture(char_id, look);
++    }
++}
++void native_next_outfit(int player) {
++    int char_id = native_outfit_shown(player);
++    int was = outfit_look(&g_game_info.players[player]);
++    int look = was;
++
++    if (char_id < 0 || char_id == 0x20) {
++        return;
++    }
++    do {
++        look = (look + 1) % LOOKS;
++    } while (look != LOOK_FIRST && !outfit_open(char_id, look));
++    if (look == was) {
++        return;
++    }
++    native_show_outfit(player, look);
++    refresh_active_screen();
++}
++#endif
+ void pselect_player_canceled(int player) {
+     int other_player;
+     int start;
+@@ -1473,9 +1554,17 @@ void pselect_player_canceled(int player) {
+ 
+     g_game_info.players[player].player_state = 1;
+     name_sound_state -= 1;
++#ifdef MKD_NATIVE
++    {   /* what was chosen stays on */
++        int look = pselect_mode == 0 ? outfit_look(&g_game_info.players[player]) : LOOK_FIRST;
++        g_game_info.players[player].field_14 = 0;
++        native_show_outfit(player, look);
++    }
++#else
+     g_game_info.players[player].field_14 = 0;
+ 
+     stop_alternate_load(player);
++#endif
+ 
+     refresh_active_screen();
+     if (mode_of_play == 4) {
+@@ -1497,7 +1586,11 @@ void resolve_alternate_palettes(PlyrInfo* plyr) {
+ 
+     if (g_game_info.plyr0.player_index != g_game_info.plyr1.player_index ||
+         g_game_info.plyr0.flags_14_bits.alternate_costume !=
+-            g_game_info.plyr1.flags_14_bits.alternate_costume) {
++            g_game_info.plyr1.flags_14_bits.alternate_costume
++#ifdef MKD_NATIVE
++        || g_game_info.plyr0.flags_14_bits.outfit != g_game_info.plyr1.flags_14_bits.outfit
++#endif
++        ) {
+         plyr->flags_14_bits.alternate_palette = 0;
+         return;
+     }
+@@ -1590,7 +1683,13 @@ void pselect_player_selected(PlyrInfo* plyr) {
+     char_id = get_char_from_tbl(*sel_pos);
+     plyr->player_index = char_id;
+     flags = &plyr->flags_14_bits;
++#ifdef MKD_NATIVE
++    if (pselect_mode != 0) {
++        outfit_put_on(plyr, LOOK_FIRST);
++    }
++#else
+     flags->alternate_costume = 0;
++#endif
+ 
+     if (mode_of_play == 4) {
+         pad = g_game_info.players[menu_player].pad_index;
+@@ -1601,7 +1700,11 @@ void pselect_player_selected(PlyrInfo* plyr) {
+     if (pselect_mode == 0 && check_switch(pad, 0xB) != 0) {
+         locked = is_char_locked(plyr->player_index, 1);
+         if (locked == 0) {
++#ifdef MKD_NATIVE
++            outfit_put_on(plyr, LOOK_SECOND);
++#else
+             flags->alternate_costume = 1;
++#endif
+             if (pselect_mode == 0) {
+                 start_loading_alternate_body(plyr->plyr_num);
+             }
+@@ -1705,7 +1808,11 @@ int pselect_get_body_texture_index(int player) {
+     int pos;
+ 
+     if (pselect_mode == 0) {
++#ifdef MKD_NATIVE
++        if (outfit_look(&g_game_info.players[player]) != LOOK_FIRST) {
++#else
+         if ((&g_game_info.plyr0)[player].flags_14_bits.alternate_costume != 0) {
++#endif
+             return player == 0 ? 0x1b : 0x1c;
+         }
+     }
+@@ -1726,6 +1833,13 @@ int pselect_get_selbox_pos(int player) {
      return 0;
  }
  
@@ -8549,6 +8672,18 @@ index 5afc6cb1..751ac4dd 100644
  void pselect_update_selbox_pos(int player, int new_pos) {
      int* pos_p;
      int n_cells;
+@@ -1813,6 +1927,11 @@ void pselect_update_selbox_pos(int player, int new_pos) {
+     }
+ 
+     *pos_p = new_pos;
++#ifdef MKD_NATIVE
++    if (pselect_mode == 0) {
++        native_show_outfit(player, LOOK_FIRST);
++    }
++#endif
+     if (player == 0) {
+         g_game_info.plyr0.player_index = get_char_from_tbl(new_pos);
+     } else if (player == 1) {
 diff --git a/src/game/pwrbar.c b/src/game/pwrbar.c
 index 4e3da413..dacaf543 100644
 --- a/src/game/pwrbar.c
@@ -9510,7 +9645,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..993d5cd0 100644
+index 6cdebcdd..9c0653fa 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -10058,7 +10193,21 @@ index 6cdebcdd..993d5cd0 100644
  }
  
  void screen_engine_cleanup(void) {
-@@ -6208,6 +6424,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
+@@ -6170,7 +6386,13 @@ void check_edge_event(int port, int switches, int player, int switchIndex, int e
+     }
+ }
+ 
++#ifdef MKD_NATIVE
++extern "C" void outfits_switches(unsigned int pressed, int user);
++#endif
+ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx) {
++#ifdef MKD_NATIVE
++    outfits_switches(switches, plyr_idx + 1);
++#endif
+     check_edge_event(port, switches, plyr_idx + 1, 0,
+                      SE_EVT_L2, 0, 0);
+     check_edge_event(port, switches, plyr_idx + 1, 1,
+@@ -6208,6 +6430,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
      check_stick_edge_event(port, plyr_idx + 1, 19, SE_EVT_CSTICK_LEFT);
  }
  
@@ -10069,7 +10218,7 @@ index 6cdebcdd..993d5cd0 100644
  static float p_handle_screen_engine_controller(void) {
      ScreenCtrlPdata* ctrl;
      PlyrInfo* player;
-@@ -6235,6 +6455,9 @@ static float p_handle_screen_engine_controller(void) {
+@@ -6235,6 +6461,9 @@ static float p_handle_screen_engine_controller(void) {
              plyr_idx = player->plyr_num;
          }
          edge = g_game_info.pads[port].edge;

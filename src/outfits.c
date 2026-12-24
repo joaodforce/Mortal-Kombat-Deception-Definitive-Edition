@@ -25,6 +25,10 @@
 #include "assets.h"
 #include "files.h"
 #include "outfits.h"
+#include "input.h"
+#include "scene.h"
+#include "runtime/outlive.h"
+#include "game/pselect.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -159,6 +163,7 @@ int outfit_open(int fighter, int look) {
     return number(fighter, look) >= 0;
 }
 const char* outfit_name(int fighter, int look) {
+    if (look <= LOOK_SECOND && number(fighter, LOOK_DEADLY_1) < 0 && number(fighter, LOOK_MONSTER) < 0) return look ? "OUTFIT 2" : "OUTFIT 1";
     static const char* names[] = {"DECEPTION 1", "DECEPTION 2", "DEADLY ALLIANCE 1", "DEADLY ALLIANCE 2", "MONSTER"};
     return names[look];
 }
@@ -525,3 +530,107 @@ static void start_fire(int side, int slot) {
     e->vm.texture_anim.mode = 0;
 }
 static void start_mist(int side, int slot) { mist[side].count = 0; start_motes(side, slot, p_mist, &mist_look, "ARM_MIST"); }
+
+/* ---- the character select ---- */
+
+extern unsigned char* picture_file(const char* name, int* width, int* height);
+extern int native_outfit_shown(int player);
+extern void native_next_outfit(int player);
+extern int menu_player, screen_width;
+enum { SIDE = 376, ACROSS = 60, DOWN = 36, SOFT = 28 };    /* Deadly Alliance's pictures are 256 by 384 and more of the fighter; so they stand in a larger square */
+
+static void paste(unsigned char* to, const RwTexture* t, int top) {
+    const RwRaster* r = t ? t->raster : 0;
+    if (r == 0 || r->unk04 == 0) return;
+    int wide = r->unk0C;
+    for (int y = 0; y < r->unk10 && y + top < SIDE; y++) for (int x = 0; x < wide; x++) {
+        unsigned char* d = to + ((y + top) * SIDE + ACROSS + x) * 4;
+        int edge = x < wide - 1 - x ? x : wide - 1 - x;         /* what glows goes on to the edge of these pictures, where that game's screen ended */
+        memcpy(d, (unsigned char*)r->unk04 + (y * wide + x) * 4, 4);
+        if (edge < SOFT) d[3] = (unsigned char)(d[3] * edge / SOFT);
+    }
+}
+/* The Monster has no picture on the disc. tools/stage_pictures.py takes one before black and one before white, and what differs between them is what one sees through. */
+static unsigned char* monster_picture(int* w, int* h) {
+    int w2 = 0, h2 = 0;
+    unsigned char *p = picture_file("outfit_monster.png", w, h), *white = picture_file("outfit_monster_white.png", &w2, &h2);
+    if (p == 0 || white == 0 || *w != w2 || *h != h2) { free(p); free(white); return 0; }
+    for (int i = 0; i < *w * *h * 4; i += 4) {
+        int through = (white[i] + white[i + 1] + white[i + 2] - p[i] - p[i + 1] - p[i + 2]) / 3, a = 255 - (through < 0 ? 0 : through);
+        for (int c = 0; c < 3 && a; c++) { int v = p[i + c] * 330 / a; p[i + c] = (unsigned char)(v > 255 ? 255 : v); }       /* and lighter, as the drawn ones are */
+        p[i + 3] = (unsigned char)a;
+    }
+    free(white);
+    return p;
+}
+RwTexture* outfit_picture(int fighter, int look) {
+    enum { SLOT = 0x170075 };
+    static OUTLIVES unsigned char* pixels[13];
+    static OUTLIVES int w[13], h[13];
+    int n = number(fighter, look);
+    if (n < 0) return 0;
+    if (pixels[n] == 0 && n == 12) pixels[n] = monster_picture(&w[n], &h[n]);
+    else if (pixels[n] == 0) {
+        char top[40];
+        snprintf(top, sizeof top, "%s_TOP", deadly[n].picture);
+        outfit_load_pictures(SLOT);
+        pixels[n] = calloc(SIDE * SIDE, 4); w[n] = h[n] = SIDE;
+        paste(pixels[n], load_named_tga_from_slot(SLOT, top), DOWN);
+        paste(pixels[n], load_named_tga_from_slot(SLOT, deadly[n].picture), DOWN + 128);
+        unload_section_slot(SLOT);
+    }
+    if (pixels[n] == 0) return 0;
+    RwRaster* r = RwRasterCreate(w[n], h[n], 32, 0x504 | 0x80);
+    r->unk04 = pixels[n]; r->unk18 = w[n] * 4; r->unk28 = w[n]; r->unk2C = h[n];
+    RwTexture* t = RwTextureCreate(r);
+    t->filter_flags = 0x1102;
+    return t;
+}
+
+/* Whose outfit a button changes: in practice one player chooses for both, first the own fighter. -1: nobody's now */
+static int choosing(int user) {
+    int i = user - 1;
+    if (i < 0 || i > 1) return -1;
+    if (mode_of_play == 4 && g_game_info.players[i].player_state != 1) i = !i;
+    return g_game_info.players[i].player_state == 1 && native_outfit_shown(i) >= 0 ? i : -1;
+}
+void outfits_switches(unsigned int pressed, int user) {
+    if ((pressed & pointer_outfit_button()) == 0 || !pointer_on_fighters(user)) return;
+    int i = choosing(user);
+    if (i >= 0) native_next_outfit(i);
+}
+
+/* The line above the fighter's name: the button, and which outfit is shown. Only for fighters who have more than one to choose from. */
+static const float NAME_END[2] = {291, 348}, LINE = 250;
+static int several(int fighter) {
+    int n = 0;
+    for (int look = 0; look < LOOKS; look++) n += fighter >= 0 && fighter != 0x20 && outfit_open(fighter, look);
+    return n > 1;
+}
+static float line_words(const char* says, float x, int side, int shade) {
+    x += (screen_width - 640) / 2;
+    page_words(says, x + 1.2f, LINE + 1.2f, 0.66f, side, 0);
+    return page_words(says, x, LINE, 0.66f, side, shade);
+}
+void outfits_draw(void) {
+    for (int i = 0; i < 2; i++) {
+        const PlyrInfo* p = &g_game_info.players[i];
+        int user = mode_of_play == 4 && choosing(menu_player + 1) == i ? menu_player + 1 : i + 1;
+        if (p->player_state != 1 && p->player_state != 2 || !pointer_on_fighters(1) && !pointer_on_fighters(2)) continue;
+        int fighter = native_outfit_shown(i), mine = choosing(user) == i && pointer_on_fighters(user);
+        if (!several(fighter) || mode_of_play == 4 && !mine) continue;        /* in practice, the other side shows the fighting styles */
+        const char* says = outfit_name(fighter, outfit_look(p));
+        const unsigned char* sign = mine ? input_sign(p->pad_index, pointer_outfit_button(), 0) : 0;
+        if (i == 0) {
+            float wide = line_words(says, NAME_END[0], 2, mine ? 235 : 160);
+            page_sign(sign, NAME_END[0] - wide - 13, LINE, 20);
+        } else {
+            page_sign(sign, NAME_END[1] + 9, LINE, 20);
+            line_words(says, NAME_END[1] + (sign ? 22 : 0), 0, mine ? 235 : 160);
+        }
+    }
+}
+int outfits_under(float x, float y) {
+    int i = choosing(pointer_pad() + 1);
+    return i >= 0 && several(native_outfit_shown(i)) && y > 40 && y < 262 && (i ? x > 336 && x < 560 : x > 80 && x < 304);      /* the large picture and its line */
+}

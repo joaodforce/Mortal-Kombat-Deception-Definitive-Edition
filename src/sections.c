@@ -126,6 +126,13 @@ static void put_outfit_on(int handle) {
     File* f = n < 0 || slot->first == 0 ? 0 : disc_file(info->name);
     if (f && disc_read(f, head, 28 + 16 * (n % 24), 16)) { Section* s = put(slot, info, f, head[1], head[2]); if (s) s->outfit = n; }
 }
+/* the pictures of the character select, which come after the outfits themselves */
+void outfit_load_pictures(int handle) {
+    Slot* slot = get_slot(handle);
+    unsigned int head[4];
+    File* f = slot->first ? 0 : disc_file(over[0].name);
+    if (f && disc_read(f, head, 28 + 16 * 24, 16)) put(slot, &over[0], f, head[1], head[2]);
+}
 static int outfit_right(int handle) {
     int n = outfit_section(handle);
     Slot* slot = get_slot(handle);

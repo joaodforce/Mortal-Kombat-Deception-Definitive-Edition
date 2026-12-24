@@ -94,6 +94,8 @@ unsigned int controls_step(unsigned int held) {
 }
 
 /* ---- the picture ---- */
+#define sign page_sign
+#define words page_words
 
 static void corner(SpriteVertex* v, float x, float y, float u, float w, const unsigned char c[4]) {
     memset(v, 0, sizeof *v);
@@ -107,7 +109,7 @@ static void box(float l, float t, float r, float b, int lit, int solid) {       
     corner(&v[0], l, b, 0, 1, c); corner(&v[1], l, t, 0, 0, c); corner(&v[2], r, t, 1, 0, c); corner(&v[3], r, b, 1, 1, c);
     sprite_pixels(1, 0, 0, 0, 0x3300, 5, 6, v);
 }
-static void sign(const unsigned char* picture, float x, float y, float size) {       /* its middle */
+void page_sign(const unsigned char* picture, float x, float y, float size) {       /* its middle */
     static const unsigned char white[4] = {255, 255, 255, 255};
     SpriteVertex v[4];
     float h = size / 2;
@@ -118,7 +120,7 @@ static void sign(const unsigned char* picture, float x, float y, float size) {  
 enum { LETTER = 11, PAUSE_LETTER = 5 };      /* half as high as a capital, in the menus' font and in the pause menu's smaller one */
 /* side: 0 begins at x, 1 around x, 2 ends at x; y is the middle of the line. Gives the width. */
 extern PfxFontSlot* pause_font(int which);
-static float words(const char* text, float x, float y, float size, int side, int shade) {
+float page_words(const char* text, float x, float y, float size, int side, int shade) {
     static const int liked[] = {6, 5, 4, 3, 2, 1, 0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17};
     static PfxFontString s;
     PfxFontSlot* font = over_game ? pause_font(3) : 0;
