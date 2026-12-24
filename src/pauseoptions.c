@@ -18,7 +18,7 @@ extern void menu_sound(int sound), sound_setting(int which, float volume), sound
 extern int pause_player;
 
 enum { STEPS, SWITCH, BLOOD, VOLUME, RULE, PAGE };        /* RULE: a switch that online both players share; PAGE: opens a page of its own */
-enum { ROWS = 12, HDR = 2, ROW = 23, TOP = 106, WIDE = 330 };
+enum { ROWS = 12, HDR = 2, ROW = 22, TOP = 121, WIDE = 330 };
 static const struct { const char* name; int kind, id; } rows[ROWS] = {
     {"CRT LOOK", STEPS}, {"TEXTURE FILTER", SWITCH}, {"HDR", SWITCH}, {"DEEP BLACKS", SWITCH}, {"BLOOD LEVEL", BLOOD}, {"DARK FATALITIES", RULE},
     {"GAME MUSIC", VOLUME, 0}, {"ENVIRONMENT", VOLUME, 1}, {"ANNOUNCER", VOLUME, 2}, {"EFFECTS", VOLUME, 3}, {"SPEECH", VOLUME, 4}, {"CONTROLS", PAGE}};
