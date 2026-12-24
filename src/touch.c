@@ -38,8 +38,13 @@ static int buttons(Button* b) {
         b[n++] = (Button){SIGN_RUN, 0, SDL_max(safe[0] + 9, 40) + 2 * STICK + 30, height - (height > 600 ? 106 : 63), 20};       /* beside where the stick rests */
         return n;
     }
+    if (layout == TOUCH_PUZZLE) {       /* beside the right board, or on an iPad below it. Up and down drop the pieces */
+        b[n++] = (Button){SIGN_TURN_LEFT, PAD_3, right - 97, below - 38, LARGE};
+        b[n++] = (Button){SIGN_TURN_RIGHT, PAD_4, right - 29, below - 38, LARGE};
+        b[n++] = (Button){SIGN_SUPER, PAD_1, right - 63, below - 105, LARGE};
+        return n;
+    }
     b[n++] = (Button){SIGN_1, PAD_1, x - gap, y, LARGE}; b[n++] = (Button){SIGN_3, PAD_3, x, y + gap, LARGE}; b[n++] = (Button){SIGN_4, PAD_4, x + gap, y, LARGE};
-    if (layout == TOUCH_PUZZLE) return n;
     b[n++] = (Button){SIGN_2, PAD_2, x, y - gap, LARGE};
     b[n++] = (Button){SIGN_BLOCK, PAD_BLOCK, right - 33, below - 33, 33};
     b[n++] = (Button){SIGN_THROW, PAD_THROW, x - gap - 50, y + gap - 3, SMALL};
@@ -47,7 +52,7 @@ static int buttons(Button* b) {
     if (weapon_for) b[n++] = (Button){SIGN_PICK_UP, PAD_ITEM, x - gap - 50, y - gap + 3, SMALL};
     return n;
 }
-static void stick_home(void) { stick_at[0] = SDL_max(safe[0] + 9, 40) + STICK; stick_at[1] = height - (height > 600 ? 158 : 115); }
+static void stick_home(void) { stick_at[0] = SDL_max(safe[0] + 9, 40) + STICK - (layout == TOUCH_PUZZLE ? 10 : 0); stick_at[1] = height - (height > 600 ? 158 : 115); }
 static void pause_at(float at[2]) { at[0] = width / 2; at[1] = height - 32; }
 static void back_at(float at[2]) { at[0] = SDL_max(safe[0], 16) + PAUSE; at[1] = SDL_max(safe[1], 16) + PAUSE + (layout == TOUCH_CHESS ? 44 : 0); }      /* there the player's name is in the corner */
 static bool near(const Finger* f, const float at[2], float r) { return hypotf(f->x - at[0], f->y - at[1]) <= r; }
