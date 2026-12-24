@@ -5,6 +5,8 @@
 #include "runtime/plyr_pdata.h"
 #include "game/settings.h"
 #include "runtime/anim_api.h"
+#include "runtime/anim_pdata.h"
+#include "runtime/anim_transition.h"
 #include "runtime/image.h"
 #include "runtime/mk_cmdscript.h"
 #include "runtime/mk_obj.h"
@@ -41,6 +43,7 @@ extern NativeMesh* native_mesh(RpGeometry* geometry);
 extern MslSoundHandle bgnd_music_ptr1; extern unsigned int mt[]; extern int mti;      /* the game's own chance */
 extern int exec_tick_ctr, adjust_player_life(int side, float amount);
 extern int reaction_xfer_him(int reaction, float damage_scale, int block_type);
+extern void set_arena_obstacle_callback(ArenaObstacleCallback callback);
 extern MkObj *camera_obj, *load_arena_model(const char* name, int type);
 extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 extern void sound_of_setting(int which, float share), mslBankLoadAsync(void* system, unsigned int flags, char* file, void* r);
