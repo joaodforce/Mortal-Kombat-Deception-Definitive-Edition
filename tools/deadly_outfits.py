@@ -91,6 +91,7 @@ def convert(tool, load, program):       # -> what goes into outfits.ssf: for eac
             for i, (k, b) in enumerate(inside): write(k, b, i + 1 < len(inside))
         roots = [part for part in trees if above[tops[part]] not in trees.get(HANGS_ON.get(part), ())]
         for i, part in enumerate(roots): write(part, tops[part], i + 1 < len(roots))
+        listing[-1] = (listing[-1][0], listing[-1][1] & ~1)        # after the last there is nothing to go back to
         assert len(listing) <= 160 and all(tops[part] == tops[PELVIS] for part in roots) and sorted(n & 0x7FFF for n, _ in listing if not n & 0x8000) == sorted(order), (len(listing), roots)
         spare = len(order); nodes = b''
         for n, f in listing:
