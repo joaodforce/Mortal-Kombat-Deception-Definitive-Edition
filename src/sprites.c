@@ -8,6 +8,7 @@
 #include "game/settings.h"
 #include "places.h"
 #include "input.h"
+#include "minihud.h"
 #include "runtime/fonts.h"
 #include <strings.h>
 #include "scene.h"
@@ -298,6 +299,7 @@ static const char fight_letters[] = "LRlrABXY", talk_letters[] = "]<[|+={}";
 static const char fight_letters[] = "LRlrYXAB", talk_letters[] = "<][|}{+=";
 #endif
 static const char menu_letters[] = "]>[<+={}";
+char native_button_letter(unsigned int bit) { for (int i = 0; i < 8; i++) if (bit == 1u << i) return fight_letters[i]; return ' '; }
 static const char* letters_of(const FontFace* face) {
     if (face == font_table[7].slot.face) return fight_letters;
     if (face == font_table[6].slot.face) return talk_letters;
@@ -355,7 +357,7 @@ void nativefont_string_render(PfxFontString* s, float x, float y) {
                 memcpy(v[c].color, i->rgba, 4);
             }
             const char* sign = letters && q->letter ? strchr(letters, q->letter) : 0;
-            const unsigned char* p = sign ? sign_for(1u << (sign - letters), playing) : 0;
+            const unsigned char* p = !sign ? 0 : letters == fight_letters && hud_button_of(s) == 1 ? input_sign(1, 1u << (sign - letters), 1) : sign_for(1u << (sign - letters), playing);
             if (sign && p == 0 && letters == menu_letters && input_look(0) == LOOK_TOUCH) continue;        /* the words themselves are what to touch */
             if (p) {
                 float x = (q->x0 + q->x1) / 2, y = (q->y0 + q->y1) / 2, half = fminf(fmaxf(fabsf(q->x1 - q->x0), fabsf(q->y1 - q->y0)), s->face == font_table[7].slot.face ? 29 : 25) * 0.56f * hypotf(m[0][0], m[0][1]);

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Takes Test Your Might from your own Deadly Alliance disc (USA, PlayStation 2), for the line of that name in the main menu.
+"""Takes Test Your Might and Test Your Sight from your own Deadly Alliance disc (USA, PlayStation 2), for the lines of those names
+in the main menu.
    deadly_alliance.py <disc image, .iso>
-Writes data/tymight.ssf (the room, its objects and pictures, the crowd's and the fighters' animations) and
-data/sound/tymight.bank. Deadly Alliance keeps its files as Deception does, a version earlier; this brings them up to date.
+Writes data/tymight.ssf and data/tysight.ssf (the rooms, what stands in them, the crowd's and the fighters' animations) and
+data/sound/tymight.bank and tysight.bank. Deadly Alliance keeps its files as Deception does, a version earlier; this brings them up to date.
 Nothing else in the game needs that disc."""
 import hashlib, os, struct, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
@@ -69,9 +70,10 @@ def sounds(b, wanted):
         _, at, size = T[bank]; d = b[at:at + size]
         ver, _, nw, ns, ni, _, waves, _, lists, commands, table = struct.unpack_from('<2I4H5I', d)
         assert ver == 6
+        many = [struct.unpack_from('<I', d, lists + 8 * i)[0] for i in range(ns)]     # commands of each sound, one sound after the other
         which = struct.unpack_from('<%dH' % ni, d, table)[cue] if cue < ni else 0
         if which == 0: ids.append(0); continue
-        n, first = struct.unpack_from('<2I', d, lists + 8 * (which - 1)); S.append(struct.pack('<2I', len(C), n)); ids.append(len(S))
+        n = many[which - 1]; first = sum(many[:which - 1]); S.append(struct.pack('<2I', len(C), n)); ids.append(len(S))
         for k in range(first, first + n):
             name, kind, flags, repeat, delay, length, target, _, volume, pan, pitch, _ = struct.unpack_from('<ibBh4i2h2i', d, commands + 36 * k)
             if kind == 1:
@@ -96,33 +98,45 @@ def main():
         names[index[n:index.index(b'\0', n)].decode().split('\\')[-1].lower()] = pak + start, size
     file = lambda name: members(iso.read(*names[name]))[1]
 
-    room = file('tymight.ssf'); number, art = members(room[0][1]); items = []
-    for i, (kind, x) in enumerate(art):
-        name = {1: 'ANIMATED', 2: 'PICTURE', 3: 'TEXTURE', 4: 'MODEL'}[kind] + '_%d' % i
-        items.append((kind, name, picture(x) if kind in (2, 3) else x[:8] + chunks(x[8:]) if kind == 4 else x))
-    items.append((2, 'PICTURE_%d' % len(items), picture(members(file('gameart.ssf')[0][1])[1][0x73][1])))      # the dust when something breaks
-    clips = {}
-    def keep(kind, x):
+    def art(number, items, keep):                   # the pictures not kept are Deadly Alliance's own letters, bars and frames: Deception's are shown instead
+        out = []
+        for i, (kind, x) in enumerate(items):
+            name = {1: 'ANIMATED', 2: 'PICTURE', 3: 'TEXTURE', 4: 'MODEL'}[kind] + '_%d' % i
+            if kind == 2 and i not in keep: x = b''
+            out.append((kind, name, picture(x) if kind in (2, 3) and x else x[:8] + chunks(x[8:]) if kind == 4 else x))
+        return section(number, out, 256)
+    def write(name, *inside):
+        at, places, body = 2048, b'', b''
+        for kind, x in inside: places += struct.pack('<4I', kind, at, len(x), 0); x += bytes(-len(x) % 2048); body += x; at += len(x)
+        head = struct.pack('<4s6I', b' CES', 4, 0, 0, len(inside), 0, at) + places
+        open(R + 'data/' + name, 'wb').write(head + bytes(2048 - len(head)) + body)
+    def keep(clips, kind, x):
         if kind == 5 and x: clips.setdefault(x[4:24].split(b'\0')[0].decode().split('.')[0].upper(), animation(x))
-    for kind, x in members(room[5][1])[1]: keep(kind, x)
+    def movements(number, clips): return section(number, [(5, n, clips[n]) for n in sorted(clips)], 16)
+
+    room = file('tymight.ssf'); clips = {}
+    for kind, x in members(room[5][1])[1]: keep(clips, kind, x)
     for name in sorted(names):                      # each fighter has some of the 33; together they have them all
         if not name.endswith('.ssf') or name == 'tymight.ssf' or iso.read(names[name][0], 4) != b' CES': continue
         parts = file(name)
         if len(parts) < 15 or parts[14][1][:4] != b' CES': continue
         found = members(parts[14][1])[1]
         if len(found) == 15 and b'TYM_' in found[0][1][:32]:
-            for kind, x in found: keep(kind, x)
+            for kind, x in found: keep(clips, kind, x)
     if len(clips) != 36: stop(f'{len(clips)} animations found, not 36')
-    inside = [(1, section(number, items, 256)), (3, section(879, [(5, n, clips[n]) for n in sorted(clips)], 16))]
-    at, places, body = 2048, b'', b''
-    for kind, x in inside: places += struct.pack('<4I', kind, at, len(x), 0); x += bytes(-len(x) % 2048); body += x; at += len(x)
-    head = struct.pack('<4s6I', b' CES', 4, 0, 0, len(inside), 0, at) + places
-    open(R + 'data/tymight.ssf', 'wb').write(head + bytes(2048 - len(head)) + body)
+    number, items = members(room[0][1])
+    write('tymight.ssf', (1, art(number, items, (19, 20))), (3, movements(879, clips)))
 
-    # its own bank whole, then "Test your might", what comes with winning nothing, and the koins, from the banks of the announcer and of fights
-    os.makedirs(R + 'data/sound', exist_ok=True)
-    wanted = [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]
-    open(R + 'data/sound/tymight.bank', 'wb').write(sounds(iso.read(*iso.find('SNDSPS2/MSLASSET.MS2')), wanted))
-    print(f'Test Your Might: {len(items)} parts of the room, {len(clips)} animations, {len(wanted)} sounds')
+    sight = file('tysight.ssf'); clips = {}
+    for kind, x in members(sight[7][1])[1]: keep(clips, kind, x)
+    if len(clips) != 26: stop(f'{len(clips)} animations found for Test Your Sight, not 26')
+    number, items = members(sight[0][1])
+    write('tysight.ssf', (1, art(number, items, ())), (3, movements(880, clips)))
+
+    # each has a bank of its own, taken whole; then what the announcer says of it, and the koins, from the banks of the announcer and of fights
+    os.makedirs(R + 'data/sound', exist_ok=True); assets = iso.read(*iso.find('SNDSPS2/MSLASSET.MS2'))
+    for name, wanted in (('tymight', [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]), ('tysight', [(99, i) for i in range(14)] + [(1, 45), (1, 46), (1, 47), (1, 48), (66, 201)])):
+        open(R + f'data/sound/{name}.bank', 'wb').write(sounds(assets, wanted))
+    print('Deadly Alliance: Test Your Might and Test Your Sight are in')
 
 if __name__ == '__main__': main()

@@ -28,6 +28,7 @@
 #include "online.h"
 #include "rewind.h"
 extern void online_page_wanted(int on);
+extern int minigames_step(void);
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +39,7 @@ extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick
 extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void), scripts_start(void), native_fill_move_tables(void),
     init_screen_engine(void), init_sounds(void), init_switch_log(void), init_port_info_struct(void), init_bet_info_struct(void),
     init_player_switch_maps(void), reset_game_state(void), push_game_state(int state), open_everything(void), name_voices(void);
-extern float p_online_page(void), p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
+extern float p_online_page(void), p_minigames_page(void), p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
 extern int init_memcard(void), screen_width, screen_height;
 extern float p_soundtrack(void), p_bg_pselect(void), p_game_options(void), p_controller_config(void);
 
@@ -90,9 +91,10 @@ static OUTLIVES int together;       /* two computers play this */
 static float shape_now(void) { return together ? 16 / 9.0f : wide; }
 float flow_shape(void) { return wide_screen && !together ? 0 : (float)screen_width / screen_height; }
 int menu_running(void) { return !only_fights && !in_3d; }
+static int might_running(void) { return running == p_might_mode || running == p_sight_mode; }
 int flow_place(void) {
     return running == p_attract_mode ? PLACE_TITLE : running == p_krypt_mode ? PLACE_KRYPT : running == p_mk_chess || running == p_mk_chess_continue ? PLACE_CHESS
-        : running == p_konquest_mode ? PLACE_KONQUEST : running == p_gamelogic || running == p_might_mode || puzzle ? PLACE_FIGHT : PLACE_MENU;
+        : running == p_konquest_mode ? PLACE_KONQUEST : running == p_gamelogic || might_running() || puzzle ? PLACE_FIGHT : PLACE_MENU;
 }
 int flow_changed(void) { int c = changed; changed = 0; return c; }
 
@@ -117,7 +119,7 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 
 /* The screens with a background that goes on to the sides (Places in screens.cpp). The others stay 4:3. */
 static int fills_screen(MainProcEntryFn entry) {
-    static const MainProcEntryFn all[] = {p_main_menu, p_online_page, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
+    static const MainProcEntryFn all[] = {p_main_menu, p_online_page, p_minigames_page, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (all[i] == entry) return 1;
     return 0;
 }
@@ -125,13 +127,13 @@ static int fills_screen(MainProcEntryFn entry) {
 static void begin(MainProcEntryFn entry) {
     fight_new_screen();
     puzzle = entry == p_puzzle_fighter; running = entry;
-    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || entry == p_might_mode || puzzle;
+    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || entry == p_might_mode || entry == p_sight_mode || puzzle;
     wide_screen = in_3d || entry == p_champion_screen || entry == p_konquest_ending;
     if (renderer_height()) wide = (float)renderer_width() / renderer_height();      /* the window may have changed */
     int fills = fills_screen(entry);
     screen_shape(wide_screen ? shape_now() : fills ? fminf(shape_now(), 16 / 9.0f) : 4 / 3.0f);      /* before anything is placed on it */
     menus_fill(fills);
-    online_page_wanted(entry == p_online_page);
+    online_page_wanted(entry == p_online_page || entry == p_minigames_page);
     init_screen_engine();
     init_sounds();
     reset_game_state(); push_game_state(1);
@@ -245,6 +247,7 @@ void flow_step(void) {
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0 && running && !together && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
     if (next == 0 && running == p_online_page && !together) { lobby_step(); if (lobby_left()) next = p_main_menu; }
+    if (next == 0 && running == p_minigames_page && minigames_step()) next = p_main_menu;
     if (next == 0 && running == p_main_menu && !together && renderer_height()) {      /* the window has another shape now: the main menu is placed again for it */
         float laid = fminf((float)renderer_width() / renderer_height(), 16 / 9.0f) / screen_laid_for();
         if (laid < 0.99f || laid > 1.01f) next = p_main_menu;
@@ -265,7 +268,7 @@ extern void native_chess_match(int computer_0, int computer_1);
 /* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits,
    5 a chess match of two players, 6 of player 1 against the computer, 7 of the computer against itself as the game shows itself off,
    8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest, 13 the controls,
-   14 and 15 Test Your Might for one and two players, with the fighters in MKD_WHO. */
+   14 and 15 Test Your Might for one and two players, 16 and 17 Test Your Sight, with the fighters in MKD_WHO. */
 void flow_start(int with) {
     native_fill_move_tables();
     number_functions_as_ps2();
@@ -306,15 +309,15 @@ void flow_start(int with) {
         one_player_ladder_init();
     }
     if (with == 11 || with == 12) { bind_player_to_port(&g_game_info.players[0], 0); g_game_info.players[0].player_state = 1; }
-    if (with == 14 || with == 15) {
+    if (with >= 14 && with <= 17) {
         const char* who = getenv("MKD_WHO");
         mode_of_play = 0;
-        for (int i = 0; i < with - 13; i++) {
+        for (int i = 0; i < (with & 1) + 1; i++) {
             PlyrInfo* p = &g_game_info.players[i];
             bind_player_to_port(p, i); p->player_state = 2; g_game_info.assigned_player_count++;
             p->player_index = who ? atoi(who) : i; if (who && strchr(who, ',')) who = strchr(who, ',') + 1;
         }
-        begin(p_might_mode);
+        begin(with < 16 ? p_might_mode : p_sight_mode);
         return;
     }
     if (with >= 5 && with <= 8) {
@@ -331,7 +334,7 @@ void flow_start(int with) {
 extern int ok_to_join_in(void), pause_player;
 int flow_second(void) {
     const PlyrInfo* two = &g_game_info.players[1];
-    if (together || running == p_might_mode || g_game_info.feature_flags.powerbars_locked) return SECOND_NONE;
+    if (together || might_running() || g_game_info.feature_flags.powerbars_locked) return SECOND_NONE;
     if (two->player_state == 1 || two->player_state == 2) return g_game_info.pads[1].player ? SECOND_HERE : SECOND_WAITS;
     if (two->player_state == 0 && flow_place() == PLACE_FIGHT && !fight_paused() && ok_to_join_in()) return SECOND_MAY;
     return g_game_info.pads[1].player && flow_place() == PLACE_FIGHT ? SECOND_HERE : SECOND_NONE;

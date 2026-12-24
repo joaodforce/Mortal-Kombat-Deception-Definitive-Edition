@@ -565,7 +565,8 @@ public:
 /* The page behind MK ONLINE (src/lobby.c): the main menu's own list, with lines that say and do something else. A line that is
    chosen only leaves its number in the menu's variable for the last choice; CHOSEN + 0 is the first line's, BACK the button's. */
 extern "C" int might_there(void);
-struct OnlinePage { enum { MOST = 10 }; SEObject_t* line[MOST]; SEText_t* text[MOST][3]; SEText_t* help; int count, shown; };
+extern "C" int sight_there(void);
+struct OnlinePage { enum { MOST = 12 }; SEObject_t* line[MOST]; SEText_t* text[MOST][3]; SEText_t* help; int count, shown; };
 OnlinePage page;
 char page_text[OnlinePage::MOST][24], page_help[OnlinePage::MOST][120];
 bool page_wanted;
@@ -712,8 +713,8 @@ public:
         without_kode(s->objects, 0);
         page.shown = page.count;
     }
-    /* TEST YOUR MIGHT, for those who have Deadly Alliance's disc (src/might.c), is made in the same way */
-    enum { MIGHT = 11, MODE_MIGHT = 27 };
+    /* MINIGAMES, for those who have Deadly Alliance's disc (src/minigames.c), is made in the same way */
+    enum { MINIGAMES = 11, MODE_MINIGAMES = 29 };
     QuitLine(SEScreen_t* s, const char* name, const char* help, int chosen, int mode) : LineCopy(s, 0, 0, "puzzle_kombat", name) {
         SEObject_t *like = 0, *parent = s->animScenes ? list(s->objects, &like) : 0;
         if (parent == 0) return;
@@ -731,7 +732,7 @@ public:
     }
 public:
     static void add(SEScreen_t* s) {
-        if (might_there()) QuitLine(s, "TEST_YOUR_MIGHT", "TEST_YOUR_MIGHT_HELP", MIGHT, MODE_MIGHT);
+        if (might_there() && sight_there()) QuitLine(s, "MINIGAMES", "MINIGAMES_HELP", MINIGAMES, MODE_MINIGAMES);
         QuitLine(s, "QUIT_GAME", "QUIT_GAME_HELP", QUIT, MODE_QUIT);
     }
 };
@@ -1158,8 +1159,8 @@ extern "C" char* extra_option_text(const char* name) {
     for (int i = 0; i < VIDEO_OPTIONS; i++) if (!strcmp(name, video_options[i].name)) return (char*)video_options[i].text;
     if (!strcmp(name, "PAUSE_OPTIONS")) return (char*)"OPTIONS";
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
-    if (!strcmp(name, "TEST_YOUR_MIGHT")) return (char*)"TEST YOUR MIGHT";
-    if (!strcmp(name, "TEST_YOUR_MIGHT_HELP")) return (char*)"Break what is before you, as in Deadly Alliance";
+    if (!strcmp(name, "MINIGAMES")) return (char*)"MINIGAMES";
+    if (!strcmp(name, "MINIGAMES_HELP")) return (char*)"Tests of might and sight";
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;
     return 0;

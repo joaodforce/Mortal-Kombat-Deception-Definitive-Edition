@@ -701,6 +701,22 @@ void arena_might(SceneLights* lights) {
     lights->near_clip = 0.2f; lights->far_clip = 250; sight = 250;
 }
 
+/* And for Test Your Sight (src/sight.c): its fighters' two lamps and what reaches them from everywhere, the crowd's one and the jars' two. */
+void arena_sight(SceneLights* lights) {
+    static const float crowd[2] = {1.5708f, 0}, lamps[2][2] = {{1.1f, 5.4f}, {5.2f, 0.7f}}, jars[2][2] = {{1.15f, 3.14f}, {0.34f, 0}};
+    static const float crowd_color[3] = {0.45f, 0.45f, 0.45f}, colors[2][3] = {{0.92f, 0.9f, 0.8f}, {0.58f, 0.55f, 0.52f}}, jar_colors[2][3] = {{0.64f, 0.56f, 0.52f}, {0.15f, 0.15f, 0.15f}};
+    static const float everywhere[3] = {0.23f, 0.23f, 0.23f};
+    arena_might(lights);
+    for (int i = 0; i < 2; i++) { lamp_direction(lights->dir[i], lamps[i]); turn_with_camera(lights->dir[i], lamps[i]); memcpy(lights->color[i], colors[i], 12); }
+    memcpy(lights->ambient, everywhere, 12);
+    lamp_direction(lights->shine_dir, lamps[0]); turn_with_camera(lights->shine_dir, lamps[0]); memcpy(lights->shine_color, colors[0], 12);
+    body_lamp(0, crowd_color, crowd, 0);
+    memset(&struck_lights, 0, sizeof struck_lights);
+    for (int i = 0; i < 2; i++) { lamp_direction(struck_lights.dir[i], jars[i]); memcpy(struck_lights.color[i], jar_colors[i], 12); }
+    memcpy(struck_lights.ambient, everywhere, 12);
+    set_background_color(0, 0, 0, 255); fog_color_real[0] = 0.29f; fog_color_real[1] = 0.26f; fog_color_real[2] = 0.23f; fog_distance = -32;
+}
+
 /* Lamps, fog, shadows and how far one sees, from the script's tables. */
 static void light_place(SceneLights* lights) {
     scene_lights = lights; in_might = 0;

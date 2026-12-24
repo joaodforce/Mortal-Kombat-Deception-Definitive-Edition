@@ -79,13 +79,15 @@ static int read_table(void) {
 }
 
 /* ---- what outlives a screen ---- */
-static OUTLIVES int chosen, level;
+static OUTLIVES int chosen, level;      /* chosen: 1 this, 2 Test Your Sight */
+OUTLIVES int sight_level;
 void might_begin(void) { chosen = 1; level = 0; }
+void sight_begin(void) { chosen = 2; sight_level = 0; }
 /* The select screen goes on to the ladder or to a fight by itself; chosen for this, it comes here. */
 MainProcEntryFn might_instead(MainProcEntryFn next) {
     extern float p_ladder_select(void), p_gamelogic(void), p_attract_mode(void);
     if (!chosen) return next;
-    if (next == p_ladder_select || next == p_gamelogic) return p_might_mode;
+    if (next == p_ladder_select || next == p_gamelogic) return chosen == 2 ? p_sight_mode : p_might_mode;
     if (next == (MainProcEntryFn)p_main_menu || next == p_attract_mode) chosen = 0;
     return next;
 }
@@ -508,24 +510,15 @@ static float p_heckle(void) {
 }
 
 /* ---- buttons ---- */
-static unsigned int pressed(const PlyrInfo* p) {       /* in the original controller's bits, whatever the profile made of them */
-    unsigned int does = 0;
-    if (p->pad_index < 0 || p->pad_index >= 4) return 0;
-    const GcPadSlot* pad = &g_game_info.pads[p->pad_index];
-    const SwitchMapEntry* map = pad->switch_map;
-    if (map == 0) return pad->edge;
-    for (int i = 0; i < 16; i++) if (map[i].mask & pad->edge) does |= default_switch_map[i].mask;
-    return does | (pad->edge & (PAD_START | PAD_UP | PAD_DOWN));
-}
-int might_on(void) { return m.people != 0; }
+int might_on(void) { return m.people != 0 || sight_on(); }
 
 static float p_buttons(void) {      /* goes on while everything else stands still */
     enum { FACE = PAD_1 | PAD_2 | PAD_3 | PAD_4 };
     unsigned int any = 0;
-    for (int i = 0; i < 2; i++) if (m.side[i].in) any |= pressed(m.side[i].plyr);
+    for (int i = 0; i < 2; i++) if (m.side[i].in) any |= hud_pressed(m.side[i].plyr);
     if (hud_paused()) return 1;
     if (any & PAD_START && m.crowd) {
-        native_pause_menu(m.side[0].in && pressed(m.side[0].plyr) & PAD_START ? m.side[0].plyr : m.side[1].in ? m.side[1].plyr : m.side[0].plyr);
+        native_pause_menu(m.side[0].in && hud_pressed(m.side[0].plyr) & PAD_START ? m.side[0].plyr : m.side[1].in ? m.side[1].plyr : m.side[0].plyr);
         return 1;
     }
     if (getenv("MKD_MIGHT_SAY")) for (int i = 0; i < 2; i++) if (m.side[i].in && m.side[i].plyr->mirror_a) {
@@ -534,7 +527,7 @@ static float p_buttons(void) {      /* goes on while everything else stands stil
     }
     for (int i = 0; i < 2; i++) if (m.side[i].in) {
         Side* s = &m.side[i];
-        unsigned int now = pressed(s->plyr);
+        unsigned int now = hud_pressed(s->plyr);
         for (int b = 0; b < 16; b++) if (now & FACE & 1u << b) {
             if (!m.intro_done) m.skip_intro = 1;
             else if (s->mashing) { s->bar += 0.04f; if (s->bar > 1) s->bar = 1; }

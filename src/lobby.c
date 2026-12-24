@@ -58,7 +58,8 @@ static OUTLIVES int connecting;
 static char copied;
 static OUTLIVES const char* note;       /* why the last match ended, or did not begin */
 
-float p_online_page(void) {
+/* The main menu's screen for a page of its own lines, here and in src/minigames.c */
+void page_of_menu(void) {
     set_section_memory_scheme(4);
     set_mode_of_play(0xD);
     push_game_state(9);
@@ -70,6 +71,7 @@ float p_online_page(void) {
     turn_camera_on(); turn_controllers_on();
     for (;;) { _mkproc_sleep_ticks = 1.0f; aproc->vtbl->sleep(); }
 }
+float p_online_page(void) { page_of_menu(); return -1; }
 
 static const char* own_name(void) { return p1_profile_status == 1 && p1_profile.common.name[0] ? p1_profile.common.name : "PLAYER"; }
 static void line(int what, const char* text, const char* help) {
