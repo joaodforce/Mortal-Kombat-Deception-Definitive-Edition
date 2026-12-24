@@ -191,7 +191,7 @@ In a wide window the timer stays in the middle, and the blades, names, icons and
 
 Two small changes from the original, in both shapes. The timer lies over the ends of both bars; the original drew the left bar over its rim. The three small lights sit two lines higher, against the bar, and the shadows run on under the timer. The original left a strip of shadow between bar and lights, and the shadows stopped in square edges beside the timer.
 
-Noob-Smoke is two fighters. The game loads and moves both, and hides the one who is away. The renderer draws up to four fighters, two players and their partners, each with a shadow.
+Noob-Smoke is two fighters. The game loads and moves both, and hides the one who is away. The renderer draws up to four fighters, two players and their partners, each with a shadow. Noob or Smoke alone has no finishing moves. When the computer plays one of them and tries, the console writes to address 0 and nothing happens; here the game leaves that step out, as it used to crash.
 
 ## Lamps that follow the camera
 
