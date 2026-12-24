@@ -15,7 +15,7 @@ typedef struct SceneMaterial {
     int limb;                       /* which of a fighter's 15 limbs it belongs to, or -1 */
     int sampling;                   /* the engine's filter and wrap flags */
     const unsigned char* shadow;    /* scenery: a second picture whose alpha darkens the first */
-    int shadow_width, shadow_height, shadow_sampling, shadow_covers;    /* or it lies over the first, where its alpha says */
+    int shadow_width, shadow_height, shadow_sampling, shadow_covers;    /* 1: it lies over the first, where its alpha says; 2: it adds light there */
     const unsigned char* mirror;    /* a picture reflected instead of the round highlight, such as ice */
     int mirror_width, mirror_height, iced;     /* iced: all over, not only where the picture is glossy */
     float slide[4];                 /* how far moving textures have scrolled */

@@ -297,12 +297,12 @@ SceneMaterial* read_materials(RpGeometry* geometry, int* count_out) {
             s->sampling = m->texture->filter_flags;
             s->glare = glare_of(m->texture->name); give_eyes(s, geometry, m->texture->name);
         }
-        if (RpMatFXMaterialGetEffects(m) == 4) {
+        if (RpMatFXMaterialGetEffects(m) == 4 || RpMatFXMaterialGetEffects(m) == 6) {
             int from = 0, to = 0;
             RwTexture* second = RpMatFXMaterialGetDualTexture(m);
             RpMatFXMaterialGetDualBlendModes(m, &from, &to);
-            if (second && (from == 1 || from == 5 && to == 6)) {   /* zero, source alpha: only ever darkens; or an ordinary see-through layer */
-                s->shadow_covers = from == 5;
+            if (second && (from == 1 || from == 5 && (to == 6 || to == 2))) {   /* zero, source alpha: only ever darkens; or an ordinary see-through layer; or one that adds light */
+                s->shadow_covers = from != 5 ? 0 : to == 2 ? 2 : 1;
                 s->shadow = second->raster->unk04;
                 s->shadow_width = second->raster->unk0C;
                 s->shadow_height = second->raster->unk10;

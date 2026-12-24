@@ -970,7 +970,7 @@ void arena_update(const float eye[4][4]) {
                 m->materials[k].pixels = picture->unk04; m->materials[k].width = picture->unk0C; m->materials[k].height = picture->unk10;
                 m->materials[k].sampling = material->texture->filter_flags;
             }
-            if (m->materials[k].shadow && effects == 4) {       /* so does a second layer: lightning puts the pillars' shadows on the Sky Temple's floor */
+            if (m->materials[k].shadow && (effects == 4 || effects == 6)) {       /* so does a second layer: lightning puts the pillars' shadows on the Sky Temple's floor */
                 RwTexture* layer = RpMatFXMaterialGetDualTexture(material);
                 if (layer && layer->raster) {
                     m->materials[k].shadow = layer->raster->unk04; m->materials[k].shadow_width = layer->raster->unk0C; m->materials[k].shadow_height = layer->raster->unk10;

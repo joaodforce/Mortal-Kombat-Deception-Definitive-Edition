@@ -190,7 +190,7 @@ void main() {
     }
 #endif
     if (f.shine.w > 0) c.rgb += f.shine.rgb * (t.a * pow(max(0.0, 1.0 - dot(spot, spot)), 0.5 * (2.0 + f.shine.w)));
-    c.rgb = f.second.x > 0 ? mix(c.rgb, over.rgb * color.rgb, over.a) : c.rgb * over.a;
+    c.rgb = f.second.x > 1 ? c.rgb + over.rgb * color.rgb * over.a : f.second.x > 0 ? mix(c.rgb, over.rgb * color.rgb, over.a) : c.rgb * over.a;
     result = vec4(mix(f.fog.rgb, c.rgb, clamp(clear, 0.0, 1.0)), c.a);
 #ifdef scenery_glow_fragment
     result = light_added(result, f.second.z > 0 ? 1.0 : result.a, 1.0 + f.second.w);

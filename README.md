@@ -20,7 +20,7 @@ It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is n
 |---|---|
 | GameCube | Required, and enough to play |
 | PS2 | Optional, for the best result: sharper textures and clearer music and voices |
-| PS2, *Mortal Kombat: Deadly Alliance* | Optional: adds its Test Your Might and Test Your Sight to the main menu, for one or two players, and six of its stages to the arena choice |
+| PS2, *Mortal Kombat: Deadly Alliance* | Optional: adds its Test Your Might and Test Your Sight to the main menu, for one or two players, and nine of its stages to the arena choice |
 
 With both, everything you see and hear comes from the PS2 disc, except Goro and Shao Kahn, who are only on the GameCube disc. You can play as them either way. [More about the two discs](docs/DECISIONS.md#two-discs).
 
