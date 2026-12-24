@@ -6,6 +6,6 @@ int might_there(void);                              /* the player's Deadly Allia
 void might_begin(void);                             /* chosen in the main menu */
 MainProcEntryFn might_instead(MainProcEntryFn next);
 float p_might_mode(void);
-int might_paused(void);
+int might_on(void);
 void might_draw(void);
 #endif
