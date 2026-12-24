@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <SDL3/SDL.h>
 #include "host_data.h"
 #include "files.h"
 
@@ -39,4 +40,17 @@ int disc_read(const DiscFile* file, void* to, size_t offset, size_t length) {
     if (file->data) memcpy(to, file->data + offset, length);
     else if (fseek(file->open, (long)offset, SEEK_SET) || fread(to, 1, length, file->open) != length) { fprintf(stderr, "cannot read %s\n", file->name); return 0; }
     return 1;
+}
+
+/* A picture this build made itself, as four bytes a dot. */
+unsigned char* picture_file(const char* name, int* width, int* height) {
+    const DiscFile* f = disc_file(name);
+    SDL_Surface *s = f && f->data ? SDL_LoadPNG_IO(SDL_IOFromConstMem(f->data, f->size), true) : 0, *plain = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_RGBA32) : 0;
+    unsigned char* p = plain ? malloc((size_t)plain->w * plain->h * 4) : 0;
+    if (p) {
+        for (int y = 0; y < plain->h; y++) memcpy(p + (size_t)y * plain->w * 4, (char*)plain->pixels + (size_t)y * plain->pitch, (size_t)plain->w * 4);
+        *width = plain->w; *height = plain->h;
+    }
+    SDL_DestroySurface(plain); SDL_DestroySurface(s);
+    return p;
 }

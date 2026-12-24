@@ -1226,7 +1226,7 @@ index 65238fe0..8e4c6933 100644
      pfxfont_set_string_color(&str_obj->pfx, (unsigned int*)color);
      insert_string_obj((ScreenObj*)str_obj);
 diff --git a/src/game/bgnd.c b/src/game/bgnd.c
-index d4916c05..6b3a29d4 100644
+index d4916c05..94853203 100644
 --- a/src/game/bgnd.c
 +++ b/src/game/bgnd.c
 @@ -1,4 +1,8 @@
@@ -1247,21 +1247,23 @@ index d4916c05..6b3a29d4 100644
  int _flipped_nb_slave_bones[12] = {0, 2, 1, 3, 5, 4, 6, 9, 8, 7, 11, 10};
  int konquest_npc_bones[18] = {
      17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 0
-@@ -1132,7 +1136,13 @@ void init_bgnd_info_struct(void) {
+@@ -1132,7 +1136,15 @@ void init_bgnd_info_struct(void) {
      g_game_info.next_placement_id = 0;
      g_game_info.mode_table = 0;
  }
 +#ifdef MKD_NATIVE
++#include "stages.h"
 +extern int native_load_background(const char* file, int bgnd_id);     /* arena.c */
 +#endif
  int load_background(int bgnd_id) {
 +#ifdef MKD_NATIVE
++    if (bgnd_id >= FIRST_STAGE) return native_load_background(stage_file_name(bgnd_id), bgnd_id);
 +    return native_load_background(global_background_data[bgnd_id].ssf_entry->info->name, bgnd_id);
 +#else
      char* art_name;
      int art_id;
      int i;
-@@ -1322,6 +1332,7 @@ int load_background(int bgnd_id) {
+@@ -1322,6 +1334,7 @@ int load_background(int bgnd_id) {
          mk_chess_init_bgnd_for_fight_mode();
      }
      return 1;
@@ -1269,7 +1271,7 @@ index d4916c05..6b3a29d4 100644
  }
  static void add_mkx_light_obj_to_bgnd_cleanup_list(MkHdr* header) {
      MkxRpLight* light;
-@@ -1452,8 +1463,12 @@ void load_bgnd_style(int player, const char* script_name) {
+@@ -1452,8 +1465,12 @@ void load_bgnd_style(int player, const char* script_name) {
              cmdscript_loadfile_by_name(player + 12, script_name);
          if (moveset->cmo != 0) {
              if (moveset->cmo->table_count != 0) {
@@ -1284,7 +1286,7 @@ index d4916c05..6b3a29d4 100644
                  moveset->fighter_id =
                      moveset->definition->animation_header;
              }
-@@ -1696,12 +1711,18 @@ void bgnd_sobj_set_ani_framerate(unsigned int object_id,
+@@ -1696,12 +1713,18 @@ void bgnd_sobj_set_ani_framerate(unsigned int object_id,
          }
      }
  }
@@ -1303,7 +1305,7 @@ index d4916c05..6b3a29d4 100644
      object = find_obj_by_id(light_id);
      if (object != 0) {
          wrapper = find_mkx_rplight_in_obj(object);
-@@ -2290,11 +2311,19 @@ void bgnd_append_texture_to_material_tbl(
+@@ -2290,11 +2313,19 @@ void bgnd_append_texture_to_material_tbl(
      char* texture_name;
      int texture_slot;
  
@@ -1324,7 +1326,7 @@ index d4916c05..6b3a29d4 100644
          if (g_game_info.bgnd_obj != 0) {
              object = obj_create_sobjs_by_id(g_game_info.bgnd_obj, sobj_id);
              if (object == 0) {
-@@ -3964,6 +3993,21 @@ void bgnd_place_weapon_at_position(
+@@ -3964,6 +3995,21 @@ void bgnd_place_weapon_at_position(
              item->object_id = primary_object_id;
              item->display_sobj = obj_find_sobj_by_id(
                  g_game_info.bgnd_obj, primary_sobj_id);
@@ -1346,7 +1348,7 @@ index d4916c05..6b3a29d4 100644
              item->primary_object->flags.airborne = 1;
              item->display_sobj->flags.pos_enabled = 1;
              item->primary_object->pos.value.x = primary_x;
-@@ -4457,14 +4501,24 @@ void bgnd_swap_level(int level) {
+@@ -4457,14 +4503,24 @@ void bgnd_swap_level(int level) {
      script = alloc_cmdscript();
      previous_script = active_cmdscript;
      active_cmdscript = script;
@@ -1371,7 +1373,7 @@ index d4916c05..6b3a29d4 100644
          g_game_info.misc = g_game_info.section->misc + level;
  
          if (g_game_info.misc->lights_bgnd != 0) {
-@@ -6903,7 +6957,7 @@ void bgnd_create_named_npc_in_slot(
+@@ -6903,7 +6959,7 @@ void bgnd_create_named_npc_in_slot(
      MkObj* object;
  
      command = 0;
@@ -1380,7 +1382,7 @@ index d4916c05..6b3a29d4 100644
      npc->object = 0;
      npc->anim_process = 0;
      npc->animation = 0;
-@@ -10376,7 +10430,11 @@ float p_sh_throw_plyr_in_grinder(void) {
+@@ -10376,7 +10432,11 @@ float p_sh_throw_plyr_in_grinder(void) {
      plyr_obj->flags.moving = 0;
      xfer_proc(plyr_anim_proc, p_animate);
      blend_to_ani(shared_ani[17], 0, 1.0f);
@@ -1392,6 +1394,18 @@ index d4916c05..6b3a29d4 100644
      random_hit(4);
      do {
          distance = dist_xz_to_xz(&plyr_obj->pos.value, &target);
+@@ -10945,6 +11005,11 @@ int is_bgnd_locked(int bgnd_id) {
+     if (bgnd_id < 0) {
+         return 1;
+     }
++#ifdef MKD_NATIVE
++    if (bgnd_id >= FIRST_STAGE) {
++        return bgnd_id >= FIRST_STAGE + stages_to_choose();
++    }
++#endif
+     if (bgnd_id > 0x23) {
+         return 1;
+     }
 diff --git a/src/game/bgnd_jmt.c b/src/game/bgnd_jmt.c
 index 44c023f4..6a1111db 100644
 --- a/src/game/bgnd_jmt.c
@@ -2163,7 +2177,7 @@ index 5bdcea38..3d66ab83 100644
      pid = fighting_style_sign_pid(player);
      sign = MK_LIVE(moveset->style_sign, moveset->style_sign_instance);
 diff --git a/src/game/game.c b/src/game/game.c
-index 92b1c369..46925cf1 100644
+index 92b1c369..9d2dcb08 100644
 --- a/src/game/game.c
 +++ b/src/game/game.c
 @@ -1,3 +1,4 @@
@@ -2171,7 +2185,20 @@ index 92b1c369..46925cf1 100644
  #include "game/konquest_missions.h"
  #include "game/pwrbar.h"
  #include "game/controller.h"
-@@ -58,10 +59,10 @@ int b_game_timer_off = 1;
+@@ -51,6 +52,12 @@
+ #include "game/konquest_pdata.h"
+ #include "game/constrain.h"
+ #include "game/reactions.h"
++#ifdef MKD_NATIVE
++#include "stages.h"
++#define IS_ARENA(id) ((id) >= 0 && (id) < 0x23 || stage_name(id) != 0)
++#else
++#define IS_ARENA(id) ((id) >= 0 && (id) < 0x23)
++#endif
+ 
+ char* mk6_version_string = MK6_VERSION_STRING;
+ int b_game_timer_off = 1;
+@@ -58,10 +65,10 @@ int b_game_timer_off = 1;
  static int continue_timer;
  MkHdrLatch df_press_start_item;
  MkHdrLatch df_press_start_proc_item;
@@ -2186,7 +2213,7 @@ index 92b1c369..46925cf1 100644
  int f_fatality_finished;
  int f_fatality_available;
  int f_fatality_was_done;
-@@ -71,7 +72,7 @@ static int game_time_tick;
+@@ -71,7 +78,7 @@ static int game_time_tick;
  static int last_timer_sec;
  int round_winner;
  s32 display_off;
@@ -2195,7 +2222,7 @@ index 92b1c369..46925cf1 100644
  
  static char timer_string[10];
  
-@@ -575,7 +576,11 @@ float do_join_in(void) {
+@@ -575,7 +582,11 @@ float do_join_in(void) {
      g_game_info.plyr1.player_state = 1;
      overlay = load_2d_pfxobj(0, 0x2020, 0x10017, 0, 0x1E);
      if (overlay != 0) {
@@ -2207,7 +2234,7 @@ index 92b1c369..46925cf1 100644
          overlay->y = 0xBE;
          overlay->flag_bits.scaled = 1;
          overlay->scale_x = 22.0f;
-@@ -854,6 +859,12 @@ static void update_single_player_game_stats(void) {
+@@ -854,6 +865,12 @@ static void update_single_player_game_stats(void) {
      }
  }
  
@@ -2220,7 +2247,7 @@ index 92b1c369..46925cf1 100644
  static int count_active_players(void) {
      int count = 0;
  
-@@ -966,16 +977,18 @@ void do_win_effect(void) {
+@@ -966,16 +983,18 @@ void do_win_effect(void) {
          sprintf(message, format);
      } else {
          if (mode_of_play == 8 && round_winner == 0) {
@@ -2242,7 +2269,7 @@ index 92b1c369..46925cf1 100644
          }
      }
  
-@@ -1838,6 +1851,28 @@ static struct LoadingScreenEntry* get_loading_table(void) {
+@@ -1838,6 +1857,28 @@ static struct LoadingScreenEntry* get_loading_table(void) {
      }
  }
  
@@ -2271,7 +2298,7 @@ index 92b1c369..46925cf1 100644
  static float p_load_screen(void) {
      ScreenObj* last_image;
      struct LoadScreenPdata* pdata;
-@@ -1847,6 +1882,30 @@ static float p_load_screen(void) {
+@@ -1847,6 +1888,30 @@ static float p_load_screen(void) {
      pdata = (struct LoadScreenPdata*)apdata;
      meter = MK_LIVE(pdata->meter, pdata->meter_instance);
  
@@ -2302,7 +2329,7 @@ index 92b1c369..46925cf1 100644
      if (meter == 0) {
          ScreenObj* image;
          ScreenObj* line;
-@@ -1868,7 +1927,11 @@ static float p_load_screen(void) {
+@@ -1868,7 +1933,11 @@ static float p_load_screen(void) {
              image->x = -50;
              image->y = -50;
              image->flag_bits.scaled = 1;
@@ -2314,7 +2341,7 @@ index 92b1c369..46925cf1 100644
              image->scale_y = 40.0f;
          }
  
-@@ -1891,6 +1954,9 @@ static float p_load_screen(void) {
+@@ -1891,6 +1960,9 @@ static float p_load_screen(void) {
              pdata->section_slot, 0x2058,
              pdata->table[pdata->image_index].left_image, 0,
              x, 0x70, 0x34);
@@ -2324,7 +2351,7 @@ index 92b1c369..46925cf1 100644
          if (last_image != 0) {
              mk_insert((MkHdr*)last_image, &aproc->pdata_list_b);
              if ((int)pdata->table[pdata->image_index].right_image != -1) {
-@@ -1898,6 +1964,9 @@ static float p_load_screen(void) {
+@@ -1898,6 +1970,9 @@ static float p_load_screen(void) {
                      pdata->section_slot, 0x2058,
                      pdata->table[pdata->image_index].right_image, 0,
                      x + 0x200, 0x70, 0x34);
@@ -2334,7 +2361,7 @@ index 92b1c369..46925cf1 100644
                  if (last_image != 0) {
                      mk_insert((MkHdr*)last_image, &aproc->pdata_list_b);
                  }
-@@ -1908,7 +1977,7 @@ static float p_load_screen(void) {
+@@ -1908,7 +1983,7 @@ static float p_load_screen(void) {
              if (line != 0) {
                  mk_insert((MkHdr*)line, &aproc->pdata_list_b);
                  line->flag_bits.scaled = 1;
@@ -2343,7 +2370,7 @@ index 92b1c369..46925cf1 100644
                  line->scale_y = 1.0f;
                  line->x = 0;
                  line->y = last_image->y - 3;
-@@ -1919,10 +1988,10 @@ static float p_load_screen(void) {
+@@ -1919,10 +1994,10 @@ static float p_load_screen(void) {
              if (line != 0) {
                  mk_insert((MkHdr*)line, &aproc->pdata_list_b);
                  line->flag_bits.scaled = 1;
@@ -2356,7 +2383,7 @@ index 92b1c369..46925cf1 100644
              }
          }
  
-@@ -1943,7 +2012,11 @@ static float p_load_screen(void) {
+@@ -1943,7 +2018,11 @@ static float p_load_screen(void) {
      } else {
          if (g_game_info.flag_bits.load_complete) {
              meter->scale_x = 91.0f;
@@ -2368,7 +2395,7 @@ index 92b1c369..46925cf1 100644
              aproc->vtbl->sleep();
              delete_screen_obj_oid(0x2058);
              unload_section_slot(pdata->section_slot);
-@@ -1951,7 +2024,11 @@ static float p_load_screen(void) {
+@@ -1951,7 +2030,11 @@ static float p_load_screen(void) {
              return -1.0f;
          }
  
@@ -2380,7 +2407,7 @@ index 92b1c369..46925cf1 100644
  
          if (progress > 1.0f) {
              progress = 1.0f;
-@@ -1962,6 +2039,9 @@ static float p_load_screen(void) {
+@@ -1962,6 +2045,9 @@ static float p_load_screen(void) {
      return 1.0f;
  }
  
@@ -2390,7 +2417,7 @@ index 92b1c369..46925cf1 100644
  int is_load_meter_active(void) {
      return g_game_info.flag_bits.high_res_path;
  }
-@@ -1998,6 +2078,11 @@ static int get_loading_image_offset(void) {
+@@ -1998,6 +2084,11 @@ static int get_loading_image_offset(void) {
          break;
      }
  
@@ -2402,7 +2429,7 @@ index 92b1c369..46925cf1 100644
      if (table[*image_index].left_image == 0xFFFFFFFFu) {
          *image_index = 0;
      }
-@@ -2019,6 +2104,9 @@ void display_load_meter(int section_slot) {
+@@ -2019,6 +2110,9 @@ void display_load_meter(int section_slot) {
          return;
      }
  
@@ -2412,7 +2439,7 @@ index 92b1c369..46925cf1 100644
      pdata->meter = 0;
      pdata->meter_instance = 0;
      pdata->image_index = get_loading_image_offset();
-@@ -2145,7 +2233,7 @@ static float p_say_finish_him(void) {
+@@ -2145,7 +2239,7 @@ static float p_say_finish_him(void) {
              first->x = -((float)combined_width * first->scale_x -
                           (float)(screen_width / 2));
              first->y = -((float)(first->pfx2d->tex_h / 2) *
@@ -2421,7 +2448,7 @@ index 92b1c369..46925cf1 100644
              second->scale_x = scale;
              second->scale_y = scale;
              second->x = (float)first->pfx2d->tex_w * first->scale_x +
-@@ -2522,7 +2610,7 @@ float p_game_loop(void) {
+@@ -2522,7 +2616,7 @@ float p_game_loop(void) {
              if ((g_game_info.plyr0.player_state == 2 && winner == 1) ||
                  (g_game_info.plyr1.player_state == 2 && winner == 2)) {
                  g_GameLossesInARow = 0;
@@ -2430,7 +2457,7 @@ index 92b1c369..46925cf1 100644
                      fade_to_black(12, 1);
                      save_both_profiles(2);
                      game_save_loop_count = 0;
-@@ -2553,7 +2641,7 @@ float p_game_loop(void) {
+@@ -2553,7 +2647,7 @@ float p_game_loop(void) {
              }
              gamelogic_jump(0, p_attract_mode);
          }
@@ -2439,8 +2466,24 @@ index 92b1c369..46925cf1 100644
              fade_to_black(12, 1);
              save_both_profiles(2);
              game_save_loop_count = 0;
-@@ -2632,14 +2720,23 @@ float p_gamelogic(void) {
-     if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
+@@ -2619,27 +2713,36 @@ float p_gamelogic(void) {
+     }
+ 
+     g_game_info.pselect.round_number = 1;
+-    if (force_bgnd_num >= 0 && force_bgnd_num < 0x23) {
++    if (IS_ARENA(force_bgnd_num)) {
+         g_game_info.bgnd_id = force_bgnd_num;
+     }
+     force_bgnd_num = -1;
+-    if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
++    if (!IS_ARENA(g_game_info.bgnd_id)) {
+         active_players = count_active_players();
+         if (active_players == 1 && mode_of_play == 0) {
+             g_game_info.bgnd_id = ladder_get_current_bgnd();
+         }
+     }
+-    if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
++    if (!IS_ARENA(g_game_info.bgnd_id)) {
          gamelogic_jump(6, p_main_menu);
      }
 +#ifdef MKD_NATIVE
@@ -2463,7 +2506,7 @@ index 92b1c369..46925cf1 100644
      _mkproc_sleep_ticks = 6.0f;
      g_game_info.flag_bits.load_complete = 1;
      aproc->vtbl->sleep();
-@@ -2648,6 +2745,12 @@ float p_gamelogic(void) {
+@@ -2648,6 +2751,12 @@ float p_gamelogic(void) {
      aproc->vtbl->sleep();
      end_first_pass_render();
      turn_camera_off();
@@ -7778,7 +7821,7 @@ index aa136118..fd0a422d 100644
          if (flight_sound != 0) {
              proj_pdata->flight_sound = flight_sound;
 diff --git a/src/game/pselect.c b/src/game/pselect.c
-index 5afc6cb1..0f40337d 100644
+index 5afc6cb1..17508429 100644
 --- a/src/game/pselect.c
 +++ b/src/game/pselect.c
 @@ -1,3 +1,7 @@
@@ -7810,7 +7853,41 @@ index 5afc6cb1..0f40337d 100644
  static int f_arena_select_active;
  ProfileUnlockBits64 default_alt_char_bits;
  
-@@ -851,6 +858,9 @@ void pselect_start_code_entry(int player, int port) {
+@@ -144,7 +151,14 @@ static const float sleep_ticks_name = 120.0f;
+ 
+ int wager_koin_order[6] = {5, 4, 3, 2, 1, 0};
+ 
++#ifdef MKD_NATIVE
++#include "stages.h"
++#define PSELECT_BGND_COUNT (0x16 + stages_to_choose())      /* Deadly Alliance's come after the game's own */
++struct PselectBgndEntry pselect_bgnd_tbl[0x16 + STAGES] = {
++#else
++#define PSELECT_BGND_COUNT 0x16
+ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
++#endif
+     {0, "BGS_BEETLE", 6},
+     {19, "BGS_SLAUGHTER", 7},
+     {18, "BGS_SKYTEMPLE", 7},
+@@ -167,6 +181,9 @@ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
+     {11, "BGS_FOREST", 0},
+     {4, "BGS_DKA", 1},
+     {15, "BGS_NEXUS", 1},
++#ifdef MKD_NATIVE
++    {FIRST_STAGE, "", 0}, {FIRST_STAGE + 1, "", 0}, {FIRST_STAGE + 2, "", 0},
++#endif
+ };
+ 
+ struct PselectBgndEntry bg_pselect_bgnd_table[5] = {
+@@ -783,7 +800,7 @@ static int pselect_bgnd_check_flag(int flag) {
+     switch (pselect_mode) {
+     case 0:
+         tbl = pselect_bgnd_tbl;
+-        max = 0x16;
++        max = PSELECT_BGND_COUNT;
+         break;
+     case 1:
+         tbl = bg_pselect_bgnd_table;
+@@ -851,6 +868,9 @@ void pselect_start_code_entry(int player, int port) {
      pdata->player = player;
      pdata->port = port;
      profile_code_state[player] = 0;
@@ -7820,7 +7897,7 @@ index 5afc6cb1..0f40337d 100644
  }
  
  static float p_enter_profile_code(void) {
-@@ -906,6 +916,11 @@ static float p_enter_profile_code(void) {
+@@ -906,6 +926,11 @@ static float p_enter_profile_code(void) {
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
          case 3:
@@ -7832,7 +7909,53 @@ index 5afc6cb1..0f40337d 100644
              profile_code_state[player] = 9;
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
-@@ -1304,7 +1319,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
+@@ -971,7 +996,7 @@ int pselect_get_arena_index(void) {
+     switch (pselect_mode) {
+     case 0:
+         tbl = pselect_bgnd_tbl;
+-        count = 0x16;
++        count = PSELECT_BGND_COUNT;
+         break;
+     case 1:
+         tbl = bg_pselect_bgnd_table;
+@@ -1010,7 +1035,7 @@ void pselect_set_arena(int new_pos) {
+     switch (pselect_mode) {
+     case 0:
+         table = pselect_bgnd_tbl;
+-        count = 0x16;
++        count = PSELECT_BGND_COUNT;
+         break;
+     case 1:
+         table = bg_pselect_bgnd_table;
+@@ -1070,7 +1095,7 @@ void pselect_init_arena_select(void) {
+ int get_num_selectable_bgnds(void) {
+     switch (pselect_mode) {
+     case 0:
+-        return 0x16;
++        return PSELECT_BGND_COUNT;
+     case 1:
+         return 5;
+     case 2:
+@@ -1112,7 +1137,7 @@ void get_background_select_textures(PselectTexOut out) {
+     switch (pselect_mode) {
+     case 0:
+         tbl = pselect_bgnd_tbl;
+-        n = 0x16;
++        n = PSELECT_BGND_COUNT;
+         break;
+     case 1:
+         tbl = bg_pselect_bgnd_table;
+@@ -1129,6 +1154,9 @@ void get_background_select_textures(PselectTexOut out) {
+     i = 0;
+     while (i < n) {
+         out.colors[dst] =
++#ifdef MKD_NATIVE
++            tbl[i].bgnd_id >= FIRST_STAGE ? stage_picture(tbl[i].bgnd_id) :
++#endif
+             load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].tex_name);
+         out.alphas[dst] = load_named_alpha_texture_from_slot(
+             PSELECT_SEC_SLOT, tbl[i].tex_name);
+@@ -1304,7 +1332,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
  
      for (i = 0; i < n; i++) {
          if (is_char_locked(get_char_from_tbl(i), 0)) {
@@ -7844,7 +7967,19 @@ index 5afc6cb1..0f40337d 100644
              PSELECT_HEAD_SET_ALPHA(out, i, load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT, tbl[i].head_lock));
          } else if (tbl[i].head_name != 0) {
              PSELECT_HEAD_COLORS(out)[i] = load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].head_name);
-@@ -1726,6 +1745,13 @@ int pselect_get_selbox_pos(int player) {
+@@ -1361,6 +1393,11 @@ char* pselect_get_arena_name(void) {
+         bgnd_id = pz_pselect_bgnd_table[background_selbox_pos].bgnd_id;
+         break;
+     }
++#ifdef MKD_NATIVE
++    if (bgnd_id >= FIRST_STAGE) {
++        return (char*)stage_name(bgnd_id);
++    }
++#endif
+     if (bgnd_id != 0x23) {
+         return get_string_by_id(
+             (unsigned int)global_background_data[bgnd_id].field8 | 0x10000u);
+@@ -1726,6 +1763,13 @@ int pselect_get_selbox_pos(int player) {
      return 0;
  }
  
@@ -8430,10 +8565,10 @@ index c388376f..5e7e352a 100644
          return 0;
      }
 diff --git a/src/game/sound.c b/src/game/sound.c
-index 2a642cdf..9040e49a 100644
+index 2a642cdf..cd84b825 100644
 --- a/src/game/sound.c
 +++ b/src/game/sound.c
-@@ -65,13 +65,31 @@ typedef struct SoundBankLoadMode {
+@@ -65,12 +65,36 @@ typedef struct SoundBankLoadMode {
  static mslInitParam g_initDefault = {sizeof(mslInitParam), 1, 3};
  static mslSysInitParam g_sysinitDefault = {sizeof(mslSysInitParam), 0, 0, 64, 0, 0};
  
@@ -8455,17 +8590,36 @@ index 2a642cdf..9040e49a 100644
  #include "game/konquest.h"
  #include "game/konquest_region.h"
  #include "game/bgnd_mab.h"
- 
++#ifdef MKD_NATIVE
++#include "stages.h"
++#define IS_ARENA(id) ((id) >= 0 && (id) < 0x23 || stage_name(id) != 0)
++#else
++#define IS_ARENA(id) ((id) >= 0 && (id) < 0x23)
++#endif
++
 +#ifdef MKD_PS2
 +enum { BANK_FIGHTFX = 8, BANK_PF_FIGHTFX = 0x8D, BANK_PUZZLE = 0x8C, BANK_KONQUEST_FIRST = 0x71, VOICES_SMOKE_NOOB = 0x16, PUZZLE_BANKS_MOVED = 0x8C - 0x71 };
 +#else
 +enum { BANK_FIGHTFX = 7, BANK_PF_FIGHTFX = 0x72, BANK_PUZZLE = 0x71, BANK_KONQUEST_FIRST = 0x5F, VOICES_SMOKE_NOOB = 0x13, PUZZLE_BANKS_MOVED = 0 };
 +#endif
-+
+ 
  enum {
      SOUND_BANK_COUNT = sizeof(sbank_data) / sizeof(sbank_data[0]),
-     SOUND_BANK_SLOT_COUNT = sizeof(loaded_sbank_data) / sizeof(loaded_sbank_data[0]),
-@@ -142,6 +160,39 @@ static inline MslSoundHandle play_sound(int sound_id) {
+@@ -132,7 +156,13 @@ static inline MslSoundHandle play_sound_vol(int sound_id, float volume) {
+     return handle;
+ }
+ 
++#ifdef MKD_NATIVE
++extern MslSoundHandle stage_sound(int sound_id);     /* stages.c: Deadly Alliance's tunes */
++#endif
+ static inline MslSoundHandle play_sound(int sound_id) {
++#ifdef MKD_NATIVE
++    if (sound_id >> 16 == 0x7DA) return stage_sound(sound_id & 0xFFFF);
++#endif
+     if (sound_id == -1) {
+         return 0;
+     }
+@@ -142,6 +172,39 @@ static inline MslSoundHandle play_sound(int sound_id) {
      return play_sound_vol(sound_id, 1.0f);
  }
  
@@ -8505,7 +8659,7 @@ index 2a642cdf..9040e49a 100644
  void dk_voice_call(int voice_group, unsigned int cooldown_ticks) {
      int group0[3] = {0x1C4, 0x1C4, 0x1C5};
      int group1[3] = {0x1B4, 0x1B5, 0x1B4};
-@@ -155,13 +206,13 @@ void dk_voice_call(int voice_group, unsigned int cooldown_ticks) {
+@@ -155,13 +218,13 @@ void dk_voice_call(int voice_group, unsigned int cooldown_ticks) {
  
      switch (voice_group) {
      case 0:
@@ -8522,7 +8676,34 @@ index 2a642cdf..9040e49a 100644
          break;
      }
  }
-@@ -817,6 +868,9 @@ void unload_pz_fighter_fatality_banks(void) {
+@@ -401,7 +464,7 @@ void finish_music(void) {
+     MslSoundHandle handle;
+     int sound_id;
+ 
+-    if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
++    if (!IS_ARENA(g_game_info.bgnd_id)) {
+         return;
+     }
+     if (g_game_info.bgnd_id == 0x15) {
+@@ -426,7 +489,7 @@ void end_music(void) {
+     MslSoundHandle handle;
+     int sound_id;
+ 
+-    if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
++    if (!IS_ARENA(g_game_info.bgnd_id)) {
+         return;
+     }
+     if (g_game_info.bgnd_id == 0x15) {
+@@ -475,7 +538,7 @@ void start_tunes(void) {
+     MslSoundHandle handle;
+     int sound_id;
+ 
+-    if (g_game_info.bgnd_id < 0 || g_game_info.bgnd_id >= 0x23) {
++    if (!IS_ARENA(g_game_info.bgnd_id)) {
+         return;
+     }
+     if (g_game_info.bgnd_id == 0x15) {
+@@ -817,6 +880,9 @@ void unload_pz_fighter_fatality_banks(void) {
  }
  
  void load_pz_fighter_fatality_bank(int bank) {
@@ -8532,7 +8713,7 @@ index 2a642cdf..9040e49a 100644
      check_and_load_sound_bank_async(bank, 0x15);
      wait_for_a_sound_bank_to_load(bank);
  }
-@@ -1116,12 +1170,15 @@ static int snd_calculate_volume(struct SoundRequest* request) {
+@@ -1116,12 +1182,15 @@ static int snd_calculate_volume(struct SoundRequest* request) {
      }
      sound_id = request->sound_id;
      if (sound_id >= 0 && (unsigned int)sound_id < SOUND_COUNT) {
@@ -8550,7 +8731,7 @@ index 2a642cdf..9040e49a 100644
          if (request->bank != 0) {
              subgroup_index = mk_sound_table[request->sound_id].subgroup;
              if (subgroup_index < SOUND_SUBGROUP_COUNT) {
-@@ -1134,9 +1191,16 @@ static int snd_calculate_volume(struct SoundRequest* request) {
+@@ -1134,9 +1203,16 @@ static int snd_calculate_volume(struct SoundRequest* request) {
                           subgroup_volume[subgroup_index].volume);
                      bank_index = mk_sound_table[request->sound_id].bank_index;
                      if (request->apply_group_volume != 0 && mode_of_play == 6 &&
@@ -8568,7 +8749,7 @@ index 2a642cdf..9040e49a 100644
                      if (request->volume < 0.0f) {
                          request->volume = 0.0f;
                      }
-@@ -1160,13 +1224,13 @@ MslSoundHandle plyr_snd_req_no_plyr_proc(
+@@ -1160,13 +1236,13 @@ MslSoundHandle plyr_snd_req_no_plyr_proc(
      if (sound_offset >= 0 && sound_offset < 0x5C) {
          if (fighter == g_game_info.plyr0.pdata) {
              player_bank = loaded_sbank_data[9].active;
@@ -8584,7 +8765,7 @@ index 2a642cdf..9040e49a 100644
                  voice_offset = p2_char_fvoice ? 0 : 0x5C;
              }
          }
-@@ -1375,8 +1439,10 @@ MslSoundHandle random_hit(int group) {
+@@ -1375,8 +1451,10 @@ MslSoundHandle random_hit(int group) {
  int init_sounds(void) {
      current_sound_shuffle_state = 0;
      current_konq_sound_shuffle_state = 0;

@@ -47,6 +47,7 @@ if [[ $TARGET = (appletv|ios) || -n $ICLOUD ]]; then print -l $PWD/$OBJ/*.o > $O
 [[ -e icons/mkd.ico ]] || python3 tools/icon.py $DATA       # setup.py makes the icons; a copy set up before it did gets them here
 if [[ $TARGET = windows ]]; then print '1 ICON "icons/mkd.ico"' > $OBJ/icon.rc; $=WINDRES $OBJ/icon.rc $OBJ/icon.o || exit 1; fi      # Explorer shows the first icon in a program, and SDL gives it to the window
 $=CC $=SAN $OBJ/*.o -o ${OUT:-scorpion} $=LIBS || exit 1
+[[ $TARGET = windows || -n $SAN ]] || python3 tools/stage_pictures.py ${OUT:-scorpion}       # of Deadly Alliance's stages, if they are there
 if [[ $TARGET = windows ]]; then       # what the program needs besides Windows goes next to it, so that it also starts with a double click
   if [[ -n ${WINSDL:-} ]]; then cp $WINSDL/bin/SDL3.dll ${OUT:h}/; else ldd $OUT | grep -i " $MINGW_PREFIX/" | while read -r name arrow file rest; do cp -u $file ${OUT:h}/; done; fi
 fi

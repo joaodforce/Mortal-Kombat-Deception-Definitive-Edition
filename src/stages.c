@@ -21,11 +21,17 @@
 #undef random
 #include "scene.h"
 #include "native.h"
+#include "stages.h"
+#include "files.h"
+#include "online.h"
+#include "runtime/outlive.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+extern unsigned char* picture_file(const char* name, int* width, int* height);
+extern RwRaster* RwRasterCreate(int width, int height, int depth, int flags);
 extern NativeMesh* native_mesh(RpGeometry* geometry);
 extern MkObj *camera_obj, *load_arena_model(const char* name, int type);
 extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
@@ -309,9 +315,39 @@ static void shangentrance(void) {
     air.souls = 1; start_air();
 }
 
-static const struct { const char *file, *art; void (*start)(void); } stages[] = {
-    {"da_cruins.ssf", "DA_CRUINS", cruins}, {"da_canvastraining.ssf", "DA_CANVASTRAINING", canvastraining}, {"da_shangentrance.ssf", "DA_SHANGENTRANCE", shangentrance}};
-enum { STAGES = sizeof stages / sizeof *stages };
+static const struct { const char *file, *art, *name; void (*start)(void); } stages[STAGES] = {
+    {"da_cruins.ssf", "DA_CRUINS", "HOUSE OF PEKARA", cruins},
+    {"da_canvastraining.ssf", "DA_CANVASTRAINING", "WU SHI ACADEMY", canvastraining},
+    {"da_shangentrance.ssf", "DA_SHANGENTRANCE", "PALACE GROUNDS", shangentrance}};
+
+int stages_to_choose(void) {
+    static int there = -1;
+    if (there < 0) { there = 1; for (int i = 0; i < STAGES; i++) if (disc_file(stages[i].file) == 0) there = 0; }
+    return there && !online_busy() ? STAGES : 0;
+}
+static int number(int place) { return place >= FIRST_STAGE && place < FIRST_STAGE + STAGES ? place - FIRST_STAGE : -1; }
+const char* stage_file_name(int place) { return number(place) < 0 ? 0 : stages[number(place)].file; }
+const char* stage_name(int place) { return number(place) < 0 ? 0 : stages[number(place)].name; }
+
+/* The disc has none, so tools/stage_pictures.py took one of each. */
+RwTexture* stage_picture(int place) {
+    static OUTLIVES unsigned char* pixels[STAGES];
+    static OUTLIVES int w[STAGES], h[STAGES];
+    int i = number(place);
+    char name[40];
+    if (i < 0) return 0;
+    if (pixels[i] == 0) {
+        snprintf(name, sizeof name, "%.*s.png", (int)strlen(stages[i].file) - 4, stages[i].file);
+        pixels[i] = picture_file(name, &w[i], &h[i]);
+        if (h[i] > w[i] / 2) h[i] = w[i] / 2;       /* without the ground before one's feet */
+        if (pixels[i] == 0) { w[i] = h[i] = 8; pixels[i] = calloc(64, 4); for (int k = 0; k < 64; k++) pixels[i][k * 4 + 3] = 255; }
+    }
+    RwRaster* r = RwRasterCreate(w[i], h[i], 32, 0x504 | 0x80);
+    r->unk04 = pixels[i]; r->unk18 = w[i] * 4; r->unk28 = w[i]; r->unk2C = h[i];
+    RwTexture* t = RwTextureCreate(r);
+    t->filter_flags = 0x1102;
+    return t;
+}
 
 /* What the game knows about its own disc's files, for one of these: its first part is the pictures and models. */
 const MkFileEntry* stage_file(const char* name, const unsigned int* head) {

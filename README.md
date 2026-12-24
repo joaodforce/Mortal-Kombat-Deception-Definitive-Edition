@@ -58,7 +58,7 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
 
    If you have the PS2 disc too, add `--ps2 "path/to/ps2 game"`. You can also do that later.
 
-   For the minigames, add `--deadly-alliance "path/to/deadly alliance game"`. If the game is already set up, `python3 tools/deadly_alliance.py "path/to/deadly alliance.iso"` adds only those.
+   For the minigames and stages of *Mortal Kombat: Deadly Alliance*, add `--deadly-alliance "path/to/deadly alliance game"`. If the game is already set up, `python3 tools/deadly_alliance.py "path/to/deadly alliance.iso"` adds only those. Do that before you build, so that the build can take the pictures of the stages.
 
 4. Build and play.
 

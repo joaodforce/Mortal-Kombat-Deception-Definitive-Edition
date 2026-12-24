@@ -428,6 +428,16 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 - **Two players** stand side by side. The second one joins at character select, as in arcade mode.
 - `might_begin()` or `sight_begin()` and the select screen are all it takes to start one, so that they can be opened from other places later.
 
+### Deadly Alliance's stages
+
+The same disc adds three stages to the arena choice, after Deception's own: House of Pekara, Wu Shi Academy and the Palace Grounds. They are the first group. Without the files they are not listed.
+
+- **Ordinary arena files.** `tools/deadly_alliance.py` writes each as an arena of Deception, `data/da_*.ssf`, with its lamps, fog, walls and size from that game's program, and its sounds in a bank of its own. What the program did besides is in `src/stages.c`: ghosts, hail, lightning and thunder, flames, souls, and walls that hide when the camera is behind them.
+- **Music** is the stage's own: its tune during the rounds, one for the finishing move and one for the end.
+- **Where the fighters start** is our reading. We did not find that game's starting places with certainty, so player 1 stands where the camera looks the way the lamps shine.
+- **Pictures for the arena choice** are not on that disc in a form we use. `tools/stage_pictures.py` takes them with the game itself at the end of a build.
+- **Only by choice.** The arcade ladder and random arenas keep to Deception's, and the stages are not offered online, as the other player may not have the disc.
+
 ### Konquest
 
 It is the game's own code, with the scripts, people and realms of whichever disc you have.

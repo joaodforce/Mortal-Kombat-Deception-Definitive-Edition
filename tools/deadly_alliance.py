@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Takes Test Your Might and Test Your Sight from your own Deadly Alliance disc (USA, PlayStation 2), for the lines of those names
-in the main menu.
+"""Takes Test Your Might, Test Your Sight and three stages from your own Deadly Alliance disc (USA, PlayStation 2), for the main menu's
+minigames and the arena choice.
    deadly_alliance.py <disc image, .iso>
 Writes data/tymight.ssf and data/tysight.ssf (the rooms, what stands in them, the crowd's and the fighters' animations) and
-data/sound/tymight.bank and tysight.bank. Deadly Alliance keeps its files as Deception does, a version earlier; this brings them up to date.
+data/sound/tymight.bank and tysight.bank; and for each stage data/da_*.ssf and data/sound/da_*.bank. Deadly Alliance keeps its files as Deception does, a version earlier; this brings them up to date.
 Nothing else in the game needs that disc."""
 import hashlib, math, os, struct, sys
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
@@ -157,7 +157,8 @@ def arena(stage, parts, program, flames, art):      # -> the two sections of a s
         s.table('flash_%d' % i, [RAW] * 2, rows)
     scenery, players = lamps('scenery_lamps', program.u(row + 36)[0]), lamps('player_lamps', program.u(row + 40)[0])
     near, far = program.f(row + 12, 2); shadow = program.f(row + 48, 4)
-    level = (0.0, 0, 0, -1.5, 0.0, 0.0, 0.0, 1.5707964, 0.0, 1.5, 0.0, 0.0, 0.0, 4.712389, 0.0, 0.0, 0.0, 0.0, scenery, scenery, players, *shadow, 0, 0.0)
+    # player 1 stands so that the camera looks the way the lamps shine: then all of them light the fighters' faces and the shadows fall behind them
+    level = (0.0, 0, 0, 1.5, 0.0, 0.0, 0.0, 4.712389, 0.0, -1.5, 0.0, 0.0, 0.0, 1.5707964, 0.0, 0.0, 0.0, 0.0, scenery, scenery, players, *shadow, 0, 0.0)
     levels = s.table('levels', [RAW] * 18 + [REF] * 3 + [RAW] * 6, [level, (0,) * 27])
     fog = tuple(float(v) for v in stage.get('fog', (0, 0, 0, 255, 1, 100, 0)))
     tune = 0x7DA0000                                # src/stages.c plays these
@@ -220,6 +221,6 @@ def main():
     for name, wanted in (('tymight', [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]), ('tysight', [(99, i) for i in range(14)] + [(1, 45), (1, 46), (1, 47), (1, 48), (66, 201)]),
                          *((stage['file'][:-4], stage['sounds']) for stage in STAGES)):
         open(R + f'data/sound/{name}.bank', 'wb').write(sounds(assets, wanted))
-    print('Deadly Alliance: Test Your Might and Test Your Sight are in')
+    print('Deadly Alliance: Test Your Might, Test Your Sight and three stages are in')
 
 if __name__ == '__main__': main()
