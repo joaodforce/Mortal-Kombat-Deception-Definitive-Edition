@@ -1,6 +1,7 @@
 #ifndef MKD_ONLINE_H
 #define MKD_ONLINE_H
 /* Two players' games as one, over net.h. */
+enum { ONLINE_PLACE = 0xF000 };        /* all four directions at once: the rest of the buttons is a place on the chess board that was clicked */
 enum { ONLINE_KEYS = 16, ONLINE_FOUND = 8 };
 enum { ONLINE_VERSUS, ONLINE_PUZZLE, ONLINE_CHESS, ONLINE_MODES };
 int online_host(int mode, const char* name);            /* 0: not possible, online_said() tells why */
@@ -10,6 +11,8 @@ int online_on(void);            /* 1 while the two play; then every tick is made
 int online_replays(void);       /* these ticks were played before, with a wrong guess */
 int online_me(void);            /* which of the two is at this computer: 0 or 1 */
 int online_busy(void);          /* also while one waits for the other */
+void online_point(int place);   /* sends one with the next buttons */
+int online_pointed(int pad);    /* the one in this tick's buttons, or -1 */
 void online_wait(void);         /* once per picture while online_busy and not online_on */
 int online_step(unsigned int buttons);      /* with what the player here holds; 0: no tick now, the other one is behind */
 void online_look(void);         /* once per tick while a list of who hosts on the local network is shown */

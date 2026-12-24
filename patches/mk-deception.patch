@@ -6120,7 +6120,7 @@ index 08d8129e..15115a42 100644
 +}
 +#endif
 diff --git a/src/game/mk_chess.c b/src/game/mk_chess.c
-index 6d5eb8d6..30cd6340 100644
+index 6d5eb8d6..d14bd92b 100644
 --- a/src/game/mk_chess.c
 +++ b/src/game/mk_chess.c
 @@ -54,6 +54,18 @@
@@ -6650,13 +6650,15 @@ index 6d5eb8d6..30cd6340 100644
              string->pfx.instance0.native_color.b = 100;
              string->pfx.instance0.native_color.g = 100;
              string->pfx.instance0.native_color.r = 200;
-@@ -12937,6 +13046,109 @@ static float mk_chess_handle_repeatable_input(int port, ChessInputPdata* input)
+@@ -12937,6 +13046,124 @@ static float mk_chess_handle_repeatable_input(int port, ChessInputPdata* input)
  }
  
  
-+#ifdef MKD_NATIVE       /* the mouse on the board: the cursor goes to the square it is on, wherever the directions could take it */
++#ifdef MKD_NATIVE       /* the mouse on the board: the cursor goes to the square it is on, wherever the directions could take it. In an online match the mouse is only on one
++   of the two computers. So there it only says where a click would go (native_board_place), and both hear of the click with the buttons (online_pointed). */
 +extern int view_point(const float at[3], float* x, float* y), pointer_pad(void), pointer_at(float* x, float* y);
-+extern void native_board(int button), native_button(int x, int y, int w, int h, int id);
++extern int online_on(void), online_pointed(int port);
++extern void native_board_place(int place), native_board(int button), native_button(int x, int y, int w, int h, int id);
 +static int native_chess_inside(int x, int y, float at_x, float at_y) {
 +    static const float corner[4][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}};
 +    ChessBoard* board = mk_chess_pdata->board;
@@ -6680,20 +6682,23 @@ index 6d5eb8d6..30cd6340 100644
 +    for (*x = 0; *x < 10; (*x)++) for (*y = 0; *y < 10; (*y)++) if (native_chess_inside(*x, *y, at_x, at_y)) return 1;
 +    return 0;
 +}
-+static void native_chess_mouse(int side) {
++static void native_chess_mouse(int side, int port) {
 +    ChessModeState* mode = mk_chess_pdata;
 +    ChessManagerInfo* manager = &mode->manager;
 +    ChessCursor* cursor = 0;
-+    float at_x, at_y;
-+    int x, y, i, moved, found;
++    float at_x = 0, at_y = 0;
++    int x = 0, y = 0, i, moved = 0, found = 0, here = port == pointer_pad(), told = online_on() ? online_pointed(port) : -1;
 +    if (mode->input_transition_busy || mode->sides[side]->controller->flags.drone_controlled) return;
-+    moved = pointer_at(&at_x, &at_y);
-+    found = native_chess_cell(at_x, at_y, &x, &y);
++    if (here) { native_board_place(-1); moved = pointer_at(&at_x, &at_y); found = native_chess_cell(at_x, at_y, &x, &y); }
 +    switch (manager->input_state) {
 +    case 0: {           /* one's own pieces: they stand up from their squares, so the mouse may be on one and past its square */
 +        ChessPiece* piece = 0;
 +        cursor = &mode->cursors[side];
-+        for (i = 0; i < 3 && piece == 0; i++) if (native_chess_cell(at_x, at_y + i * 0.05f, &x, &y)) {
++        if (told >= 0 && told < 100) {
++            x = told % 10; y = told / 10; moved = 1;
++            piece = mode->board->cells[x][y].piece;
++            if (piece != 0 && piece->side != side) piece = 0;
++        } else for (i = 0; here && i < 3 && piece == 0; i++) if (native_chess_cell(at_x, at_y + i * 0.05f, &x, &y)) {
 +            piece = mode->board->cells[x][y].piece;
 +            if (piece != 0 && piece->side != side) piece = 0;
 +        }
@@ -6708,6 +6713,7 @@ index 6d5eb8d6..30cd6340 100644
 +    case 1: {
 +        ChessPiece* piece = manager->active_piece_by_side[side];
 +        cursor = &mode->cursor;
++        if (told >= 0 && told < 100) { x = told % 10; y = told / 10; moved = found = 1; }
 +        if (found) found = (piece->cell_x == x && piece->cell_y == y) || ((piece->move_map->rows[y] >> (x * 3)) & 7) != 0;
 +        if (moved && found && (x != cursor->cell_x || y != cursor->cell_y)) {
 +            ChessSideHudState* hud = mode->sides[side]->hud;
@@ -6726,33 +6732,42 @@ index 6d5eb8d6..30cd6340 100644
 +        ChessSpellState* spell = manager->spell;
 +        if (spell->state == 17 || spell->state == 18) {
 +            cursor = &mode->cursors[2];
++            if (told >= 0 && told < 100) { x = told % 10; y = told / 10; moved = found = 1; }
 +            if (moved && found && (x != cursor->cell_x || y != cursor->cell_y)) { mk_chess_put_cursor_at_cell(cursor, x, y); snd_req(0x36D); }
 +        } else if (spell->state == 4) {         /* the spells' names, one below the other */
 +            ScreenObj* mark = MK_LIVE(manager->spell_hud[11].object, manager->spell_hud[11].instance);
 +            unsigned int slot;
 +            float up = (1 - at_y) * screen_height;
 +            found = 0;
-+            if (mark != 0 && (side == 0 ? at_x < 0.4f : at_x > 0.6f)) for (slot = 0; slot < 8 && !found; slot++)
++            if (mark != 0 && told >= 100 && told < 108 && mk_chess_place_spell_hud_cursor_at_open_slot(mark, side, told - 100) && told - 100 != (int)spell->cursor_slot) { spell->cursor_slot = told - 100; snd_req(0x392); }
++            if (here && mark != 0 && (side == 0 ? at_x < 0.4f : at_x > 0.6f)) for (slot = 0; slot < 8 && !found; slot++)
 +                if (mk_chess_place_spell_hud_cursor_at_open_slot(mark, side, slot) && up >= mark->y && up < mark->y + 28) {
 +                    found = 1;
 +                    if (moved && slot != spell->cursor_slot) { spell->cursor_slot = slot; snd_req(0x392); }
-+                    if (slot != spell->cursor_slot) found = 0;
++                    if (slot != spell->cursor_slot) { found = 0; native_board_place(100 + slot); }
 +                    break;
 +                }
 +            if (mark != 0) mk_chess_place_spell_hud_cursor_at_open_slot(mark, side, spell->cursor_slot);
++            if (here) native_board(found ? 6 : 0);
++            return;
 +        } else return;
 +        break;
 +    }
 +    case 10:
 +        cursor = &manager->directional_state->cursors[side];
++        if (told >= 0 && told < 100) { x = told % 10; y = told / 10; moved = found = 1; }
 +        if (found) found = side == 0 ? y < 5 : y >= 5;
 +        if (moved && found && (x != cursor->cell_x || y != cursor->cell_y)) { mk_chess_put_cursor_at_cell(cursor, x, y); snd_req(0x36D); }
++        if (!here) return;
++        if (found) native_board_place(y * 10 + x);
 +        native_board(found && x == cursor->cell_x && y == cursor->cell_y ? 7 : 0);     /* SET TRAP; these are the three signs */
 +        native_button(screen_width / 2 - 185, 57, 130, 20, 7);
 +        native_button(screen_width / 2 - 185, 32, 130, 20, 5);
 +        native_button(screen_width / 2 + 60, 44, 130, 24, 6);
 +        return;
 +    }
++    if (!here) return;
++    if (found) native_board_place(y * 10 + x);
 +    native_board(found && (cursor == 0 || (x == cursor->cell_x && y == cursor->cell_y)) ? 6 : 0);
 +}
 +#endif
@@ -6760,12 +6775,12 @@ index 6d5eb8d6..30cd6340 100644
  static float p_monitor_chess_input(void)
  {
      ChessInputPdata* input = (ChessInputPdata*)apdata;
-@@ -12950,6 +13162,9 @@ static float p_monitor_chess_input(void)
+@@ -12950,6 +13177,9 @@ static float p_monitor_chess_input(void)
              mk_chess_monitor_cam_zoom_scenerios(input);
          }
          if (mk_chess_game_mode_allows_input(0) && mk_chess_input_side_allowed(input)) {
 +#ifdef MKD_NATIVE
-+            if (port == pointer_pad()) native_chess_mouse(input->side);
++            if (port == pointer_pad() || online_on()) native_chess_mouse(input->side, port);
 +#endif
              unsigned int left = check_switch(port, 15);
              unsigned int right = check_switch(port, 13);

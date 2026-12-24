@@ -18,7 +18,7 @@
 #include "rewind.h"
 #include "scene.h"
 
-enum { VERSION = 3 /* higher whenever a tick can come out differently */, DELAY = 2, FURTHEST = 7, RING = 256, SENT_MOST = 24, SILENCE = 10000, CHECK_EVERY = 8 };
+enum { VERSION = 4 /* higher whenever a tick can come out differently */, DELAY = 2, FURTHEST = 7, RING = 256, SENT_MOST = 24, SILENCE = 10000, CHECK_EVERY = 8 };
 enum { PLAY = 1, LEFT, DRIFTED };
 enum { FINE, OTHER_VERSION, OTHER_FILES };
 
@@ -36,6 +36,7 @@ static unsigned int sums[RING];
 static int now, last, planned, has_mine, wrong, marking, held_back;       /* last: the other's buttons are known up to this tick; planned: ours are up to before this one */
 static int check_at, their_now; static unsigned int check; static int check_waits;
 static unsigned int waiting_buttons;
+static int waiting_place = -1;
 static uint64_t their_clock, their_clock_at, sent_at, now_at;
 static float trip, lead;                /* ms there and back; ticks we are ahead */
 static struct { int backs, ticks, furthest, waits, eased, checks; } count;
@@ -67,7 +68,7 @@ static uint32_t files(void) {
 
 static void begin(void) {
     memset(mine, 0, sizeof mine); memset(theirs, 0, sizeof theirs); memset(&count, 0, sizeof count);
-    now = 0; planned = DELAY; last = DELAY - 1; has_mine = -1; wrong = -1; marking = held_back = 0; check_at = -1; check_waits = 0; waiting_buttons = 0;
+    now = 0; planned = DELAY; last = DELAY - 1; has_mine = -1; wrong = -1; marking = held_back = 0; check_at = -1; check_waits = 0; waiting_buttons = 0; waiting_place = -1;
     trip = lead = 0; their_now = 0; their_clock = 0;
     me = hosting ? 0 : 1; on = 1; searching = 0; said = 0;
     save_shut(1);
@@ -247,6 +248,7 @@ void online_wait(void) {
 int online_step(unsigned int buttons) {
     uint8_t packet[NET_PLAIN];
     static int eased;
+    if ((buttons & ONLINE_PLACE) == ONLINE_PLACE) buttons &= ~ONLINE_PLACE;       /* no thumb does that */
     waiting_buttons |= buttons;
     while (on && net_receive(packet)) hear(packet);
     if (!on) return 0;
@@ -263,7 +265,10 @@ int online_step(unsigned int buttons) {
     int wait = guess ? now - last > FURTHEST : now > last;
     if (!wait && guess && lead > 0.75f && ++eased > 12) { eased = 0; count.eased++; lead -= 0.5f; wait = 1; }
     if (planned <= now) delay = SDL_max(delay, 0);
-    while (planned <= now + delay && planned - has_mine < RING / 2) { mine[planned++ % RING] = (unsigned short)waiting_buttons; held_back = 1; }
+    while (planned <= now + delay && planned - has_mine < RING / 2) {
+        mine[planned++ % RING] = (unsigned short)(waiting_place >= 0 ? ONLINE_PLACE | waiting_place : waiting_buttons); held_back = 1;
+        waiting_place = -1;
+    }
     if (held_back) waiting_buttons = held_back = 0;
     if (!wait || net_ms() - sent_at > 15) tell(PLAY);
     if (wait) { count.waits++; return 0; }
@@ -274,6 +279,7 @@ int online_step(unsigned int buttons) {
     return 1;
 }
 
+void online_point(int place) { waiting_place = place & 0xFFF; }
 int online_me(void) { return me; }
 void online_leave(void) {
     if (on) for (int i = 0; i < 5; i++) tell(LEFT);

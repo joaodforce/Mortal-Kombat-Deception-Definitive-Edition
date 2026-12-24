@@ -480,8 +480,15 @@ static void test_back(int now, int ticks) {
 }
 
 static int sent_afresh;     /* another screen came up: the renderer must forget */
+static int pointed_place[2] = {-1, -1};
+int online_pointed(int pad) { return online_on() && (pad == 0 || pad == 1) ? pointed_place[pad] : -1; }
 void online_tick(const unsigned int buttons[2]) {
-    for (int p = 0; p < 2; p++) fight_buttons(p, buttons[p]);
+    for (int p = 0; p < 2; p++) {
+        int place = (buttons[p] & ONLINE_PLACE) == ONLINE_PLACE;
+        pointed_place[p] = place ? (int)(buttons[p] & 0xFFF) : -1;
+        fight_buttons(p, place ? 0 : buttons[p]);
+    }
+    pointer_ticks_online();
     fight_step();
     if (moved_on()) sent_afresh = 1;
 }
@@ -744,8 +751,10 @@ int main(int argc, char** argv) {
                 for (owed += step; owed >= 0.999f && !quitting; owed -= 1) {
                     if (online_on()) {
                         touched();
+                        unsigned int clicks = made_mouse ? scripted_mouse(made_mouse, ticks) : mouse_buttons();
                         input_step(1);
-                        if (!online_step(input_buttons(0) | input_buttons(1) | (made_remote ? scripted_remote(made_remote, ticks) : remote_buttons()))) { if (online_on()) { owed = 0; break; } continue; }
+                        if (clicks) input_used(ON_PHONE && input_pads() == 0 ? LOOK_TOUCH : LOOK_KEYS);
+                        if (!online_step(clicks | input_buttons(0) | input_buttons(1) | (made_remote ? scripted_remote(made_remote, ticks) : remote_buttons()))) { if (online_on()) { owed = 0; break; } continue; }
                         if (sent_afresh) renderer_forget(); sent_afresh = 0;
                         ticks_done = ++ticks;
                         continue;

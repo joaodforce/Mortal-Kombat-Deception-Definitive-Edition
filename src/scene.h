@@ -159,6 +159,7 @@ unsigned int pointer_back(void);
 unsigned int pointer_usual_back(void);          /* the same on most screens; it differs by the disc */
 unsigned int pointer_main(void);                /* the button that goes on from here: Start where nothing else does */
 unsigned int pointer_step(const Pointer* p);     /* before each fight_step: what to press on the controller of the person in the menus */
+void pointer_ticks_online(void);     /* before each tick of an online match, where pointer_step comes once a picture */
 int pointer_pad(void);              /* whose controller that is */
 int pointer_wanted(void);           /* there is something to point at now */
 int pointer_page(float* x, float* y, int* click, int* back);     /* for a page of our own, in the menus' 640 by 480: whether it moved, and a click or a step back since this was last asked */
@@ -166,6 +167,7 @@ int pointer_at(float* x, float* y); /* its place in the picture; whether it move
 void native_asks(int how);          /* each step by a part of the game that waits for a button: 0 any click is the main button, 1 walking in the Krypt, 2 only its signs, 3 as 0, and going back means nothing */
 int pointer_no_back(void);          /* that 3 */
 void native_button(int x, int y, int w, int h, int id);     /* and where its signs are, from the bottom of the screen, with the button's number */
+void native_board_place(int place); /* by the same, before that: where the click would go, as a number for online_point, or -1 */
 void native_board(int button);      /* by the chess board, which moves its own cursor: the button a click there is, or 0 */
 int view_point(const float at[3], float* x, float* y);      /* where a place in the arena is in the picture, 0 to 1; 0 if it is behind */
 int pointer_wraps(int direction);   /* a step that way (PAD_UP, PAD_DOWN...) would go round to the list's other end */

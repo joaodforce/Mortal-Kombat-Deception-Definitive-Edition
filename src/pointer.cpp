@@ -352,7 +352,7 @@ unsigned int click(const Chain* c, int user) {
             if (!place(o, &b) || !b.has(mouse_x, mouse_y, 4)) return 0;
             int option = option_of(o);
             bool volume = option >= FIRST_VOLUME && option <= LAST_VOLUME;
-            if (volume && mouse_x > left.r && mouse_x < right.l) { dragging = true; return volume_here(option, &left, &right); }
+            if (volume && !online_on() && mouse_x > left.r && mouse_x < right.l) { dragging = true; return volume_here(option, &left, &right); }
             if (mouse_x > left.l - 12 && mouse_x < left.r + 12) return PAD_LEFT;
             if (option && !volume && mouse_x < right.l - 12) { turned = option; turned_from = ScreenControl::m_pGameVariables->GetInt(option); turned_ticks = 6; }
             return PAD_RIGHT;
@@ -402,12 +402,12 @@ int wheel_left;         /* notches still to turn into presses */
 extern "C" void native_box_keep(void* node, const float box[5]) { ScreenNode* n = (ScreenNode*)node; memcpy(n->m_box, box, sizeof n->m_box); n->m_alpha = box[4]; n->m_drawn = now; }
 extern "C" void pointer_picture(void) { now++; }
 
-int pointer_pad(void) { return g_game_info.pads[0].player == 0 && g_game_info.pads[1].player != 0; }
+int pointer_pad(void) { if (online_on()) return online_me(); return g_game_info.pads[0].player == 0 && g_game_info.pads[1].player != 0; }
 
 static bool screen_open(void) { ScreenMgr* m = native_screens(); return m->m_activeCount >= 0 && m->m_stack[m->m_activeCount]; }
 
 /* The parts that are not made of the menus' screens say each step what they wait for. */
-static struct { int how, left, signs, board, board_left; struct { float l, b, r, t; unsigned int bit; } sign[4]; } part;
+static struct { int how, left, signs, board, board_left, place; struct { float l, b, r, t; unsigned int bit; } sign[4]; } part;
 static bool nudged;
 int pointer_no_back(void) { return part.left && part.how == 3 && !screen_open(); }
 void native_asks(int how) { part.how = how; part.left = 3; part.signs = 0; }
@@ -416,6 +416,7 @@ void native_button(int x, int y, int w, int h, int id) {
     part.sign[part.signs].l = x; part.sign[part.signs].b = y; part.sign[part.signs].r = x + w; part.sign[part.signs].t = y + h;
     part.sign[part.signs++].bit = 1u << id;
 }
+void native_board_place(int place) { part.place = place; }
 void native_board(int button) { part.board = button; part.board_left = 3; part.signs = 0; }
 static struct { int moved, click, back; } on_page;
 int pointer_page(float* x, float* y, int* click, int* back) {
@@ -467,7 +468,7 @@ int pointer_wraps(int direction) {
 
 /* From the menus' own reading of a controller, once a step and only while they listen. */
 extern "C" void native_pointer(ScreenMgr* mgr, int port, int user) {
-    if (online_on()) { moved = pressed = false; settle = turned_ticks = 0; return; }       /* only buttons reach the other player's game */
+    if (online_on()) { if (port == pointer_pad()) asked = true; moved = pressed = false; settle = turned_ticks = 0; return; }       /* only buttons reach the other player's game */
     if (port != pointer_pad() || !screen_open()) return;
     asked = true;
     if (!moved && !pressed && settle == 0 && turned_ticks == 0) return;
@@ -555,11 +556,103 @@ unsigned int remote_step(const Remote* r) {
     return b | direction;
 }
 
+/* In an online match a click cannot choose by itself what it is on: that would happen on one of the two computers. Instead it presses the
+   buttons that lead there, one after the other, and then the one that takes it. The other player's game sees nothing but those. */
+static unsigned int way_to(const Chain* c, int user) {      /* the next step to what is under the mouse; 0 if it is chosen, or nothing is there */
+    static List l;
+    static int from[MOST], by[MOST];
+    for (int i = c->count - 1; i >= 0; i--) {
+        ScreenObject* o = c->part[i];
+        Sheet s;
+        int column, row;
+        if (sheet_of(o, &s) && in_sight(o) && s.under(mouse_x, mouse_y, &column, &row)) {
+            if (row != s.all->currentRow && s.rows) return row > s.all->currentRow ? PAD_DOWN : PAD_UP;
+            if (column != s.all->currentColumn && s.columns) return column > s.all->currentColumn ? PAD_RIGHT : PAD_LEFT;
+            return 0;
+        }
+        if (i == 0) break;
+        l.count = 1; l.line[0] = o;
+        for (int k = 0; k < l.count; k++) for (int id = SE_EVT_DPAD_UP; id <= SE_EVT_DPAD_RIGHT; id++) {
+            ScreenObject* to = step(l.line[k], id, user);
+            int m = 0;
+            while (m < l.count && l.line[m] != to) m++;
+            if (to && m == l.count && m < MOST) { from[m] = k; by[m] = id; l.line[l.count++] = to; }
+        }
+        int best = -1;
+        float nearest = 1e12f;
+        for (int k = 0; l.count > 1 && k < l.count; k++) {
+            Box b;
+            if (!on(l.line[k], kObjectFlagEnabled) || !place(l.line[k], &b) || !b.has(mouse_x, mouse_y, 4)) continue;
+            float x = (mouse_x - (b.l + b.r) / 2) / (b.r - b.l + 1), y = (mouse_y - (b.t + b.b) / 2) / (b.b - b.t + 1), far = x * x + y * y;
+            if (far < nearest) { nearest = far; best = k; }
+        }
+        if (best < 0) continue;
+        if (best == 0) return 0;
+        while (from[best]) best = from[best];
+        return bit_of(by[best]);
+    }
+    return 0;
+}
+static int ticks_since;         /* the click: only then did the board look at where the mouse is now */
+static unsigned int online_click(const Pointer* p) {
+    static int life, wait, rest, sent;      /* how long to go on trying; until the last press shows; after it did */
+    static const void* was; static int was_at[2];
+    static bool still_up;
+    unsigned int b = 0;
+    bool menu = asked;
+    asked = false;
+    if (!pointer_wanted()) { life = 0; wheel_left = 0; return 0; }
+    if (p->back & 2) { life = 0; return pointer_back(); }
+    wheel_left += p->wheel;
+    wheel_left = wheel_left > 6 ? 6 : wheel_left < -6 ? -6 : wheel_left;
+    if (wheel_left && !still_up) { b = wheel_left > 0 ? PAD_UP : PAD_DOWN; wheel_left -= wheel_left > 0 ? 1 : -1; still_up = true; return b; }
+    still_up = false;
+    if (p->choose & 2) { life = 300; wait = rest = sent = ticks_since = 0; }
+    if (life == 0) return 0;
+    life--;
+    if (ticks_since == 0) return 0;
+    if (pause_options_up() || controls_shown()) { life = 0; return PAD_3; }
+    if (part.board_left) {
+        unsigned int sign = 0;
+        for (int i = 0; i < part.signs; i++) { float x = mouse.x * screen_width, y = (1 - mouse.y) * screen_height; if (x >= part.sign[i].l && x <= part.sign[i].r && y >= part.sign[i].b && y <= part.sign[i].t) sign = part.sign[i].bit; }
+        if (sign || part.board) { life = 0; return sign ? sign : 1u << part.board; }
+        if (part.place < 0 || sent) { if (!sent || wait-- <= 0) life = 0; return 0; }
+        online_point(part.place); sent = 1; wait = 40;
+        return 0;
+    }
+    if (part.left || !screen_open()) { life = 0; return flow_place() == PLACE_CHESS && !part.left ? 0 : part_click(); }
+    if (!menu) return 0;
+    ScreenMgr* m = native_screens();
+    if (m->m_eventsEnabled == 0 || m->GetActionStack()->IsActionBlockingEvents()) return 0;
+    Chain c;
+    Sheet s;
+    int at[2] = {0, 0};
+    int pad = pointer_pad(), user = g_game_info.pads[pad].player ? g_game_info.pads[pad].player->plyr_num + 1 : 0;
+    chain_of(m->m_stack[m->m_activeCount]->GetRoot(), user, &c);
+    if (c.count == 0) return 0;
+    const void* now_on = c.part[c.count - 1];
+    for (int i = 0; i < c.count; i++) if (sheet_of(c.part[i], &s)) { at[0] = s.all->currentRow; at[1] = s.all->currentColumn; }
+    if (wait) {
+        if (now_on == was && at[0] == was_at[0] && at[1] == was_at[1]) { wait--; return 0; }
+        wait = 0; rest = 3;
+    }
+    if (rest) { rest--; return 0; }
+    if ((b = way_to(&c, user))) { was = now_on; was_at[0] = at[0]; was_at[1] = at[1]; wait = 30; return b; }
+    life = 0;
+    return click(&c, user);
+}
+
+void pointer_ticks_online(void) { ticks_since++; if (part.left) part.left--; if (part.board_left) part.board_left--; }
 unsigned int pointer_step(const Pointer* p) {
     static bool still_up;
     unsigned int b = 0;
     bool menu = asked;
     asked = false;
+    if (online_on()) {
+        asked = menu; mouse = *p;
+        mouse_x = p->x * screen_width - (screen_width - 640) / 2; mouse_y = p->y * 480;
+        return online_click(p);
+    }
     mouse = *p;
     if (controls_shown()) {
         on_page.moved |= p->moved; on_page.click |= p->choose >> 1 & 1; on_page.back |= p->back >> 1 & 1;
