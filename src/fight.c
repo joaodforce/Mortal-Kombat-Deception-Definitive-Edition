@@ -361,6 +361,8 @@ static void win_for_tests(void) {
 static int puzzle_test(int which) { int v[2] = {-1, -1}; if (getenv("MKD_PUZZLE")) sscanf(getenv("MKD_PUZZLE"), "%d,%d", &v[0], &v[1]); return v[which]; }
 int native_puzzle_arena(void) { return puzzle_test(0); }
 int native_puzzle_super(void) { return puzzle_test(1); }
+/* MKD_LADDER=list,beaten: this one of the tower's 14 lists of opponents, and so many of them already beaten */
+void native_ladder_for_tests(int* list, int* beaten) { if (getenv("MKD_LADDER")) sscanf(getenv("MKD_LADDER"), "%d,%d", list, beaten); }
 int native_chess_winner(void) { static int turns; return getenv("MKD_WIN") && ++turns % 4 == 0 ? atoi(getenv("MKD_WIN")) : -1; }      /* after three turns */
 int native_puzzle_winner(int tick) { return getenv("MKD_WIN") && tick == 60 ? atoi(getenv("MKD_WIN")) : -1; }
 

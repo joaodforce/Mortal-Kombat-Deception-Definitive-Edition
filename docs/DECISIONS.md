@@ -203,6 +203,11 @@ Some capes, veils, straps and fringes are marked in the model file as see-throug
 
 Fighters' scripts also give some pieces a small depth bonus, so that a layer lying just behind another can still win. Mileena's skirt depends on it: its dark layer is 5 mm behind the bright one. A bonus of -0.05 is worth 0.001 of the PS2's depth range, which we measured there and convert to ours.
 
+That bonus is a fixed step in the depth buffer, so its real length grows with the square of the distance: 4 cm at 3 units from the camera, 14 cm at 6, and 29 whole units at 100. From afar, Tanya's back hair came through the face, loincloths came through legs, and robes showed through the ground in Golden Desert's intro. This is one place where we leave the original's arithmetic, for all fighters alike (`draw_fighter`):
+
+- From 4 units on, the bonus keeps the length it has there. Below 4 units it is the original's. We compared 2, 2.5, 3 and 4: shorter ones cut off Shujinko's front cloth and opened gaps in Tanya's hair.
+- On pieces of the head it shrinks to 15% from the chin up (`find_chin`), so hair beside the face cannot cover the cheeks, while hair that hangs down still lies over the back.
+
 ## Highlights brighter than full
 
 The PS2's graphics chip counts 128 as full strength, so a highlight can reach almost twice the lamp's colour before it is cut off. We cut it off at the same point, after the highlight has its shape. Cutting it off earlier made shiny metal about half as bright.
@@ -591,6 +596,7 @@ If the router does not open the port, the game asks a public STUN server (Google
 - Tests save nothing. `MKD_SAVES=folder` lets them, in a folder of their own. `MKD_WAV=file.wav` keeps the sound a test would have made.
 - `MKD_PROFILE=0` to `7` makes that saved profile player one's from the start. The main menu lets go of it again, as in the original.
 - `MKD_WIN=0` or `1` lets that side win every round, which is the quick way up the tower, also Puzzle Kombat's. `MKD_PUZZLE=place,super` picks one of its six places (-1 for any) and gives the first player that super move.
+- `MKD_LADDER=list,beaten` starts the arcade tower with that one of its 14 lists of opponents and so many of them already beaten.
 - `MKD_FINISH=who,kind` ends a test fight quickly with a finishing move: fighter 0 or 1, then 1 or 2 for a fatality and 3 for a hara-kiri. 11 to 13 do the same by pressing the buttons.
 - `MKD_CLOSE=1` keeps the loser of such a fight within reach, and `MKD_PICK=1` keeps the first fighter beside the arena's weapon until someone picks it up. With `--shot`, `MKD_SHOTS=60` saves a picture every 60 ticks from then on.
 - `MKD_AT=x,z` keeps the second fighter at that place with the first beside them, until the arena takes over; `x,z,a,b` puts the first on the side a,b. After a space, a second place is for a lower level. `MKD_TRAP=n,obstacle` then sets off function n of the arena's script as if they had touched that obstacle. `MKD_AFTER=tick` leaves both alone until then. The piranhas of Yin Yang Island in the dark are `MKD_AT=-14,0`. The statue in Golden Desert is `MKD_AT="20.3,23 26,-4.5,0,1" MKD_TRAP=231,76`.

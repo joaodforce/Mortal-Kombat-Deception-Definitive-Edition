@@ -5561,7 +5561,7 @@ index 2ba832a1..ee03f99d 100644
          text = put_bio_text(entry->unlock_or_movie, entry->kontent_type != 0xD);
          if (text != 0) {
 diff --git a/src/game/ladder.c b/src/game/ladder.c
-index d047b141..e94b4d3b 100644
+index d047b141..fd794660 100644
 --- a/src/game/ladder.c
 +++ b/src/game/ladder.c
 @@ -1,3 +1,5 @@
@@ -5893,6 +5893,26 @@ index d047b141..e94b4d3b 100644
          if (mode_of_play == 6) {
              y += 60;
          }
+@@ -1137,6 +1360,9 @@ static int get_curr_difficulty(void) {
+     return 0.5f + (step * (float)curr_ladder_pos +
+         difficulty_ranges[display_difficulty * 2]);
+ }
++#ifdef MKD_NATIVE
++extern void native_ladder_for_tests(int* list, int* beaten);
++#endif
+ void one_player_ladder_init(void) {
+     int table_index;
+ 
+@@ -1151,6 +1377,9 @@ void one_player_ladder_init(void) {
+         current_ladder_tbl = pz_ladder_data_table_list[table_index];
+     } else {
+         table_index = randu0(14);
++#ifdef MKD_NATIVE
++        native_ladder_for_tests(&table_index, &curr_ladder_pos);
++#endif
+         ladder_data_tbl_offset = table_index;
+         current_ladder_tbl = ladder_data_table_list[table_index];
+     }
 diff --git a/src/game/memcard.c b/src/game/memcard.c
 index dcf701a0..c8b08579 100644
 --- a/src/game/memcard.c

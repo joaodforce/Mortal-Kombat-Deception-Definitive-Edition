@@ -72,7 +72,7 @@ layout(set = 1, binding = 1)
 #else
 layout(set = 3, binding = 0)
 #endif
-uniform Surface { vec4 color, ambient, shine, mirrors, eyes, gaze, glare; } s;       // glare: added light's strength, its colour's, 1 if only what is red in the eyes' part glows
+uniform Surface { vec4 color, ambient, shine, mirrors, eyes, gaze, glare; } s;       // glare: added light's strength, its colour's, 1 if only what is red in the eyes' part glows; how high the head begins
 #endif
 
 #ifdef skin_vertex
@@ -87,7 +87,8 @@ void main() {
     vec3 lit = s.ambient.rgb * f.ambient.rgb;
     for (int i = 0; i < 2; i++) lit += max(0.0, -dot(n, f.dir[i].xyz)) * f.light[i].rgb;
     lit += glow(p.xyz, n);
-    gl_Position = f.vp * p; gl_Position.z += s.mirrors.w * gl_Position.w;
+    // hair may win over the back it hangs down, but beside the face that much would bring its far side through the cheeks
+    gl_Position = f.vp * p; gl_Position.z += s.mirrors.w * mix(1.0, 0.15, smoothstep(s.glare.w - 0.06, s.glare.w + 0.02, v_pos.y)) * gl_Position.w;
     uv = v_uv; lighting = min(lit * s.mirrors.z, vec3(1)) * s.color.rgb;
     spot = vec2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz)); facing = dot(n, f.eye.xyz - p.xyz);
 }

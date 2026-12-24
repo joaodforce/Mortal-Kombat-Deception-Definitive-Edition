@@ -46,7 +46,6 @@ typedef struct SceneModel {
     int material_count;
     float (*bones)[4][4];           /* model space, column vectors */
     int bone_count;
-    float bias_reach;           /* pieces that are drawn a little nearer do so by a fixed length from this distance on; 0: always as the console does */
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, put_away, two_sided, order, no_depth_test, no_depth_write;
