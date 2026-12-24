@@ -144,6 +144,7 @@ static NativeMesh* plain_mesh(RpGeometry* g) {
     NativeMesh* mesh = calloc(1, sizeof *mesh);
     const float *place = g->morphTarget->verts, *normal = g->morphTarget->normals;
     const unsigned char* color = g->preLitLum;
+    const RpSkin* skin = RpSkinGeometryGetSkin(g);
     mesh->vertex_count = g->numVertices;
     mesh->vertices = calloc(g->numVertices, sizeof *mesh->vertices);
     for (int i = 0; i < g->numVertices; i++) {
@@ -154,6 +155,7 @@ static NativeMesh* plain_mesh(RpGeometry* g) {
         memcpy(v->uv2, g->texCoords[1] ? (float*)g->texCoords[1] + i * 2 : v->uv, 8);
         for (int c = 0; c < 4; c++) v->color[c] = color ? (color[i * 4 + c] + 1) / 2 : c == 3 ? 128 : 0;     /* 128 is full in packets */
         v->weight[0] = 1;
+        if (skin && skin->vertexBoneIndices) for (int k = 0; k < 3; k++) { v->bone[k] = skin->vertexBoneIndices[i] >> 8 * k & 0xFF; v->weight[k] = skin->vertexBoneWeights[i].values[k]; }      /* a fourth bone is never in use */
     }
     mesh->indices = calloc(g->numTriangles * 3, sizeof *mesh->indices);
     mesh->subs = calloc(g->matList.numMaterials, sizeof *mesh->subs);

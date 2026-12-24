@@ -54,6 +54,8 @@ static unsigned int* lives;             /* each owner's instance number; it chan
 static unsigned char* own_file;
 static int count;
 static SceneLights skinned_lights;   /* what flags and bodies are lit by */
+static SceneLights struck_lights;    /* what is to be broken in Test Your Might */
+static int in_might;
 static ArenaTable* table;
 static ArenaLevel* level;
 static SceneLights* scene_lights;
@@ -671,7 +673,7 @@ static void load_arena_effects(MkObj* back) {
 /* No place at all, for menus that show a model of their own, evenly lit. */
 static float sight;     /* how far an arena is drawn */
 void arena_none(SceneLights* lights, float light) {
-    sight = 0;
+    sight = 0; in_might = 0;
     scene_lights = lights;
     lights->near_clip = 0.25f; lights->far_clip = 125;     /* as init_camera sets them */
     memset(lights->scenery_shine_color, 0, 16);
@@ -679,9 +681,29 @@ void arena_none(SceneLights* lights, float light) {
     start_uv_scroll_proc();
 }
 
+/* Deadly Alliance's room for Test Your Might (src/might.c): its lamps and fog are in that game's program. The room itself has only the
+   light painted on it. What is to be broken (light_flags 8) has a lamp of its own. */
+void arena_might(SceneLights* lights) {
+    static const float crowd[2] = {1.37f, 0}, lamps[2][2] = {{1.2f, 4.48f}, {0.12f, 1.84f}}, struck[2] = {0.78f, 3.14f};
+    static const float crowd_color[3] = {0.18f, 0.13f, 0.18f}, colors[2][3] = {{0.8f, 0.8f, 0.8f}, {0.25f, 0.31f, 0.37f}};
+    static const float struck_color[3] = {0.63f, 0.59f, 0.56f}, struck_ambient[3] = {0.23f, 0.19f, 0.16f};
+    arena_none(lights, 0);
+    memset(lights->ambient, 0, sizeof lights->ambient); memset(skinned_lights.ambient, 0, sizeof skinned_lights.ambient);
+    memset(lights->scenery_dir, 0, sizeof lights->scenery_dir); memset(lights->scenery_color, 0, sizeof lights->scenery_color);
+    for (int i = 0; i < 2; i++) { lamp_direction(lights->dir[i], lamps[i]); turn_with_camera(lights->dir[i], lamps[i]); memcpy(lights->color[i], colors[i], 12); }
+    lamp_direction(lights->shine_dir, lamps[0]); turn_with_camera(lights->shine_dir, lamps[0]); memcpy(lights->shine_color, colors[0], 12);
+    body_lamp(0, crowd_color, crowd, 0);
+    memset(&struck_lights, 0, sizeof struck_lights);
+    lamp_direction(struck_lights.dir[0], struck); memcpy(struck_lights.color[0], struck_color, 12); memcpy(struck_lights.ambient, struck_ambient, 12);
+    in_might = 1;
+    set_background_color(87, 89, 128, 255); fog_color_real[0] = 0.34f; fog_color_real[1] = 0.35f; fog_color_real[2] = 0.5f; fog_distance = 0.2f; turn_fog_on();
+    if (Camera) Camera->farPlane = 250;
+    lights->near_clip = 0.2f; lights->far_clip = 250; sight = 250;
+}
+
 /* Lamps, fog, shadows and how far one sees, from the script's tables. */
 static void light_place(SceneLights* lights) {
-    scene_lights = lights;
+    scene_lights = lights; in_might = 0;
     read_lights(level->lights_bgnd, lights->scenery_ambient, lights->scenery_dir, lights->scenery_color);
     /* get_bgnd_specular_light: the first lamp of the arena's own list, or a standard one */
     static const struct { float color[4], dir[4]; } standard = {{0.75f, 0.75f, 0.75f}, {0.2654f, -0.0998f, 0.959f}};
@@ -903,12 +925,16 @@ void arena_update(const float eye[4][4]) {
             for (int k = 0; k < 4; k++) m->bones[0][k][k] = 1;
         }
         if (!m->scenery || owners[i]->light_flags & 0x800) m->lights = own_lights(owners[i], (owners[i]->light_flags & 5) == 4 ? 0 : m->usual_lights);
+        if (in_might && owners[i]->light_flags == 8) {
+            memcpy(struck_lights.fog, scene_lights->fog, sizeof struck_lights.fog); struck_lights.fog_from = scene_lights->fog_from; struck_lights.fog_to = scene_lights->fog_to;
+            m->lights = &struck_lights;
+        }
         if (in_konquest && m->sky) m->lights = &sky_lights;      /* its own light, by the time of day */
         m->glowed_on = (owners[i]->light_flags & 0x1000) != 0;
         if (owners[i]->light_flags == 0 && atomic->geometry->flags & 8 && !RpSkinGeometryGetSkin(atomic->geometry)) {
             static SceneLights none;        /* no lamp reaches it: only the colours painted on it, such as the ice ball's */
             static SceneLights hazy;        /* the arena's own parts still fade into its fog */
-            int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F;
+            int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F || in_might;
             memcpy(hazy.fog, scene_lights->fog, sizeof hazy.fog); hazy.fog_from = scene_lights->fog_from; hazy.fog_to = scene_lights->fog_to;
             m->scenery = 1; m->lights = part ? &hazy : &none;
         }

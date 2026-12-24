@@ -564,6 +564,7 @@ public:
 
 /* The page behind MK ONLINE (src/lobby.c): the main menu's own list, with lines that say and do something else. A line that is
    chosen only leaves its number in the menu's variable for the last choice; CHOSEN + 0 is the first line's, BACK the button's. */
+extern "C" int might_there(void);
 struct OnlinePage { enum { MOST = 10 }; SEObject_t* line[MOST]; SEText_t* text[MOST][3]; SEText_t* help; int count, shown; };
 OnlinePage page;
 char page_text[OnlinePage::MOST][24], page_help[OnlinePage::MOST][120];
@@ -711,20 +712,27 @@ public:
         without_kode(s->objects, 0);
         page.shown = page.count;
     }
-    explicit QuitLine(SEScreen_t* s) : LineCopy(s, 0, 0, "puzzle_kombat", "QUIT_GAME") {
+    /* TEST YOUR MIGHT, for those who have Deadly Alliance's disc (src/might.c), is made in the same way */
+    enum { MIGHT = 11, MODE_MIGHT = 27 };
+    QuitLine(SEScreen_t* s, const char* name, const char* help, int chosen, int mode) : LineCopy(s, 0, 0, "puzzle_kombat", name) {
         SEObject_t *like = 0, *parent = s->animScenes ? list(s->objects, &like) : 0;
         if (parent == 0) return;
         SEObject_t *top = (SEObject_t*)parent->children->entries[0], *last = (SEObject_t*)parent->children->entries[parent->children->count - 1];
         if (!holds(top) || !holds(last) || last->transform == 0) return;
         SEObject_t* added = (SEObject_t*)copy((SEBaseElement_t*)like);
         wire();
-        if (SEAttributes_t* a = does(added, LEAVE_FOR, 1, MODE_PUZZLE, 0)) a->attributes[0]->value = MODE_QUIT;
-        if (SEAttributes_t* a = does(added, SET_NUMBER, 2, LINE_CHOSEN, 0)) a->attributes[1]->value = QUIT;
-        if (SEAttributes_t* a = does(added, SET_TEXT, 2, 0, 0)) a->attributes[1]->value = (size_t)"QUIT_GAME_HELP";
+        if (SEAttributes_t* a = does(added, LEAVE_FOR, 1, MODE_PUZZLE, 0)) a->attributes[0]->value = mode;
+        if (SEAttributes_t* a = does(added, SET_NUMBER, 2, LINE_CHOSEN, 0)) a->attributes[1]->value = chosen;
+        if (SEAttributes_t* a = does(added, SET_TEXT, 2, 0, 0)) a->attributes[1]->value = (size_t)help;
         added->transform->translation.y = last->transform->translation.y + BETWEEN;
         parent->children = with(parent->children, (SEBaseElement_t*)added); join(last, added, BETWEEN, AFTER);      /* the lines come in one after the other */
         lead(added, UP, last); lead(added, DOWN, top); lead(last, DOWN, added); lead(top, UP, added);
         keep_scenes();
+    }
+public:
+    static void add(SEScreen_t* s) {
+        if (might_there()) QuitLine(s, "TEST_YOUR_MIGHT", "TEST_YOUR_MIGHT_HELP", MIGHT, MODE_MIGHT);
+        QuitLine(s, "QUIT_GAME", "QUIT_GAME_HELP", QUIT, MODE_QUIT);
     }
 };
 
@@ -1150,6 +1158,8 @@ extern "C" char* extra_option_text(const char* name) {
     for (int i = 0; i < VIDEO_OPTIONS; i++) if (!strcmp(name, video_options[i].name)) return (char*)video_options[i].text;
     if (!strcmp(name, "PAUSE_OPTIONS")) return (char*)"OPTIONS";
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
+    if (!strcmp(name, "TEST_YOUR_MIGHT")) return (char*)"TEST YOUR MIGHT";
+    if (!strcmp(name, "TEST_YOUR_MIGHT_HELP")) return (char*)"Break what is before you, as in Deadly Alliance";
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;
     return 0;
@@ -1228,7 +1238,7 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         if (!strcmp(made->names[i], "mc_main")) { ProfileScreens change(*to); change.first(); }
         Places::edges(*to, made->names[i]);
         if (getenv("MKD_DUMP_SCREEN") && !strcmp(made->names[i], getenv("MKD_DUMP_SCREEN"))) { dump_part((SEBaseElement_t*)(*to)->objects, 0); dump_scenes(*to); }
-        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine::show_online(*to); QuitLine add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }
+        if (!strcmp(made->names[i], "m_mode_select")) { KontentList::without_trailer(*to); QuitLine::show_online(*to); QuitLine::add(*to); QuitLine::lead_online(*to); if (page_wanted) QuitLine::online_page(*to); required = 0; find_required((*to)->objects); }
         game_free(r.seen);
         screen->m_data = *to;
         CreateScreen(screen, *to);

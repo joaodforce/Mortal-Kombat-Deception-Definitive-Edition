@@ -20,6 +20,7 @@ It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is n
 |---|---|
 | GameCube | Required, and enough to play |
 | PS2 | Optional, for the best result: sharper textures and clearer music and voices |
+| PS2, *Mortal Kombat: Deadly Alliance* | Optional: adds its Test Your Might to the main menu, for one or two players |
 
 With both, everything you see and hear comes from the PS2 disc, except Goro and Shao Kahn, who are only on the GameCube disc. You can play as them either way. [More about the two discs](docs/DECISIONS.md#two-discs).
 
@@ -56,6 +57,8 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
    ```
 
    If you have the PS2 disc too, add `--ps2 "path/to/ps2 game"`. You can also do that later.
+
+   For Test Your Might, add `--deadly-alliance "path/to/deadly alliance game"`. If the game is already set up, `python3 tools/deadly_alliance.py "path/to/deadly alliance.iso"` adds only that.
 
 4. Build and play.
 

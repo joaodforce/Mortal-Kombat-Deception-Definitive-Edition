@@ -18,6 +18,7 @@
 
 extern RwCamera* Camera;
 extern int puzzle_side(void);
+extern void might_draw(void);
 extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 
 static PfxVec3 plus(PfxVec3 a, PfxVec3 b, float k) { return (PfxVec3){a.x + b.x * k, a.y + b.y * k, a.z + b.z * k}; }
@@ -99,4 +100,5 @@ void particles_gather(void) {
     sprites_clear(0);
     insert_PFXlist_in_transl_tree();
     render_transl_atomics();
+    might_draw();
 }

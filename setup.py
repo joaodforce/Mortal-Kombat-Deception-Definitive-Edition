@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Gets everything the build needs that this repository does not contain.
 
-    ./setup.py --gamecube GAME [--ps2 GAME]
+    ./setup.py --gamecube GAME [--ps2 GAME] [--deadly-alliance GAME]
 
 The GameCube disc is enough to play. With the PS2 disc too, models, pictures, sounds and scripts come from that one,
-and only Goro and Shao Kahn, who are not on it, from the GameCube's.
+and only Goro and Shao Kahn, who are not on it, from the GameCube's. The PS2 disc of Mortal Kombat: Deadly Alliance adds
+its Test Your Might to the main menu.
 GAME is your own copy of the USA disc: a disc image (.iso, .gcm, .ciso, .rvz for the GameCube, .iso for the PS2) or an
 archive (.7z, .zip) with one inside. Nothing is changed in either file.
 
@@ -227,7 +228,7 @@ def from_ps2(image, folder, bosses):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('--gamecube', required=True, metavar='GAME'); p.add_argument('--ps2', metavar='GAME')
+    p.add_argument('--gamecube', required=True, metavar='GAME'); p.add_argument('--ps2', metavar='GAME'); p.add_argument('--deadly-alliance', metavar='GAME')
     a = p.parse_args(); check_tools()
     with tempfile.TemporaryDirectory(prefix='.setup-', dir=ROOT) as folder:
         fetch()
@@ -239,6 +240,11 @@ def main():
             if os.path.dirname(image) == folder: os.remove(image)       # a disc image is large; keep one at a time
             from_ps2(disc_image(a.ps2, ('.iso',), folder), folder, bosses)
         else: files_from_gamecube(image, folder)
+        if a.deadly_alliance:
+            say('reading Test Your Might from the Deadly Alliance disc')
+            for f in os.listdir(folder):
+                if f.startswith('disc.'): os.remove(os.path.join(folder, f))
+            run(sys.executable, 'tools/deadly_alliance.py', disc_image(a.deadly_alliance, ('.iso',), folder), stdout=subprocess.DEVNULL)
     say('making the icons from the title screen'); run(sys.executable, 'tools/icon.py')
     say('ready: now run ./build.sh')
 

@@ -415,6 +415,16 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 - **The GameCube's weights** in the Beetle Lair are blank. "1 TON" is written only on the PS2's.
 - Two mistakes in the original's code read or wrote outside of their memory without harm on a console: counting the pieces of an empty column, and a message that outlived its match. Both are fixed.
 
+### Test Your Might
+
+*Mortal Kombat: Deadly Alliance* (2002), the game before this one, has Test Your Might. Its disc is optional, and without it the main menu has no line for it.
+
+- **From its disc.** Both games keep their files almost alike. `tools/deadly_alliance.py` brings the room, the eight objects, the crowd, 36 movements and 55 sounds up to Deception's format, in `data/tymight.ssf` and `data/sound/tymight.bank`. Only the USA PS2 disc is read so far.
+- **Written anew.** The rules, in `src/might.c`, follow that game's program: ten seconds, how much each press adds and how fast the bar falls, how high the bar has to be for each object, the five camera flights, the lamps, the dust and the koins. Winning leads to the next object, losing to the one before.
+- **Deception's fighters** do the strikes of Deadly Alliance's. Those who are new move like the one there who is most like them.
+- **Two players** strike side by side. The second one joins at character select, as in arcade mode.
+- `might_begin()` and the select screen are all it takes to start it, so that it can be opened from other places later.
+
 ### Konquest
 
 It is the game's own code, with the scripts, people and realms of whichever disc you have.
@@ -568,8 +578,8 @@ If the router does not open the port, the game asks a public STUN server (Google
   ```
 
   `--input` presses buttons at given ticks: `u d l r`, `1 2 3 4`, `b` block, `s` style, `t` throw, `i` pick up, `-` nothing. `any7` presses random buttons that are the same every time. Without `--shot`, a window opens.
-- `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits, 9 and 10 Puzzle Kombat's character select for one or two players, 11 the Krypt.
-- `--mode chess` starts like that shortcut of the Apple TV; also `arcade`, `versus`, `konquest`, `puzzle` and `krypt`. `MKD_MODE_AT=600:krypt` chooses one in tick 600.
+- `--screen N` starts at one of the game's screens: 0 its own beginning, 1 the main menu, 2 and 3 character select for one or two players, 4 the credits, 9 and 10 Puzzle Kombat's character select for one or two players, 11 the Krypt, 14 and 15 Test Your Might for one or two players. For those two, `MKD_WHO=9,16` says which fighters, `MKD_MIGHT=0` to `7` which object, and `MKD_MIGHT_CAMERA=0` to `4` which flight.
+- `--mode chess` starts like that shortcut of the Apple TV; also `arcade`, `versus`, `konquest`, `puzzle`, `krypt` and `might`. `MKD_MODE_AT=600:krypt` chooses one in tick 600.
 - `MKD_SIMULATOR=1 apple-tv/build.sh` puts the app on the running Apple TV simulator. The shortcuts show there, but the game cannot draw: SDL's GPU interface does not support that simulator.
 - `--made-mouse 170:60:404:l,300:80:200` moves a made-up mouse: tick, place on the game's 640 by 480, and `l` click, `r` right click, `h` hold, `u` and `d` the wheel. `--made-remote 200:0:-50,240:0:80,250:0:0:c` moves a finger on a made-up Apple TV remote, in hundredths; `c` clicks, `b` is Back, `s` Play/Pause, and `u` `d` `l` `r` press the ring; `MKD_NO_RING=1` is a remote without one. The game has to draw during these tests, so use `--draw-from 1`. `MKD_POINTER=1` prints what can be pointed at. `MKD_GAMEPAD_AT=300` is a television where a gamepad is connected at tick 300.
 - `--made-pad 200:3,205:_` plays a made-up controller through SDL, `--made-pad2` a second one and `--made-keys` the keyboard. The letters are those of `--input`, and `p` is Start. `MKD_MADE_PADS=ps5,xbox` says what they are (also `nintendo`). `MKD_SIGNS=keys` (or `playstation`, `xbox`, `nintendo`, `remote`) only changes the pictures. `MKD_INPUT=1` prints who pressed what.

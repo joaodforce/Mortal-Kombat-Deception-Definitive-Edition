@@ -24,6 +24,7 @@
 #include "snapshot.h"
 #include "msl.h"
 #include "movies.h"
+#include "might.h"
 #include "online.h"
 #include "rewind.h"
 extern void online_page_wanted(int on);
@@ -91,7 +92,7 @@ float flow_shape(void) { return wide_screen && !together ? 0 : (float)screen_wid
 int menu_running(void) { return !only_fights && !in_3d; }
 int flow_place(void) {
     return running == p_attract_mode ? PLACE_TITLE : running == p_krypt_mode ? PLACE_KRYPT : running == p_mk_chess || running == p_mk_chess_continue ? PLACE_CHESS
-        : running == p_konquest_mode ? PLACE_KONQUEST : running == p_gamelogic || puzzle ? PLACE_FIGHT : PLACE_MENU;
+        : running == p_konquest_mode ? PLACE_KONQUEST : running == p_gamelogic || running == p_might_mode || puzzle ? PLACE_FIGHT : PLACE_MENU;
 }
 int flow_changed(void) { int c = changed; changed = 0; return c; }
 
@@ -99,7 +100,7 @@ void native_wide_screen(int on) { wide_screen = on; screen_shape(on ? shape_now(
 
 static float p_wait(void) { return 1000.0f; }
 void gamelogic_jump(int mode, MainProcEntryFn entry) {
-    if (only_fights) rematch = 1; else next = entry;
+    if (only_fights) rematch = 1; else next = might_instead(entry);
     aproc->vtbl->jump_sleep(p_wait, 1000.0f);
 }
 
@@ -124,7 +125,7 @@ static int fills_screen(MainProcEntryFn entry) {
 static void begin(MainProcEntryFn entry) {
     fight_new_screen();
     puzzle = entry == p_puzzle_fighter; running = entry;
-    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || puzzle;
+    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || entry == p_might_mode || puzzle;
     wide_screen = in_3d || entry == p_champion_screen || entry == p_konquest_ending;
     if (renderer_height()) wide = (float)renderer_width() / renderer_height();      /* the window may have changed */
     int fills = fills_screen(entry);
@@ -263,7 +264,8 @@ void flow_step(void) {
 extern void native_chess_match(int computer_0, int computer_1);
 /* Which screen to start with: 0 the game's own beginning, 1 the main menu, 2 one player's select screen, 3 two players', 4 the credits,
    5 a chess match of two players, 6 of player 1 against the computer, 7 of the computer against itself as the game shows itself off,
-   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest, 13 the controls. */
+   8 the same but to the end, 9 and 10 Puzzle Kombat's select screen for one and two players, 11 the Krypt, 12 Konquest, 13 the controls,
+   14 and 15 Test Your Might for one and two players, with the fighters in MKD_WHO. */
 void flow_start(int with) {
     native_fill_move_tables();
     number_functions_as_ps2();
@@ -304,6 +306,17 @@ void flow_start(int with) {
         one_player_ladder_init();
     }
     if (with == 11 || with == 12) { bind_player_to_port(&g_game_info.players[0], 0); g_game_info.players[0].player_state = 1; }
+    if (with == 14 || with == 15) {
+        const char* who = getenv("MKD_WHO");
+        mode_of_play = 0;
+        for (int i = 0; i < with - 13; i++) {
+            PlyrInfo* p = &g_game_info.players[i];
+            bind_player_to_port(p, i); p->player_state = 2; g_game_info.assigned_player_count++;
+            p->player_index = who ? atoi(who) : i; if (who && strchr(who, ',')) who = strchr(who, ',') + 1;
+        }
+        begin(p_might_mode);
+        return;
+    }
     if (with >= 5 && with <= 8) {
         mode_of_play = 9;
         for (int i = 0; i < 7 - with; i++) { bind_player_to_port(&g_game_info.players[i], i); g_game_info.players[i].player_state = 1; g_game_info.assigned_player_count++; }
@@ -318,7 +331,7 @@ void flow_start(int with) {
 extern int ok_to_join_in(void), pause_player;
 int flow_second(void) {
     const PlyrInfo* two = &g_game_info.players[1];
-    if (together || g_game_info.feature_flags.powerbars_locked) return SECOND_NONE;
+    if (together || running == p_might_mode || g_game_info.feature_flags.powerbars_locked) return SECOND_NONE;
     if (two->player_state == 1 || two->player_state == 2) return g_game_info.pads[1].player ? SECOND_HERE : SECOND_WAITS;
     if (two->player_state == 0 && flow_place() == PLACE_FIGHT && !fight_paused() && ok_to_join_in()) return SECOND_MAY;
     return g_game_info.pads[1].player && flow_place() == PLACE_FIGHT ? SECOND_HERE : SECOND_NONE;

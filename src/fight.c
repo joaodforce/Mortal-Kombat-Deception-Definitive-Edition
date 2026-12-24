@@ -84,7 +84,8 @@ static void walk_with(GcPadSlot* pad, int which) {
     }
     pad->stick_axis_3 = at[0][0]; pad->stick_axis_2 = at[0][1]; pad->stick_axis_1 = at[1][0]; pad->stick_axis_0 = at[1][1];
 }
-int fight_paused(void) { return find_mkproc_pid(0x208B) != 0; }
+extern int might_paused(void);
+int fight_paused(void) { return find_mkproc_pid(0x208B) != 0 || might_paused(); }
 /* Whether somebody in Konquest speaks or a scene is played: 0 no, 1 yes, 2 and it can be skipped */
 enum { FREE_MODE_TALK = 1, FREE_MODE_STORY = 3, SCENE = 0x16, SPEECH = 0xA012, SKIP_SCENE = 0x901A };
 static int talk(int state) {
