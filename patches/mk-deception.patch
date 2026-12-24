@@ -7957,7 +7957,7 @@ index 053332cb..e5230d22 100644
          memcpy(resolved, &cached_info, sizeof(cached_info));
          return;
 diff --git a/src/game/plyr.c b/src/game/plyr.c
-index 1198fd7d..20559b1b 100644
+index 1198fd7d..4e8a097a 100644
 --- a/src/game/plyr.c
 +++ b/src/game/plyr.c
 @@ -1,3 +1,6 @@
@@ -8040,7 +8040,17 @@ index 1198fd7d..20559b1b 100644
  
      if (aproc->pid == 0x1001) {
          while (g_game_info.plyr1.mirror_a == 0 ||
-@@ -2861,7 +2885,11 @@ void init_mkpdata_plyrs(void) {
+@@ -1815,6 +1839,9 @@ static void load_player_anim_files(PlyrPdata* pdata) {
+         }
+     }
+     wait_for_slot_load(slot);
++#ifdef MKD_NATIVE
++    outfit_faces(pdata);
++#endif
+ }
+ 
+ static inline MkObj* load_plyr_model(PlyrPdata* pdata, int pid) {
+@@ -2861,7 +2888,11 @@ void init_mkpdata_plyrs(void) {
  }
  
  void load_aux_weapon(WeaponDefinition* definition) {

@@ -35,7 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern unsigned char* picture_file(const char* name, int* width, int* height);
+extern unsigned char* picture_file(const char* name, int* width, int* height); extern void* picture_room(size_t size);
 extern RwRaster* RwRasterCreate(int width, int height, int depth, int flags);
 extern NativeMesh* native_mesh(RpGeometry* geometry);
 extern int exec_tick_ctr, adjust_player_life(int side, float amount);
@@ -1544,7 +1544,7 @@ RwTexture* stage_picture(int place) {
         snprintf(name, sizeof name, "%.*s.png", (int)strlen(stages[i].file) - 4, stages[i].file);
         pixels[i] = picture_file(name, &w[i], &h[i]);
         if (h[i] > w[i] / 2) h[i] = w[i] / 2;       /* without the ground before one's feet */
-        if (pixels[i] == 0) { w[i] = h[i] = 8; pixels[i] = calloc(64, 4); for (int k = 0; k < 64; k++) pixels[i][k * 4 + 3] = 255; }
+        if (pixels[i] == 0) { w[i] = h[i] = 8; pixels[i] = picture_room(64 * 4); for (int k = 0; k < 64; k++) pixels[i][k * 4 + 3] = 255; }
     }
     RwRaster* r = RwRasterCreate(w[i], h[i], 32, 0x504 | 0x80);
     r->unk04 = pixels[i]; r->unk18 = w[i] * 4; r->unk28 = w[i]; r->unk2C = h[i];

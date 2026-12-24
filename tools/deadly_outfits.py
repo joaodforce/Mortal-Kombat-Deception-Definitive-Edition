@@ -3,12 +3,12 @@ A fighter there and here has the same bones under the same numbers; only those o
 import math, struct
 # file; its name on the character select, and the pictures in PSELART.SSF (section, first of a pair); in the program, the table of its loose cloth and its rows; the picture that takes the bruises, for both colours
 OUTFITS = [
-    ('rayden', 'RAIDEN_1', (1, 2), 0x3658A0, 22, 'rd_bruise', 'rd_bruise'), ('alt_rayden', 'RAIDEN_2', (12, 0), 0x365C10, 28, 'rd_bruise', 'rd_bruise'),
+    ('rayden', 'RAIDEN_1', (1, 4), 0x3658A0, 22, 'rd_bruise', 'rd_bruise'), ('alt_rayden', 'RAIDEN_2', (12, 0), 0x365C10, 28, 'rd_bruise', 'rd_bruise'),
     ('scorpion', 'SCORPION_1', (0, 45), 0x361B80, 3, 'sc_face', 'sc_face'), ('alt_scorpion', 'SCORPION_2', (14, 0), 0x361B80, 3, 'alt_face', 'alt_face'),
     ('subzero', 'SUBZERO_1', (0, 47), 0x366070, 10, 'SZ_HEAD', 'SZ_HEAD'), ('alt_subzero', 'SUBZERO_2', (18, 0), 0x366070, 10, 'altSZ_face', 'altSZ_face'),
     ('limei', 'LIMEI_1', (0, 67), 0x362C20, 27, 'lm_face', 'APLM_face'), ('alt_limei', 'LIMEI_2', (9, 0), 0x363060, 30, 'lmface_256', 'APALTLM_face'),
     ('blind', 'KENSHI_1', (0, 49), 0x361C00, 11, 'HI-FACE', 'HI-FACE'), ('alt_blind', 'KENSHI_2', (2, 0), 0x361DC0, 30, 'blindALT_face', 'blindALT_face'),
-    ('drunkenfighter', 'BORAICHO_1', (1, 6), 0x364C60, 35, 'BRC_head', 'APBRC_head'), ('alt_drunkenfighter', 'BORAICHO_2', (10, 0), 0x3651E0, 11, 'AltBRC_head', 'APAltBRC_head')]
+    ('drunkenfighter', 'BORAICHO_1', (1, 8), 0x364C60, 35, 'BRC_head', 'APBRC_head'), ('alt_drunkenfighter', 'BORAICHO_2', (10, 0), 0x3651E0, 11, 'AltBRC_head', 'APAltBRC_head')]
 NUMBERS = 0x7D00                    # of the sections: no other has them
 MATERIAL = struct.pack('<I', 0x895303)
 # where each of the fifteen parts that can come off begins, as in limb_root_bids (mk_obj.c)
@@ -124,6 +124,8 @@ def convert(tool, load, program):       # -> what goes into outfits.ssf: for eac
     effects = tool.members(load('gameart.ssf')[0][1])[1]; art = [tool.members(x)[1] for kind, x in load('pselart.ssf') if x[:4] == b' CES']; out, pictures = [], []
     for n, (file, title, (page, first), table, rows, *faces) in enumerate(OUTFITS):
         parts = load(file + '.ssf'); shared = tool.members(parts[2][1])[1]
+        clips = tool.members(parts[10][1])[1]; looks = [clips[51 + i][1] or clips[51][1] for i in range(6)]       # the face at rest, blinking, grinning, in pain, mad and snarling: each head has bones of its own for it
+        assert all(b'_rest' in x[:24].lower() if i == 0 else x[:4] == b'MKA1' for i, x in enumerate(looks))
         for colors in range(2):
             items = tool.members(parts[colors][1])[1]; models = [x for kind, x in items if kind == 4]; textures = [tool.picture(x) for kind, x in items if kind == 3]
             body, depth = costume(models[0]); whole = lambda x: x[:8] + tool.chunks(x[8:])
@@ -131,7 +133,7 @@ def convert(tool, load, program):       # -> what goes into outfits.ssf: for eac
                 at = [i for i, picture in enumerate(textures) if name(picture) in x]
                 return struct.pack('<2I', at[0], at[-1]) + x[8:] if at else struct.pack('<2i', 0, -1) + x[8:]
             inside = [(1, 'FACEDAM', items[0][1]), (4, 'COSTUME', ranged(body)), (4, 'REFLECT', ranged(whole(models[1]))), (1, 'FACE', faces[colors].encode() + b'\0'), (1, 'DEPTH', depth),
-                      (1, 'CLOTH', program.b[table - 0xFFF00:table - 0xFFF00 + 40 * rows])]
+                      (1, 'CLOTH', program.b[table - 0xFFF00:table - 0xFFF00 + 40 * rows])] + [(1, 'FACE_ANI_%d' % i, tool.animation(x)) for i, x in enumerate(looks)]
             if 'rayden' in file:        # the lightning about him: a skin of its own, and its flip book
                 count, at, _ = struct.unpack('<3I', shared[1][1]); frames = [x for kind, x in shared if kind == 3][at:at + count]; assert len(frames) == count and len(models) == 3
                 inside += [(4, 'ENERGY', ranged(whole(models[2]))), (1, 'ENERGY_BOOK', struct.pack('<3I', count, len(textures), 0))]; textures += [tool.picture(x) for x in frames]

@@ -16,6 +16,7 @@ int outfit_section(int slot);                           /* what goes in this slo
 void outfit_wounds(struct RpClump* clump, struct RpClump* own);
 int outfit_other_cloth(void);
 void outfit_dress(void);
+void outfit_faces(struct PlyrPdata* p);
 struct RwTexture; struct RwTexture* outfit_picture(int fighter, int look);       /* for the character select, as large as the disc's own */
 void outfit_load_pictures(int slot);
 void outfits_draw(void);

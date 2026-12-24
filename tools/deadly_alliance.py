@@ -256,7 +256,7 @@ def main():
     write('outfits.ssf', *deadly_outfits.convert(sys.modules[__name__], file, Program(program)))
     os.makedirs(R + 'data/sound', exist_ok=True); assets = iso.read(*iso.find('SNDSPS2/MSLASSET.MS2'))
     for name, wanted in (('tymight', [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]), ('tysight', [(99, i) for i in range(14)] + [(1, 45), (1, 46), (1, 47), (1, 48), (66, 201)]),
-                         ('lightning', [(77, i) for i in range(1, 5)]), *((stage['file'][:-4], stage['sounds']) for stage in STAGES)):
+                         ('lightning', [(37, i) for i in range(1, 5)]), *((stage['file'][:-4], stage['sounds']) for stage in STAGES)):
         open(R + f'data/sound/{name}.bank', 'wb').write(sounds(assets, wanted))
     print('Deadly Alliance: Test Your Might, Test Your Sight, fifteen stages and twelve outfits are in')
 

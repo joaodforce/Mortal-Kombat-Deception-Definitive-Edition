@@ -42,6 +42,10 @@ int disc_read(const DiscFile* file, void* to, size_t offset, size_t length) {
     return 1;
 }
 
+/* Room for pictures that stay: not in the game's own memory, which is put back as it was when one goes back to the menus. */
+void* picture_room(size_t size) { return calloc(size, 1); }
+void picture_room_back(void* p) { free(p); }
+
 /* A picture this build made itself, as four bytes a dot. */
 unsigned char* picture_file(const char* name, int* width, int* height) {
     const DiscFile* f = disc_file(name);

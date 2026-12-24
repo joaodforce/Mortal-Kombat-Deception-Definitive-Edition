@@ -287,6 +287,20 @@ static void near(int piece, float bias) {
 }
 static void start_lightning(int slot), start_fire(int side, int slot), start_mist(int side, int slot);
 
+/* The head's own movements in place of the fighter's: the burning skull's jaw hangs open with those. */
+void outfit_faces(PlyrPdata* p) {
+    int slot = p->plyr_info->plyr_num == 0 ? 0x3000A : 0x4000A, n = outfit_section(slot), size = 0;
+    char name[16];
+    if (n < 0 || n >= 24) return;
+    for (int i = 0; i < 6; i++) {
+        snprintf(name, sizeof name, "FACE_ANI_%d", i);
+        AnimScript* a = load_named_binary_block(slot, name, &size);
+        if (a == 0) return;
+        if (p->face_animations[i]) a->palette_index = p->face_animations[i]->palette_index;
+        p->face_animations[i] = a;
+    }
+}
+
 /* After the fighter's own script has started him. */
 void outfit_dress(void) {
     PlyrInfo* p = plyr_pdata->plyr_info;
@@ -533,6 +547,7 @@ static void start_mist(int side, int slot) { mist[side].count = 0; start_motes(s
 /* ---- the character select ---- */
 
 extern unsigned char* picture_file(const char* name, int* width, int* height);
+extern void *picture_room(size_t size), picture_room_back(void* p);
 extern int native_outfit_shown(int player);
 extern void native_next_outfit(int player);
 extern int menu_player, screen_width;
@@ -553,13 +568,13 @@ static void paste(unsigned char* to, const RwTexture* t, int top) {
 static unsigned char* monster_picture(int* w, int* h) {
     int w2 = 0, h2 = 0;
     unsigned char *p = picture_file("outfit_monster.png", w, h), *white = picture_file("outfit_monster_white.png", &w2, &h2);
-    if (p == 0 || white == 0 || *w != w2 || *h != h2) { free(p); free(white); return 0; }
+    if (p == 0 || white == 0 || *w != w2 || *h != h2) { picture_room_back(p); picture_room_back(white); return 0; }
     for (int i = 0; i < *w * *h * 4; i += 4) {
         int through = (white[i] + white[i + 1] + white[i + 2] - p[i] - p[i + 1] - p[i + 2]) / 3, a = 255 - (through < 0 ? 0 : through);
         for (int c = 0; c < 3 && a; c++) { int v = p[i + c] * 330 / a; p[i + c] = (unsigned char)(v > 255 ? 255 : v); }       /* and lighter, as the drawn ones are */
         p[i + 3] = (unsigned char)a;
     }
-    free(white);
+    picture_room_back(white);
     return p;
 }
 RwTexture* outfit_picture(int fighter, int look) {
@@ -573,7 +588,7 @@ RwTexture* outfit_picture(int fighter, int look) {
         char top[40];
         snprintf(top, sizeof top, "%s_TOP", deadly[n].picture);
         outfit_load_pictures(SLOT);
-        pixels[n] = calloc(SIDE * SIDE, 4); w[n] = h[n] = SIDE;
+        pixels[n] = picture_room(SIDE * SIDE * 4); w[n] = h[n] = SIDE;
         paste(pixels[n], load_named_tga_from_slot(SLOT, top), DOWN);
         paste(pixels[n], load_named_tga_from_slot(SLOT, deadly[n].picture), DOWN + 128);
         unload_section_slot(SLOT);
