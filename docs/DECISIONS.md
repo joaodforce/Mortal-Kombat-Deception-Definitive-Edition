@@ -311,6 +311,10 @@ On a screen with room above white, HDR in Game Options, Video lets fire, sparks,
 - It takes 1.2 to 1.5 ms more per picture at 1920x1080 on a GTX 960. 
 - SDL does not tell an Apple TV's HDR, and tvOS gives no usable brightness for the television. The port asks tvOS whether the television has HDR, and the setup asks the player to raise a square until it no longer stands out from the brightest white. The picture itself goes out the same way as on a Mac.
 
+## Bruises
+
+A fighter who is hit often gets a bruised and bloody face, in four steps. The game changes the face's picture for that, and until the outfits were added we read a fighter's pictures only once, so nobody showed it.
+
 ## One fix to the original picture
 
 In the Beetle Lair, the corridor behind the closed door runs behind the windows to its left. Up close, the PS2 shows it as a dark slab outside. We draw it only where it is seen through the doorway, so the windows show sky. This is the only place where we knowingly leave the original's scenery.
@@ -457,6 +461,19 @@ The same disc adds fifteen stages to the arena choice, after Deception's own: Ho
 - **Where the fighters start** is that game's: the same side in every stage. They stand as far apart as in Deception's arenas.
 - **Pictures for the arena choice** are not on that disc in a form we use. `tools/stage_pictures.py` takes them with the game itself at the end of a build.
 - **Only by choice.** The arcade ladder and random arenas keep to Deception's, and the stages are not offered online, as the other player may not have the disc.
+
+### Outfits
+
+One button on the character select, square or X, changes the outfit of the fighter one is on. The large picture and a line above the name show which it is, and holding Start while choosing still gives the second outfit. With only the GameCube disc square goes back, so circle does it there; on an Xbox gamepad it is X with either. A click or touch on the large picture works too, and Play/Pause on the Apple TV's remote.
+
+- **From Deadly Alliance** come both outfits of Raiden, Scorpion, Sub-Zero, Li Mei, Kenshi and Bo' Rai Cho. `tools/deadly_outfits.py` brings them into the shape Deception's have and writes `data/outfits.ssf`. The fighter's own file is still loaded, for the weapons, wounds and movements; the outfit goes on top of it, where things are looked for by name first (`src/sections.c`).
+- **Limbs.** In Deception's models each part that can come off is a small skeleton of its own. Deadly Alliance's have one for the whole body, so the tool cuts it up in the same fifteen places, and the cut ends come from the fighter's own outfit.
+- **Loose cloth** hangs as that game's program sets it up. `src/outfits.c` has those steps as tables.
+- **Effects.** The fire on Scorpion's skull, the lightning about Raiden with its crackle, and the mist behind Sub-Zero's arms are that game's.
+- **The same outfit twice:** the second player gets its other colours, as in both games.
+- **The Monster** is in Deception itself: `freak.ssf`, a skin of Scorpion's that can otherwise not be chosen. It is there without the other disc. No disc has a picture of him for the character select, so `tools/stage_pictures.py` takes one with the game.
+- **Not locked.** Deadly Alliance's outfits and the Monster are there from the start. Deception's second ones still come from the Krypt.
+- **Where:** in every mode with that character select, also online, where both players' games have to be made from the same discs anyway. Puzzle and Chess Kombat keep their own.
 
 ### Konquest
 

@@ -140,7 +140,7 @@ static const struct { int fighter, face; const Step* steps; const char* picture;
 
 static int there(int monster) {      /* the files; Deadly Alliance's are made from its disc, which not everyone has */
     static int found[2];                /* 1: yes, 2: no */
-    if (found[monster] == 0) { FILE* f = fopen(monster ? "data/freak.ssf" : "data/outfits.ssf", "rb"); found[monster] = f ? 1 : 2; if (f) fclose(f); }
+    if (found[monster] == 0) found[monster] = disc_file(monster ? "freak.ssf" : "outfits.ssf") ? 1 : 2;
     return found[monster] == 1;
 }
 static int number(int fighter, int look) {      /* in the list above, or -1 */
@@ -330,7 +330,6 @@ enum { PIECES = 8 };
 typedef struct Lightning {
     MkHdr hdr;
     MkObj *skin, *body; unsigned int skin_life, body_life;
-    PlyrPdata* wearer;
     void* bank;
     unsigned int first;                             /* the picture its flip book starts with */
     int slot, frames, pieces, crackle;
@@ -406,7 +405,7 @@ static void start_lightning(int slot) {
     snprintf(name, sizeof name, "TEXTURE_%d", book[1]);
     static int next;
     next = (next + 1) & 3; worn[next].skin = skin; worn[next].life = skin->hdr.instance; worn[next].body = plyr_obj;
-    l->skin = skin; l->skin_life = skin->hdr.instance; l->body = plyr_obj; l->body_life = plyr_obj->hdr.instance; l->wearer = plyr_pdata; l->slot = slot; l->frames = book[0]; l->crackle = 50;
+    l->skin = skin; l->skin_life = skin->hdr.instance; l->body = plyr_obj; l->body_life = plyr_obj->hdr.instance; l->slot = slot; l->frames = book[0]; l->crackle = 50;
     l->first = get_artid_of_named_item_in_slot(slot, name, 0);
     RpAtomic* a = 0;
     RpClumpForAllAtomics(skin->clumps[0], first_atomic, &a);

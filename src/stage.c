@@ -77,6 +77,8 @@ static void publish(void) {
         for (int i = 0; shape && i < f->model.material_count; i++) {    /* the game shows the cut ends when it needs them */
             f->model.materials[i].hidden = mk_get_specular_material_plugin(shape->matList.materials[i])->flags.bits.hidden != 0;
             refresh_material(&f->model.materials[i], shape->matList.materials[i]);
+            RwTexture* now = shape->matList.materials[i]->texture;
+            if (now && now->raster) { f->model.materials[i].pixels = now->raster->unk04; f->model.materials[i].width = now->raster->unk0C; f->model.materials[i].height = now->raster->unk10; }    /* a beaten face takes another picture */
             /* pictures that move by themselves: the lamp on Kabal's back goes on and off that way, and Smoke smokes. Worked out from the
                game's clock, so that nothing of it is kept in the game's memory */
             const MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(shape->matList.materials[i]);
