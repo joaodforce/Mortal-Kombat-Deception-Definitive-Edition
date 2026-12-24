@@ -255,9 +255,10 @@ static void pose_painted(SceneModel* m) {
     for (unsigned int i = 0; i < mesh->vertex_count; i++) {
         const NativeVertex* v = &mesh->rest[i];
         float to[3] = {0};
-        for (int b = 0; b < 3; b++) if (v->weight[b] > 0 && v->bone[b] < m->bone_count) {
+        float share[4] = {v->weight[0], v->weight[1], v->weight[2], 1 - v->weight[0] - v->weight[1] - v->weight[2]};      /* some hang on four bones; without the fourth they shrank towards the middle */
+        for (int b = 0; b < 4; b++) if (share[b] > 0.0001f && v->bone[b] < m->bone_count) {
             const float (*at)[4] = (const float (*)[4])m->bones[v->bone[b]];
-            for (int k = 0; k < 3; k++) to[k] += v->weight[b] * (at[0][k] * v->pos[0] + at[1][k] * v->pos[1] + at[2][k] * v->pos[2] + at[3][k]);
+            for (int k = 0; k < 3; k++) to[k] += share[b] * (at[0][k] * v->pos[0] + at[1][k] * v->pos[1] + at[2][k] * v->pos[2] + at[3][k]);
         }
         memcpy(mesh->vertices[i].pos, to, sizeof to);
     }
@@ -330,6 +331,9 @@ static void turn_with_camera(float* to, const float* angles) {
     if (angles && room >= 0) { turning[room].to = to; turning[room].x = angles[0]; turning[room].y = angles[1]; }
 }
 static SceneLights sky_lights;       /* what reaches Konquest's sky */
+int painted_ground;             /* there too: the lamps are for the fighters, the ground has its light painted on. The game's own flags come back each round */
+int sky_in_haze;                /* stages.c: the Dragonfly's sky fades into the fog */
+static int deadly;             /* the arena is one of Deadly Alliance's: its skies, hills and trees are marked as not to be lit */
 static int follows(const Light* l) { return l->callback == 1 /* tools/deadly_alliance.py cannot know the number */ || l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light; }
 static void lamp_direction(float d[3], const float* angles) {
     d[0] = sinf(angles[1]) * cosf(angles[0]); d[1] = -sinf(angles[0]); d[2] = cosf(angles[1]) * cosf(angles[0]);
@@ -814,6 +818,7 @@ int arena_load(const char* path, SceneLights* lights) {
     if (g_game_info.section->anims) load_background_anims(g_game_info.section->anims, arena_number);      /* after the art, which empties their slot first */
     run_script(table->load_script);
     run_script(level->script);
+    deadly = table->art_name && !strncmp(WIDE(table->art_name), "DA_", 3);
     stage_begin(WIDE(table->art_name));
     update_objects();   /* new objects settle on their first update */
     asset_file = keep;
@@ -905,6 +910,7 @@ void arena_update(const float eye[4][4]) {
     scene_lights->back[0] = background_color.red / 255.0f; scene_lights->back[1] = background_color.green / 255.0f; scene_lights->back[2] = background_color.blue / 255.0f;
     /* full fog at the end of the camera's view, which fatalities pull in to 10 units */
     for (int c = 0; c < 3; c++) scene_lights->fog[c] = fog_color_real[c];
+    if (deadly && fog_on) memcpy(scene_lights->back, scene_lights->fog, 12);        /* that game empties the picture in the fog's colour; it shows through the sky of the Palace Grounds */
     scene_lights->fog[3] = fog_on != 0 && Camera != 0; scene_lights->fog_from = fog_distance; if (Camera) scene_lights->fog_to = Camera->farPlane;
     if (Camera && sight) scene_lights->far_clip = fmaxf(sight, Camera->farPlane);     /* the Sky Temple's script looks further, up from the ground */
     turn_lamps();
@@ -917,7 +923,7 @@ void arena_update(const float eye[4][4]) {
         pose_mesh(atomic);
         m->hidden = m->put_away || (atomic->object.flags & 4) == 0 || owners[i]->flags.hidden || owners[i]->oid == 0x900D || owners[i]->oid == 0x5013;     /* one only carries the moving camera, the other is a weapon's reflection in a wet floor, which is not done yet: nothing moves it */
         m->flat_shadow = owners[i]->oid == 0x7F00;
-        m->sky = owners[i] == g_game_info.sky ? 1 + in_konquest : 0;
+        m->sky = owners[i] == g_game_info.sky ? sky_in_haze ? 3 : 1 + in_konquest : 0;
         if (hide_from >= 0 && i >= hide_from && i < hide_to) m->hidden = 1;
         m->copy_count = 0;
         if (s && s->flags.has_pebbles && !m->flat_shadow) {        /* one small model in many places: beetles, flying debris */
@@ -989,8 +995,9 @@ void arena_update(const float eye[4][4]) {
             m->lights = &struck_lights;
         }
         if (in_konquest && m->sky) m->lights = &sky_lights;      /* its own light, by the time of day */
-        m->glowed_on = (owners[i]->light_flags & 0x1000) != 0;
-        if (owners[i]->light_flags == 0 && atomic->geometry->flags & 8 && (owners[i]->oid == 0x3039 || !RpSkinGeometryGetSkin(atomic->geometry))) {
+        int unlit = owners[i]->light_flags == 0 || (painted_ground && owners[i] == g_game_info.bgnd_obj);
+        m->glowed_on = !unlit && (owners[i]->light_flags & 0x1000) != 0;
+        if (unlit && atomic->geometry->flags & 8 && (owners[i]->oid == 0x3039 || !RpSkinGeometryGetSkin(atomic->geometry))) {
             static SceneLights none;        /* no lamp reaches it: only the colours painted on it, such as the ice ball's */
             static SceneLights hazy;        /* the arena's own parts still fade into its fog */
             int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F || owners[i]->oid == 0x3039 || in_might;
@@ -1022,7 +1029,7 @@ void arena_update(const float eye[4][4]) {
                 /* painted colours: the PS2 counts 128 as full strength on the ground (part numbers with 0x800) and on what gets no light
                    (portals, koins, the beam), and 255 on houses, trees and moving pictures such as water, flames and the Nexus's sky */
                 m->materials[k].full_at_255 = in_konquest && (MK_MATERIAL_PLUGIN(material)->flags & 0x10000000 || (!m->sky && atomic->geometry->flags & 0x20 && !(plug->flags & 0x800)));
-                m->materials[k].unlit = in_konquest && !m->sky && !(atomic->geometry->flags & 0x20);
+                m->materials[k].unlit = !(atomic->geometry->flags & 0x20) && !m->sky ? in_konquest ? 1 : deadly ? 2 : 0 : 0;
             } else if (m->blend_from == 2 && is_trail(material->texture)) {      /* the PS2's models of trails take no light and no colour: at full strength from the first moment to the last, whatever the script fades */
                 m->materials[k].color[0] = m->materials[k].color[1] = m->materials[k].color[2] = 1;
             } else if (m->blend_from == 2) {        /* others fade by their colour */

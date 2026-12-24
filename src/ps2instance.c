@@ -156,11 +156,15 @@ static NativeMesh* plain_mesh(RpGeometry* g) {
         memcpy(v->uv2, g->texCoords[1] ? (float*)g->texCoords[1] + i * 2 : v->uv, 8);
         for (int c = 0; c < 4; c++) v->color[c] = color ? (color[i * 4 + c] + 1) / 2 : c == 3 ? 128 : 0;     /* 128 is full in packets */
         v->weight[0] = 1;
-        if (skin && skin->vertexBoneIndices) for (int k = 0; k < 3; k++) { v->bone[k] = skin->vertexBoneIndices[i] >> 8 * k & 0xFF; v->weight[k] = skin->vertexBoneWeights[i].values[k]; }      /* a fourth bone is never in use */
+        if (skin && skin->vertexBoneIndices) for (int k = 0; k < 3; k++) { v->bone[k] = skin->vertexBoneIndices[i] >> 8 * k & 0xFF; v->weight[k] = skin->vertexBoneWeights[i].values[k]; }      /* the shaders' three */
+        if (skin && skin->vertexBoneIndices) v->bone[3] = skin->vertexBoneIndices[i] >> 24;      /* its share is what the others leave; only Deadly Alliance's painted models have one, see pose_painted */
     }
     mesh->indices = calloc(g->numTriangles * 3, sizeof *mesh->indices);
     mesh->subs = calloc(g->matList.numMaterials, sizeof *mesh->subs);
-    for (int m = 0; m < g->matList.numMaterials; m++) {
+    const struct Mesh { unsigned short* indices; unsigned int count; RpMaterial* material; }* parts = g->meshHeader && g->meshHeader->numMeshes == g->matList.numMaterials ? (void*)(g->meshHeader + 1) : 0;
+    for (int i = 0; i < g->matList.numMaterials; i++) {     /* in the order the header gives: trees with soft edges come after the hill behind them */
+        int m = i;
+        if (parts) for (int k = 0; k < g->matList.numMaterials; k++) if (g->matList.materials[k] == parts[i].material) { m = k; break; }
         NativeSubMesh* sub = &mesh->subs[mesh->sub_count++];
         sub->first_index = mesh->index_count; sub->material = m;
         for (int i = 0; i < g->numTriangles; i++) if (g->triangles[i].matIndex == m) for (int k = 0; k < 3; k++) mesh->indices[mesh->index_count++] = g->triangles[i].vertIndex[k];

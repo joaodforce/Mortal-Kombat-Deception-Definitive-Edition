@@ -22,7 +22,7 @@ typedef struct SceneMaterial {
     float glare;                    /* HDR: shines by itself, this many times as strong as added light does; flames, lava, weapon trails */
     float eyes[4], gaze[4];         /* HDR: the part of the picture that eyes are painted on (from u, v to u, v), their colour, and how strong */
     int only_red;                   /* of that part, only what is red */
-    int unlit, full_at_255;         /* scenery: only the colours painted on it; those have 255 as full strength and not 128 */
+    int unlit, full_at_255;         /* scenery: only the colours painted on it (2: and cut at the screen's edge as usual); those have 255 as full strength and not 128 */
 } SceneMaterial;
 
 typedef struct SceneLights {
@@ -50,7 +50,7 @@ typedef struct SceneModel {
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, put_away, two_sided, order, no_depth_test, no_depth_write;
-    int sky;                        /* the backdrop: neither fog nor the arena's light reaches it. 2: further than the camera sees, and still drawn */
+    int sky;                        /* the backdrop: neither fog nor the arena's light reaches it. 2: further than the camera sees, and still drawn. 3: the fog reaches it */
     float cutoff;                   /* scenery: dots fainter than this are left out */
     int blend_from, blend_to;       /* the engine's blend codes; 0 means the usual mix */
     float depth_bias;

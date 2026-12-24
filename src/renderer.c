@@ -904,7 +904,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     memcpy(frame.view_projection, vp, sizeof frame.view_projection);
     memcpy(frame.world, model->world, sizeof frame.world);
     memcpy(frame.fog, lights->fog, sizeof frame.fog);
-    if (model->sky) frame.fog[3] = 0;
+    if (model->sky && model->sky != 3) frame.fog[3] = 0;
     memcpy(frame.opening, model->opening, sizeof frame.opening); memcpy(frame.seen_from, model->seen_from, sizeof frame.seen_from);
     float depth = lights->fog_to - lights->fog_from;
     frame.fog_range[0] = depth > 0 ? 1 / depth : 1; frame.fog_range[1] = lights->fog_to;
@@ -916,7 +916,8 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         memcpy(frame.lamp_dir, lights->scenery_dir[0], 16); memcpy(frame.lamp_color, lights->scenery_color[0], 16);
         memcpy(frame.lamp2_dir, lights->scenery_dir[1], 16); memcpy(frame.lamp2_color, lights->scenery_color[1], 16);
     }
-    static const float none[4]; float lamps[2][4];
+    static const float none[4]; float lamps[2][4], points[2][4];
+    memcpy(points, frame.point_color, sizeof points);
     memcpy(lamps[0], frame.lamp_color, 16); memcpy(lamps[1], frame.lamp2_color, 16);
     aim_highlight(lights->eye_at, lights->scenery_shine_dir, frame.half_right, frame.half_up);
     bind_mesh(pass, b);
@@ -931,6 +932,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         if (model->sky && model->lights == 0) memset(frame.ambient, 0, 12);
         frame.ambient[3] = m->full_at_255 ? baked * 128 / 255 : baked;
         if (m->unlit) memset(frame.ambient, 0, 12);
+        if (m->unlit == 2) memset(frame.point_color, 0, sizeof frame.point_color); else memcpy(frame.point_color, points, sizeof points);
         memcpy(frame.lamp_color, m->unlit ? none : lamps[0], 16); memcpy(frame.lamp2_color, m->unlit ? none : lamps[1], 16);
         for (int k = 0; k < 3; k++) frame.shine[k] = m->shine[k] * m->shine_limit * lights->scenery_shine_color[k];
         frame.shine[3] = m->shine[0] > 0 ? m->shine[3] : 0;
@@ -946,7 +948,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         for (int k = 0; k < (model->copy_count ? model->copy_count : 1); k++) {
             if (model->copy_count) memcpy(frame.world, model->copies[k], sizeof frame.world);
             SDL_PushGPUVertexUniformData(c, 0, &frame, sizeof frame);
-            if (!m->unlit) { SDL_DrawGPUIndexedPrimitives(pass, sub->index_count, 1, sub->first_index, 0, 0); continue; }
+            if (m->unlit != 1) { SDL_DrawGPUIndexedPrimitives(pass, sub->index_count, 1, sub->first_index, 0, 0); continue; }
             for (unsigned from = 0, at = 0; at <= sub->index_count; at += 3) {
                 if (at < sub->index_count && ps2_draws(model->mesh, sub->first_index + at, frame.world, vp)) continue;
                 if (at > from) SDL_DrawGPUIndexedPrimitives(pass, at - from, 1, sub->first_index + from, 0, 0);
