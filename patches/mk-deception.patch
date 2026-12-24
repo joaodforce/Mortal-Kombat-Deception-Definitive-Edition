@@ -1189,7 +1189,7 @@ index 9359200e..d39a1e58 100644
              }
              plyr_anim_pdata->transition_weight = 0.5f;
 diff --git a/src/game/attract.c b/src/game/attract.c
-index 65238fe0..8e4c6933 100644
+index 65238fe0..4819a721 100644
 --- a/src/game/attract.c
 +++ b/src/game/attract.c
 @@ -1,3 +1,4 @@
@@ -1283,6 +1283,23 @@ index 65238fe0..8e4c6933 100644
      color[3] = 0xFF;
      pfxfont_set_string_color(&str_obj->pfx, (unsigned int*)color);
      insert_string_obj((ScreenObj*)str_obj);
+@@ -720,8 +735,16 @@ float p_attract_mode(void) {
+ 
+         turn_camera_on();
+         fade_from_black(8, 1);
++#ifdef MKD_NATIVE
++        /* the buttons that end the films after it end this too */
++        for (x = 0; x < (int)sleep_ticks_legal && atm_tapout_scan() == 0; x++) {
++            _mkproc_sleep_ticks = 1.0f;
++            aproc->vtbl->sleep();
++        }
++#else
+         _mkproc_sleep_ticks = sleep_ticks_legal;
+         aproc->vtbl->sleep();
++#endif
+         fade_to_black(8, 1);
+         destroy_fade_box();
+         turn_camera_off();
 diff --git a/src/game/bgnd.c b/src/game/bgnd.c
 index d4916c05..94853203 100644
 --- a/src/game/bgnd.c
