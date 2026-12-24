@@ -288,9 +288,9 @@ static unsigned int sign_named(const char* name) {
         {"PS2_X_BTN", PAD_3}, {"PS2_CIRCLE_BTN", PAD_4}, {"PS2_SQUARE_BTN", PAD_1}, {"PS2_TRIANGLE_BTN", PAD_2}, {"PS2_L1_BTN", PAD_STYLE}, {"PS2_R1_BTN", PAD_THROW},
         {"PS2_BUTTONS_X", PAD_3}, {"PS2_BUTTONS_CIRC", PAD_4}, {"PS2_BUTTONS_SQR", PAD_1}, {"PS2_BUTTONS_TRI", PAD_2}, {"PS2_BUTTONS_L1", PAD_STYLE}, {"PS2_BUTTONS_R1", PAD_THROW},
         {"PS2_BUTTONS_L2", PAD_ITEM}, {"PS2_BUTTONS_R2", PAD_BLOCK},
-        {"GC_A_BTN", PAD_3}, {"GC_B_BTN", PAD_1}, {"GC_X_BTN", PAD_4}, {"GC_Y_BTN", PAD_2}, {"GC_L_BTN", PAD_STYLE}, {"GC_R_BTN", PAD_THROW}};
+        {"GC_A_BTN", PAD_3}, {"GC_X_BTN", PAD_4}, {"GC_Y_BTN", PAD_2}, {"GC_L_BTN", PAD_STYLE}, {"GC_R_BTN", PAD_THROW}};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strncasecmp(name, all[i].name, 32)) return all[i].bit;
-    return 0;
+    return strncasecmp(name, "GC_B_BTN", 32) ? 0 : pointer_usual_back();        /* the PS2's select screen has it too, beside CANCEL */
 }
 /* In these fonts some letters are pictures of buttons. Each place in the list is one of the PAD_ buttons from the lowest on. */
 #ifdef MKD_PS2

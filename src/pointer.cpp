@@ -270,10 +270,15 @@ unsigned int bit_of(int id) {
 }
 
 /* The signs that say what a button does, such as DONE with a cross beside it: a click on one presses that button. */
+#ifdef MKD_PS2
+enum { GC_B = PAD_2 };          /* the PS2's select screen has the GameCube's button beside CANCEL */
+#else
+enum { GC_B = PAD_1 };
+#endif
 unsigned int button_of(const char* picture) {
     static const struct { const char* name; unsigned int bit; } all[] = {
         {"Ps2_x_btn", PAD_3}, {"Ps2_triangle_btn", PAD_2}, {"Ps2_circle_btn", PAD_4}, {"Ps2_square_btn", PAD_1}, {"Ps2_L1_btn", PAD_STYLE}, {"Ps2_R1_btn", PAD_THROW},
-        {"GC_A_btn", PAD_3}, {"GC_B_btn", PAD_1}, {"GC_X_btn", PAD_4}, {"GC_Y_btn", PAD_2}, {"GC_L_btn", PAD_STYLE}, {"GC_R_btn", PAD_THROW}};
+        {"GC_A_btn", PAD_3}, {"GC_B_btn", GC_B}, {"GC_X_btn", PAD_4}, {"GC_Y_btn", PAD_2}, {"GC_L_btn", PAD_STYLE}, {"GC_R_btn", PAD_THROW}};
     const char* file = picture ? strrchr(picture, '\\') : 0;
     if (file) picture = file + 1;
     for (size_t i = 0; picture && i < sizeof all / sizeof *all; i++) if (!strcasecmp(picture, all[i].name)) return all[i].bit;
@@ -384,7 +389,11 @@ bool first_profile(const SEObject_t* o, int depth = 0) {
 }
 unsigned int back(const Chain* c) {
     if (c->count && first_profile(c->part[0]->m_ext)) return PAD_2;       /* its other buttons are for memory cards */
+#ifdef MKD_PS2
+    static const int ways[] = {SE_EVT_BACK, SE_EVT_FACE_Y, SE_EVT_L2};         /* on the select screens L2 opens the handicap */
+#else
     static const int ways[] = {SE_EVT_BACK, SE_EVT_L2, SE_EVT_FACE_Y};
+#endif
     for (size_t w = 0; w < sizeof ways / sizeof *ways; w++) for (int i = 0; i < c->count; i++) if (does_something(c->part[i], ways[w])) return bit_of(ways[w]);
     return 0;
 }

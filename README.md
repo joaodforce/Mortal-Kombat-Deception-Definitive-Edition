@@ -149,7 +149,7 @@ The keys are those of Mortal Kombat 9 on the PC, with its Tag key picking up wea
 
 **Two players.** Every controller and the keyboard belong to player 1 until a second player joins from another one: press Start on it during a fight against the computer, or any button on a two-player select screen. The keyboard is for one player. If a player's controller is lost during a fight, the game pauses.
 
-On the select screen, throw opens the arena picker. Quit Game at the end of the main menu closes the game.
+On the select screen, throw opens the arena picker. With two players, L2 there opens the handicap (with only the GameCube disc, the triangle button). Quit Game at the end of the main menu closes the game.
 
 The mouse works in the menus too: point at something to select it and click to choose it. Right-click goes back, and the wheel moves up and down. To change the profile, press Left Shift in the main menu or click the profile at the bottom. In the Krypt, click the gravestone in front of you to open it, and beside it to walk that way. On the chess board, click a piece and then a square.
 

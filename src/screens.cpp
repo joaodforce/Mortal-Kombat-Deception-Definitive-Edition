@@ -1201,6 +1201,26 @@ static void dump_scenes(SEScreen_t* s) {
     }
 }
 
+#ifdef MKD_PS2
+/* On the PS2's disc, L2 goes back from the fighters' select screen and triangle opens the handicap. Everywhere else, Puzzle and Chess Kombat's
+   select screens too, triangle goes back, so here they trade places. The panels that only triangle closes stay as they are. */
+static void usual_back(SEObject_t* o, bool settle) {
+    enum { TRIANGLE = 0x3F3, L2 = 0x3F9, MARK = 0x100000 };     /* marked until all are done: objects may share their events */
+    bool has = false;
+    for (int turn = 0; turn < 2; turn++) for (int i = 0; o->events && i < o->events->count; i++) {
+        SEEvent_t* e = (SEEvent_t*)o->events->events[i];
+        if (e == 0) continue;
+        if (settle) e->id &= ~(unsigned int)MARK;
+        else if (turn == 0) has |= e->id == L2;
+        else if (has && (e->id == L2 || e->id == TRIANGLE)) e->id = MARK | (e->id == L2 ? TRIANGLE : L2);
+    }
+    for (int i = 0; o->children && i < o->children->count; i++) {
+        SEObject_t* c = (SEObject_t*)o->children->entries[i];
+        if (c->typeTag == kScreenTagOBJ || c->typeTag == kScreenTagGROP) usual_back(c, settle);
+    }
+}
+#endif
+
 int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, void* unused) {
     unsigned char* file = (unsigned char*)data;
     unsigned int head[5];
@@ -1228,6 +1248,9 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         SEScreen_t** to = &made->screens[i];
         *to = r.screen();
         if (!strcmp(made->names[i], "op_options")) add_options(*to);
+#ifdef MKD_PS2
+        if (!strcmp(made->names[i], "p_select") || !strcmp(made->names[i], "p_arena") || !strcmp(made->names[i], "p_practice")) { usual_back((*to)->objects, false); usual_back((*to)->objects, true); }
+#endif
         if (!strcmp(made->names[i], "pp_view_profile")) { ProfileScreens change(*to); change.view(); }
         if (!strcmp(made->names[i], "m_mode_select")) { ProfileScreens change(*to); change.menu(); }
         if (!strcmp(made->names[i], "pause_menu") || !strcmp(made->names[i], "k_pause_menu")) { PauseLine add(*to, made->names[i][0] == 'k'); if (made->names[i][0] == 'k') PauseLine more(*to, true, true); }
