@@ -341,7 +341,7 @@ index bec1c03f..992af572 100644
  float p_move_pbars_off_screen(void);
  int adjust_p2_life(float amount);
 diff --git a/include/game/settings.h b/include/game/settings.h
-index c2fcc30e..76387d64 100644
+index c2fcc30e..828841c5 100644
 --- a/include/game/settings.h
 +++ b/include/game/settings.h
 @@ -20,8 +20,8 @@ typedef struct GameSettings {
@@ -355,7 +355,7 @@ index c2fcc30e..76387d64 100644
      int color_red;
      int color_blue;
      int color_green;
-@@ -30,8 +30,17 @@ typedef struct GameSettings {
+@@ -30,8 +30,22 @@ typedef struct GameSettings {
      int contrast;
  } GameSettings;
  
@@ -363,6 +363,11 @@ index c2fcc30e..76387d64 100644
 +
  extern GameSettings game_settings;
  
++/* The gameplay options, a page for each topic. The lines are numbered as in set_game_option. */
++enum { TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_KONQUEST, TOPIC_GENERAL, TOPICS };
++extern int options_topic;       /* the page that is open */
++int option_topic(int line);     /* -1 when there is no such line */
++
 +void hdr_setup_open(void);
 +void pause_options_open(void);
 +int pause_options_drawn(void);
@@ -9256,7 +9261,7 @@ index 8375705a..fb902b19 100644
      plyr_obj->ang.y += 3.14f;
      set_anim_script(plyr_anim_pdata, shared_ani[SHARED_ANI_BACK_GETUP_12], 3);
 diff --git a/src/game/settings.c b/src/game/settings.c
-index c388376f..c0b7d404 100644
+index c388376f..6cda523e 100644
 --- a/src/game/settings.c
 +++ b/src/game/settings.c
 @@ -1,3 +1,4 @@
@@ -9278,16 +9283,60 @@ index c388376f..c0b7d404 100644
  
  static float p_save_game_settings(void);
  static int find_first_potential_device_for_game_settings(void);
-@@ -53,6 +54,8 @@ void reset_default_gameplay_settings(void) {
-     game_settings.damage_level = 5;
-     game_settings.blood_level = 3;
-     game_settings.death_traps = 1;
-+    game_settings.lit_finishers = 0;
-+    game_settings.extras &= EXTRA_DEEP_BLACKS | EXTRA_CRT | EXTRA_FILTER | EXTRA_HDR | EXTRA_HDR_SETUP;      /* these are on the Video page */
+@@ -43,16 +44,43 @@ int get_kombat_difficulty(void) {
+     return game_settings.kombat_difficulty;
+ }
+ 
++OUTLIVES int options_topic;
++
++int option_topic(int line) {
++    static const signed char topics[] = {
++        TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_BOARDS, TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_KOMBAT, TOPIC_KOMBAT,
++        TOPIC_KOMBAT, TOPIC_KOMBAT, TOPIC_GENERAL, TOPIC_KOMBAT, TOPIC_BOARDS, TOPIC_KONQUEST, TOPIC_GENERAL,
++    };
++
++    return line >= 0 && line < (int)sizeof(topics) ? topics[line] : -1;
++}
++
++/* RESET: only what is on the page */
+ void reset_default_gameplay_settings(void) {
+-    game_settings.kombat_difficulty = 2;
+-    game_settings.arcade_difficulty = 2;
+-    game_settings.puzzle_difficulty = 2;
+-    game_settings.rounds_to_win = 2;
+-    game_settings.puzzle_rounds_to_win = 2;
+-    game_settings.round_time = 60;
+-    game_settings.damage_level = 5;
+-    game_settings.blood_level = 3;
+-    game_settings.death_traps = 1;
++    switch (options_topic) {
++    case TOPIC_KOMBAT:
++        game_settings.kombat_difficulty = 2;
++        game_settings.rounds_to_win = 2;
++        game_settings.round_time = 60;
++        game_settings.damage_level = 5;
++        game_settings.blood_level = 3;
++        game_settings.death_traps = 1;
++        game_settings.lit_finishers = 0;
++        game_settings.extras &= ~EXTRA_PLAIN_TOWER;
++        break;
++    case TOPIC_BOARDS:
++        game_settings.arcade_difficulty = 2;
++        game_settings.puzzle_difficulty = 2;
++        game_settings.puzzle_rounds_to_win = 2;
++        game_settings.extras &= ~EXTRA_PUZZLE_BEHIND;
++        break;
++    case TOPIC_KONQUEST:
++        game_settings.extras &= ~EXTRA_NO_WAYPOINTS;
++        break;
++    case TOPIC_GENERAL:
++        game_settings.extras &= ~(EXTRA_SKIP_LOADING | EXTRA_NO_SHELF);
++        break;
++    }
  }
  
  void reset_default_audio_settings(void) {
-@@ -63,6 +66,36 @@ void reset_default_audio_settings(void) {
+@@ -63,6 +91,36 @@ void reset_default_audio_settings(void) {
      }
  }
  
@@ -9324,7 +9373,7 @@ index c388376f..c0b7d404 100644
  void set_game_option(int option_id, int value) {
      int index;
  
-@@ -118,6 +151,26 @@ void set_game_option(int option_id, int value) {
+@@ -118,6 +176,26 @@ void set_game_option(int option_id, int value) {
              game_settings.blood_level = value;
          }
          break;
@@ -9351,7 +9400,7 @@ index c388376f..c0b7d404 100644
      }
  }
  
-@@ -142,6 +195,18 @@ int get_game_option(int option_id) {
+@@ -142,6 +220,18 @@ int get_game_option(int option_id) {
          return game_settings.death_traps;
      case 7:
          return game_settings.blood_level;
@@ -9660,7 +9709,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..9c0653fa 100644
+index 6cdebcdd..cbaffa6a 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -10016,7 +10065,7 @@ index 6cdebcdd..9c0653fa 100644
          return controller_get_texture_index_for_button(1, id - 0x1fbd);
      }
 -    if (id >= 0x332c && id <= 0x3333) {
-+    if (id >= 0x332c && id <= 0x3338) {       /* the last five are ours, src/screens.cpp */
++    if (option_topic(id - 0x332c) >= 0) {       /* those after 0x3333 are ours, src/screens.cpp */
          return get_game_option(id);
      }
  
@@ -10054,11 +10103,11 @@ index 6cdebcdd..9c0653fa 100644
  
  void mkGameVariables::SetInt(int id, int value) {
 -    if (id >= 0x332c && id <= 0x3333) {
-+    if (id >= 0x332c && id <= 0x3338) {       /* the last five are ours, src/screens.cpp */
++    if (option_topic(id - 0x332c) >= 0) {       /* those after 0x3333 are ours, src/screens.cpp */
          set_game_option(id, value);
          return;
      }
-@@ -5117,6 +5276,33 @@ void mkGameVariables::SetInt(int id, int value) {
+@@ -5117,6 +5276,36 @@ void mkGameVariables::SetInt(int id, int value) {
      case 0x1ffa:
          controller_setup_p2_state(value);
          break;
@@ -10066,6 +10115,9 @@ index 6cdebcdd..9c0653fa 100644
 +        if (value == 0 || value == 1) {
 +            game_settings.extras = value ? game_settings.extras | EXTRA_DEEP_BLACKS : game_settings.extras & ~EXTRA_DEEP_BLACKS;
 +        }
++        break;
++    case 0x3727:       /* a topic of the gameplay options */
++        options_topic = value;
 +        break;
 +    case 0x3726:       /* OPTIONS in the pause menu */
 +        if (value == 2) quests_open(-1, 0);        /* QUESTS */
@@ -10092,7 +10144,7 @@ index 6cdebcdd..9c0653fa 100644
      case 0x3715:
          adjust_brightness(value);
          break;
-@@ -5176,7 +5362,7 @@ void set_popup_options_text(const char* text) {
+@@ -5176,7 +5365,7 @@ void set_popup_options_text(const char* text) {
  }
  
  char* mkGameVariables::GetString(int id) {
@@ -10101,7 +10153,7 @@ index 6cdebcdd..9c0653fa 100644
      temp_string_buf[0] = 0;
  
      switch (id) {
-@@ -5312,6 +5498,10 @@ char* mkGameVariables::GetString(int id) {
+@@ -5312,6 +5501,10 @@ char* mkGameVariables::GetString(int id) {
          return get_current_soundtrack_description();
      case 0x1feb:
          return get_current_soundtrack_title();
@@ -10112,7 +10164,7 @@ index 6cdebcdd..9c0653fa 100644
      case 0x47:
          break;
      case 0x1f96:
-@@ -5406,6 +5596,16 @@ int mkGameVariables::GetStringCollection(int id, char*** out) {
+@@ -5406,6 +5599,16 @@ int mkGameVariables::GetStringCollection(int id, char*** out) {
              strings[i] = get_string_by_id((i + 0xb) | 0x10000);
          }
          return 2;
@@ -10129,7 +10181,7 @@ index 6cdebcdd..9c0653fa 100644
      case 0x37dc:
          strings = (char**)ScreenUtil::Malloc(2 * sizeof(char*), 0, "Game Options: Wide screen adjust");
          *out = strings;
-@@ -5506,13 +5706,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
+@@ -5506,13 +5709,13 @@ int mkGameVariables::GetStringMatrixCollection(int id, char*** out, int& rows) {
          get_left_mcard_text_matrix(profile_test_matrix_a);
          *out = profile_test_matrix_a;
          rows = 1;
@@ -10145,7 +10197,7 @@ index 6cdebcdd..9c0653fa 100644
          break;
      case 0x300c:
          get_storage_device_name_list(create_profile_storage_location_name_list);
-@@ -5669,7 +5869,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5669,7 +5872,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          get_modeselect_portrait_list(pair);
          break;
      case 0x1fe2:
@@ -10154,7 +10206,7 @@ index 6cdebcdd..9c0653fa 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5678,7 +5878,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
+@@ -5678,7 +5881,7 @@ int mkGameVariables::GetTextureCollection(int id, GMTextureInfo_t* out,
          columnsOut = 1;
          break;
      case 0x1fe3:
@@ -10163,7 +10215,7 @@ index 6cdebcdd..9c0653fa 100644
          out->data = AllocateTextureCache(count);
          out->data->count = count;
          pair.colors = out->data->colors;
-@@ -5812,7 +6012,11 @@ static float p_screen_engine_tick(void) {
+@@ -5812,7 +6015,11 @@ static float p_screen_engine_tick(void) {
      dt = kMsPerSec / rr;
  
      if (screen_manager.m_activeCount < 0) {
@@ -10175,7 +10227,7 @@ index 6cdebcdd..9c0653fa 100644
          screen_manager.Dispose(1);
          fxbanks_unload_by_owner(8);
          return kSleepNegOne;
-@@ -5955,6 +6159,9 @@ void* get_screen_pdata(void) {
+@@ -5955,6 +6162,9 @@ void* get_screen_pdata(void) {
      return MK_LIVE(screen_engine_client.share_pdata, screen_engine_client.share_instance);
  }
  
@@ -10185,7 +10237,7 @@ index 6cdebcdd..9c0653fa 100644
  void screen_engine_render(void) {
      int saved_x;
      int saved_y;
-@@ -5967,6 +6174,12 @@ void screen_engine_render(void) {
+@@ -5967,6 +6177,12 @@ void screen_engine_render(void) {
      get_pfxsystem_widescreen_offset(&saved_x, &saved_y);
      pfxsystem_widescreen_offset(0, 0);
      current_render_state = 0;
@@ -10198,7 +10250,7 @@ index 6cdebcdd..9c0653fa 100644
      screen_manager.Render();
  
      state = current_render_state;
-@@ -5980,6 +6193,9 @@ void screen_engine_render(void) {
+@@ -5980,6 +6196,9 @@ void screen_engine_render(void) {
  
      current_render_state = 0;
      pfxsystem_widescreen_offset(saved_x, saved_y);
@@ -10208,7 +10260,7 @@ index 6cdebcdd..9c0653fa 100644
  }
  
  void screen_engine_cleanup(void) {
-@@ -6170,7 +6386,13 @@ void check_edge_event(int port, int switches, int player, int switchIndex, int e
+@@ -6170,7 +6389,13 @@ void check_edge_event(int port, int switches, int player, int switchIndex, int e
      }
  }
  
@@ -10222,7 +10274,7 @@ index 6cdebcdd..9c0653fa 100644
      check_edge_event(port, switches, plyr_idx + 1, 0,
                       SE_EVT_L2, 0, 0);
      check_edge_event(port, switches, plyr_idx + 1, 1,
-@@ -6208,6 +6430,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
+@@ -6208,6 +6433,10 @@ void screen_engine_fire_switches(int port, unsigned int switches, int plyr_idx)
      check_stick_edge_event(port, plyr_idx + 1, 19, SE_EVT_CSTICK_LEFT);
  }
  
@@ -10233,7 +10285,7 @@ index 6cdebcdd..9c0653fa 100644
  static float p_handle_screen_engine_controller(void) {
      ScreenCtrlPdata* ctrl;
      PlyrInfo* player;
-@@ -6235,6 +6461,9 @@ static float p_handle_screen_engine_controller(void) {
+@@ -6235,6 +6464,9 @@ static float p_handle_screen_engine_controller(void) {
              plyr_idx = player->plyr_num;
          }
          edge = g_game_info.pads[port].edge;

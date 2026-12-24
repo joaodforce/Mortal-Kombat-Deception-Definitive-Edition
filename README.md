@@ -82,7 +82,7 @@ The game starts as the original does, with its logos and title. A second player 
 | `--arena data/beetlelair.ssf --fight SCORPION SUB-ZERO` | Straight into a practice fight; the arenas and fighters are the `.ssf` files in `data`. Without `--arena` it is the Sky Temple |
 | `--deep-blacks` | Darker blacks than the PS2 version. To keep them, turn on Deep Blacks in Game Options, Video |
 | `--crt 50` | The vivid shades and colours of an old television, from 0 for none to 100. To keep it so, set CRT Look on the same page |
-| `--lit-finishers` | The arena stays lit during finishing moves. To keep it that way, turn off Dark Fatalities in Game Options, Gameplay |
+| `--lit-finishers` | The arena stays lit during finishing moves. To keep it that way, turn off Dark Fatalities in Game Options, Kombat |
 
 ## Texture filter
 
@@ -103,7 +103,7 @@ MKD_REGISTER=1 MKD_TEAM=ABCDE12345 apple-tv/build.sh "Living Room"
 
 Use your own team's ten letters and digits, and your Apple TV's name. With a paid account the app runs for a year; then run this again. The app contains files from your discs, so do not share it. `MKD_REGISTER=1` lets Xcode register the app and your Apple TV with your developer account; leave it out after the first time.
 
-Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks which profile to use if none is loaded. Top Shelf in Game Options, Gameplay turns them off.
+Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks which profile to use if none is loaded. Top Shelf in Game Options, General turns them off.
 
 You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. It is also enough for Puzzle Kombat: the sides of the ring move and drop the pieces, a click turns them, Back uses the super move and Play/Pause pauses.
 
