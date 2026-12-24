@@ -101,7 +101,7 @@ static unsigned int play(int id, float volume, float pan, float pitch) {
     if (bank == 0) return 0;
     int which = id == SND_CROWD ? SURROUNDINGS : id >= SND_BAD && id <= SND_GOOD2 || id == SND_SIGN || id == SND_NOTHING ? ANNOUNCER : EFFECTS;
     sound_of_setting(which, volume);
-    return mslBankPlayVolPanPitch(bank, id, 0, 0x40, volume * game_settings.volume[which], pan, pitch, 0);
+    return mslBankPlayVolPanPitch(bank, id, -1, 0x40, volume * game_settings.volume[which], pan, pitch, 0);       /* beside what is heard already */
 }
 static unsigned int say(int id) { return play(id, 1, 0, 1); }
 

@@ -85,7 +85,7 @@ static unsigned int say(int id) {
     if (bank == 0) return 0;
     int which = id <= SND_CHOOSE ? SURROUNDINGS : id >= SND_SIGN && id <= SND_GOOD ? ANNOUNCER : EFFECTS;
     sound_of_setting(which, 1);
-    return mslBankPlayVolPanPitch(bank, id, 0, 0x40, (id >= SND_SWAP && id < SND_CHOSEN ? 0.3f : 1) * game_settings.volume[which], 0, 1, 0);
+    return mslBankPlayVolPanPitch(bank, id, -1, 0x40, (id >= SND_SWAP && id < SND_CHOSEN ? 0.3f : 1) * game_settings.volume[which], 0, 1, 0);
 }
 
 /* ---- the state ---- */

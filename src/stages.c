@@ -374,7 +374,7 @@ static unsigned int play(int id, float volume) {
     int which = id < SURROUNDINGS ? MUSIC : AROUND;
     if (bank == 0) return 0;
     sound_of_setting(which, volume);
-    return mslBankPlayVolPanPitch(bank, id, 0, 0x40, volume * game_settings.volume[which], 0, 1, 0);
+    return mslBankPlayVolPanPitch(bank, id, which == MUSIC ? 0 : -1, 0x40, volume * game_settings.volume[which], 0, 1, 0);       /* one tune at a time, and anything else beside it */
 }
 unsigned int stage_sound(int id) { return play(id, id < SURROUNDINGS ? 0.55f : 0.24f); }
 static float p_thunder(void) {      /* some time after the flash */
