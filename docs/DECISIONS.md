@@ -430,9 +430,11 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 
 ### Deadly Alliance's stages
 
-The same disc adds three stages to the arena choice, after Deception's own: House of Pekara, Wu Shi Academy and the Palace Grounds. They are the first group. Without the files they are not listed.
+The same disc adds six stages to the arena choice, after Deception's own: House of Pekara, Wu Shi Academy, the Palace Grounds, Shang Tsung's Palace, the Lost Tomb and the Nethership. More will follow, but none that Deception already has, such as Kuatan Palace. Without the files they are not listed.
 
-- **Ordinary arena files.** `tools/deadly_alliance.py` writes each as an arena of Deception, `data/da_*.ssf`, with its lamps, fog, walls and size from that game's program, and its sounds in a bank of its own. What the program did besides is in `src/stages.c`: ghosts, hail, lightning and thunder, flames, souls, and walls that hide when the camera is behind them.
+- **Ordinary arena files.** `tools/deadly_alliance.py` writes each as an arena of Deception, `data/da_*.ssf`, with its lamps, fog, walls and size from that game's program, and its sounds in a bank of its own. What the program did besides is in `src/stages.c`: ghosts, hail, lightning and thunder, flames, souls, a ship that rides the waves, and walls that hide when the camera is behind them.
+- **The statues in the Lost Tomb** rock when a fighter walks into them and break when hit. They are breakable obstacles of Deception's own kind, so the computer's fighters know them too.
+- **The weather on the Nethership** is that game's: rain three times in four, and otherwise waves that break over the side.
 - **Music** is the stage's own: its tune during the rounds, one for the finishing move and one for the end.
 - **Where the fighters start** is that game's: the same side in every stage. They stand as far apart as in Deception's arenas.
 - **Pictures for the arena choice** are not on that disc in a form we use. `tools/stage_pictures.py` takes them with the game itself at the end of a build.

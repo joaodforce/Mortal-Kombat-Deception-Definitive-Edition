@@ -7821,7 +7821,7 @@ index aa136118..fd0a422d 100644
          if (flight_sound != 0) {
              proj_pdata->flight_sound = flight_sound;
 diff --git a/src/game/pselect.c b/src/game/pselect.c
-index 5afc6cb1..17508429 100644
+index 5afc6cb1..9b8c7405 100644
 --- a/src/game/pselect.c
 +++ b/src/game/pselect.c
 @@ -1,3 +1,7 @@
@@ -7868,17 +7868,18 @@ index 5afc6cb1..17508429 100644
      {0, "BGS_BEETLE", 6},
      {19, "BGS_SLAUGHTER", 7},
      {18, "BGS_SKYTEMPLE", 7},
-@@ -167,6 +181,9 @@ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
+@@ -167,6 +181,10 @@ struct PselectBgndEntry pselect_bgnd_tbl[22] = {
      {11, "BGS_FOREST", 0},
      {4, "BGS_DKA", 1},
      {15, "BGS_NEXUS", 1},
 +#ifdef MKD_NATIVE
 +    {FIRST_STAGE, "", 0}, {FIRST_STAGE + 1, "", 0}, {FIRST_STAGE + 2, "", 0},
++    {FIRST_STAGE + 3, "", 0}, {FIRST_STAGE + 4, "", 0}, {FIRST_STAGE + 5, "", 0},
 +#endif
  };
  
  struct PselectBgndEntry bg_pselect_bgnd_table[5] = {
-@@ -783,7 +800,7 @@ static int pselect_bgnd_check_flag(int flag) {
+@@ -783,7 +801,7 @@ static int pselect_bgnd_check_flag(int flag) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -7887,7 +7888,7 @@ index 5afc6cb1..17508429 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -851,6 +868,9 @@ void pselect_start_code_entry(int player, int port) {
+@@ -851,6 +869,9 @@ void pselect_start_code_entry(int player, int port) {
      pdata->player = player;
      pdata->port = port;
      profile_code_state[player] = 0;
@@ -7897,7 +7898,7 @@ index 5afc6cb1..17508429 100644
  }
  
  static float p_enter_profile_code(void) {
-@@ -906,6 +926,11 @@ static float p_enter_profile_code(void) {
+@@ -906,6 +927,11 @@ static float p_enter_profile_code(void) {
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
          case 3:
@@ -7909,7 +7910,7 @@ index 5afc6cb1..17508429 100644
              profile_code_state[player] = 9;
              fire_screen_studio_event(0x1FAA, player + 1);
              break;
-@@ -971,7 +996,7 @@ int pselect_get_arena_index(void) {
+@@ -971,7 +997,7 @@ int pselect_get_arena_index(void) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -7918,7 +7919,7 @@ index 5afc6cb1..17508429 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -1010,7 +1035,7 @@ void pselect_set_arena(int new_pos) {
+@@ -1010,7 +1036,7 @@ void pselect_set_arena(int new_pos) {
      switch (pselect_mode) {
      case 0:
          table = pselect_bgnd_tbl;
@@ -7927,7 +7928,7 @@ index 5afc6cb1..17508429 100644
          break;
      case 1:
          table = bg_pselect_bgnd_table;
-@@ -1070,7 +1095,7 @@ void pselect_init_arena_select(void) {
+@@ -1070,7 +1096,7 @@ void pselect_init_arena_select(void) {
  int get_num_selectable_bgnds(void) {
      switch (pselect_mode) {
      case 0:
@@ -7936,7 +7937,7 @@ index 5afc6cb1..17508429 100644
      case 1:
          return 5;
      case 2:
-@@ -1112,7 +1137,7 @@ void get_background_select_textures(PselectTexOut out) {
+@@ -1112,7 +1138,7 @@ void get_background_select_textures(PselectTexOut out) {
      switch (pselect_mode) {
      case 0:
          tbl = pselect_bgnd_tbl;
@@ -7945,7 +7946,7 @@ index 5afc6cb1..17508429 100644
          break;
      case 1:
          tbl = bg_pselect_bgnd_table;
-@@ -1129,6 +1154,9 @@ void get_background_select_textures(PselectTexOut out) {
+@@ -1129,6 +1155,9 @@ void get_background_select_textures(PselectTexOut out) {
      i = 0;
      while (i < n) {
          out.colors[dst] =
@@ -7955,7 +7956,7 @@ index 5afc6cb1..17508429 100644
              load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].tex_name);
          out.alphas[dst] = load_named_alpha_texture_from_slot(
              PSELECT_SEC_SLOT, tbl[i].tex_name);
-@@ -1304,7 +1332,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
+@@ -1304,7 +1333,11 @@ void get_pselect_head_textures(PselectHeadTexOut out) {
  
      for (i = 0; i < n; i++) {
          if (is_char_locked(get_char_from_tbl(i), 0)) {
@@ -7967,7 +7968,7 @@ index 5afc6cb1..17508429 100644
              PSELECT_HEAD_SET_ALPHA(out, i, load_named_alpha_texture_from_slot(PSELECT_SEC_SLOT, tbl[i].head_lock));
          } else if (tbl[i].head_name != 0) {
              PSELECT_HEAD_COLORS(out)[i] = load_named_tga_from_slot(PSELECT_SEC_SLOT, tbl[i].head_name);
-@@ -1361,6 +1393,11 @@ char* pselect_get_arena_name(void) {
+@@ -1361,6 +1394,11 @@ char* pselect_get_arena_name(void) {
          bgnd_id = pz_pselect_bgnd_table[background_selbox_pos].bgnd_id;
          break;
      }
@@ -7979,7 +7980,7 @@ index 5afc6cb1..17508429 100644
      if (bgnd_id != 0x23) {
          return get_string_by_id(
              (unsigned int)global_background_data[bgnd_id].field8 | 0x10000u);
-@@ -1726,6 +1763,13 @@ int pselect_get_selbox_pos(int player) {
+@@ -1726,6 +1764,13 @@ int pselect_get_selbox_pos(int player) {
      return 0;
  }
  

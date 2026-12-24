@@ -1,6 +1,6 @@
 /* What moves in Deadly Alliance's stages. tools/deadly_alliance.py made each into a file like those of Deception's own arenas, so arena.c loads it
    as one of them; what those arenas have in their scripts was in that game's program, and is here: skies that scroll, flames, banners and ghosts,
-   the lightning, the hail and the souls. The numbers are that program's. */
+   the lightning, the hail and the souls, the ship on its waves, statues that break. The numbers are that program's. */
 #include "assets.h"
 #include "runtime/plyr_pdata.h"
 #include "game/settings.h"
@@ -14,6 +14,10 @@
 #include "runtime/asset.h"
 #include "runtime/mk_fileinfo.h"
 #include "game/bgnd.h"
+#include "game/collision.h"
+#include "game/constrain.h"
+#include "runtime/cam.h"
+#include "runtime/mk_obj_bone.h"
 #include "game/bgnd_types.h"
 #include "game/game_info.h"
 #define random game_random      /* the system has one too */
@@ -33,6 +37,7 @@
 extern unsigned char* picture_file(const char* name, int* width, int* height);
 extern RwRaster* RwRasterCreate(int width, int height, int depth, int flags);
 extern NativeMesh* native_mesh(RpGeometry* geometry);
+extern int reaction_xfer_him(int reaction, float damage_scale, int block_type);
 extern MkObj *camera_obj, *load_arena_model(const char* name, int type);
 extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 extern void sound_of_setting(int which, float share), mslBankLoadAsync(void* system, unsigned int flags, char* file, void* r);
@@ -72,12 +77,20 @@ static MkSobj* flame(int id, int n, float rate, float rate_more) {
 }
 
 /* ---- what is in the air ---- */
-enum { HAIL = 700, SPLASHES = 128, SOULS = 30, TAIL = 11 };
+enum { HAIL = 700, SPLASHES = 128, SOULS = 30, TAIL = 11, MOTES = 1000, FLYERS = 60, TRAIL = 15, DROPS = 1200, RINGS = 210 };
 typedef struct Stone { int age; float x, y, z; int frame; } Stone;
 typedef struct Splash { int age; float at[3], speed[3]; int frame; float bright; } Splash;
 typedef struct Soul { int here; float away, in, up, angle, age; } Soul;
+typedef struct Mote { int kind, age; float at[3], v[3]; float size; int turn; } Mote;     /* smoke, spray, splinters and dust */
+enum { SMOKE = 1, SPRAY, SHARD, DUST };
+typedef struct Flyer { int here, orbits; float age, at[3], v[3], trail[TRAIL][3]; } Flyer;
+typedef struct Drop { int age, fill; float at[3]; } Drop;
+typedef struct Ring { int age; float at[3]; } Ring;
 static struct {
     MkProc* proc; unsigned int life;
+    int palace, rains, torches, spray; float wind[3]; int wind_age, wind_next, calls;
+    RwTexture *drop, *splash, *smoke, *spray_picture, *shards, *dust;
+    Mote motes[MOTES]; Flyer flyers[FLYERS]; Drop drops[DROPS]; Ring rings[RINGS];
     int hails, souls;
     RwTexture *stone, *soul, *tail;
     Stone stones[HAIL]; Splash splashes[SPLASHES]; Soul high[SOULS], low[SOULS];
@@ -144,8 +157,116 @@ static void soul_at(const Soul* s, int low, float before, float at[3]) {
     if (away < 41) at[1] += 3 * (1 + sinf((768 + 614.4f * (1 - away * 0.02439f)) * turn));
 }
 
+/* In the palace souls fly in over one's head, and others circle in the great light behind and rise in it. */
+static unsigned int play(int id, float volume);
+enum { FIRST_OWN_SOUND = 3 };
+static void flyers(void) {
+    for (int i = 0; i < FLYERS; i++) {
+        Flyer* f = &air.flyers[i];
+        if (!f->here) continue;
+        memmove(f->trail[1], f->trail[0], sizeof f->trail - sizeof f->trail[0]); memcpy(f->trail[0], f->at, sizeof f->at);
+        if (f->orbits) {
+            if (f->age > 150) { f->here = 0; continue; }
+            float away = f->v[2] - 4 * f->age / 150, a = f->age * f->v[0] * 6.2831853f / 1024;      /* v: how fast round, -, how far out */
+            f->at[0] = cosf(a) * away; f->at[1] /= 0.999f; f->at[2] = -20 + sinf(a) * away;
+        } else {
+            if (f->at[2] < -20) { f->here = 0; continue; }
+            float left = (f->at[2] + 20) / 120, near = left < 0 ? 0 : left;
+            f->at[1] += f->v[1];
+            f->at[2] += f->v[2] * (1 + 7 * (1 - left * left));
+            f->at[0] = -7 * (1 - sqrtf(near)) + 20 * sinf(3.1415927f * (1 - left)) * sinf(f->age * 6.2831853f / 1024);
+            float x = f->at[0] - camera_obj->pos.value.x, y = f->at[1] - camera_obj->pos.value.y, z = f->at[2] - camera_obj->pos.value.z;
+            if (f->age > 20 && f->v[0] == 0 && x * x + y * y + z * z < 100 && air.calls < 20) { f->v[0] = 1; air.calls++; play(FIRST_OWN_SOUND + chance(2), 0.24f); }
+        }
+        f->age++;
+    }
+    for (int orbits = 0; orbits < 2; orbits++) if (chance(orbits ? 20 : 30) == 0) for (int i = orbits * 30; i < orbits * 30 + 30; i++) if (!air.flyers[i].here) {
+        Flyer* f = &air.flyers[i];
+        *f = (Flyer){1, orbits};
+        if (orbits) { f->v[0] = 2 + part() * 2; f->v[2] = 6 + part() * 3; f->at[0] = f->v[2]; f->at[1] = 2 + part() * 18; f->at[2] = -20; }
+        else { f->at[1] = 1 + part() * 2; f->at[2] = 101 - part() * 2; f->v[1] = part() * 0.01f; f->v[2] = -0.02f - part() * 0.05f; }
+        for (int t = 0; t < TRAIL; t++) memcpy(f->trail[t], f->at, sizeof f->at);
+        break;
+    }
+}
+
+/* Rain as the hail: before the camera, wherever it is; and where it lands. Ten more drops land on the fighters. */
+static void rain(void) {
+    int fresh[2] = {7, 5}, thrown = 8;
+    for (int i = 0; i < DROPS; i++) {
+        Drop* d = &air.drops[i];
+        if (d->age) {
+            d->at[1] -= 0.006f * d->age++;
+            if (d->at[1] > 0) continue;
+            d->age = 0;
+        }
+        d->fill = i >= 700;
+        if (fresh[d->fill] == 0) continue;
+        fresh[d->fill]--;
+        before_camera(d->at, part() * 14 - 7, d->fill ? 2 + part() * 2 : 4 + part() * 4);
+        d->at[1] = d->fill ? 5 : 7; d->age = 1;
+    }
+    for (int i = 0; i < RINGS; i++) {
+        Ring* r = &air.rings[i];
+        int on = i >= RINGS - 10;
+        if (r->age) { if (r->age++ < (on ? 16 : 25)) continue; r->age = 0; }
+        if (on) {
+            MkObj* who = i & 1 ? g_game_info.plyr1.mirror_a : g_game_info.plyr0.mirror_a;
+            Vec at;
+            if (who == 0) continue;
+            get_bone_world_pos(who, chance(16), &at);
+            r->at[0] = at.x + part() * 0.1f - 0.05f; r->at[1] = at.y + 0.08f; r->at[2] = at.z + part() * 0.1f - 0.05f; r->age = 1;
+        } else if (thrown) { thrown--; before_camera(r->at, part() * 10 - 5, 1 + part() * 11); r->at[1] = 0.15f; r->age = 1; }
+    }
+}
+
+static Mote* mote(int kind, float x, float y, float z, float vx, float vy, float vz) {
+    static int next;
+    for (int n = 0; n < MOTES; n++) {
+        Mote* m = &air.motes[next = (next + 1) % MOTES];
+        if (m->kind) continue;
+        *m = (Mote){kind, 0, {x, y, z}, {vx, vy, vz}, 1, chance(16)};
+        return m;
+    }
+    return 0;
+}
+static const float torches[8][4] = {{-5.427f, 1.731f, -14.036f, 0.25f}, {-8.027f, 1.731f, -19.535f, 0.25f}, {-5.383f, 6.846f, -26.259f, 0.5f}, {-2.337f, 2.941f, -21.293f, 0.25f},
+    {5.5f, 1.731f, -14.036f, 0.25f}, {8.05f, 1.731f, -19.535f, 0.25f}, {5.65f, 6.846f, -26.259f, 0.5f}, {2.25f, 2.941f, -21.293f, 0.25f}};
+static void motes(void) {
+    static const int lives[] = {0, 200, 180, 180, 120};
+    if (air.torches) {
+        if (air.wind_age++ >= air.wind_next) {      /* the draught there */
+            float more = part() * 0.002f;
+            air.wind[0] += air.wind[0] > 0.002f ? -more : air.wind[0] < -0.002f ? more : part() * 0.004f - 0.002f;
+            air.wind_age = 0; air.wind_next = chance(300);
+        }
+        for (int i = 0; i < 8; i++) if (chance(5) == 0) {
+            const float* t = torches[i];
+            Mote* m = mote(SMOKE, t[0] - 0.01f + part() * 0.02f, t[1] + part() * 0.02f, t[2] - 0.01f + part() * 0.02f, part() * 0.0002f - 0.0001f, 0.01f + part() * 0.01f, part() * 0.0002f - 0.0001f);
+            if (m) m->size = t[3];
+        }
+    }
+    if (air.spray > 0) { air.spray--; for (int i = 0; i < 5; i++) mote(SPRAY, 55 - part() * 30, 1 + part() * 2, -18 + part() * 4, 0.02f + part() * 0.04f, 0.2f + part() * 0.1f, -part() * 0.06f); }
+    for (int i = 0; i < MOTES; i++) {
+        Mote* m = &air.motes[i];
+        if (m->kind == 0) continue;
+        if (m->age++ >= lives[m->kind]) { m->kind = 0; continue; }
+        if (m->kind == SPRAY) { m->v[1] -= 0.006f; m->v[0] -= 0.005f; }
+        if (m->kind == SHARD) {
+            m->v[0] *= 0.99f; m->v[1] -= 0.003f; m->v[2] *= 0.99f;
+            if (m->at[1] < m->size * 0.5f && m->v[1] < 0) m->v[1] = m->v[1] < -0.02f ? m->v[1] * -0.3f : 0;
+            else m->turn++;
+        }
+        if (m->kind == DUST) { m->v[0] *= 0.99f; m->v[1] *= 0.99f; m->v[2] *= 0.99f; }
+        for (int k = 0; k < 3; k++) m->at[k] += m->v[k] + (m->kind == SMOKE ? air.wind[k] : 0);
+    }
+}
+
 static float p_air(void) {
     if (camera_obj == 0) return 1;
+    if (air.palace) flyers();
+    if (air.rains) rain();
+    motes();
     if (air.hails) hail();
     if (air.souls) souls();
     return 1;
@@ -157,7 +278,10 @@ static void start_air(void) {
     air.life = air.proc->hdr.instance;
     mk_insert(&air.proc->hdr, &place()->child_list);         /* gone with the stage */
     air.stone = load_named_tga_from_slot(ART, "HAIL"); air.soul = load_named_tga_from_slot(ART, "SOUL"); air.tail = load_named_tga_from_slot(ART, "SOUL_TAIL");
-    for (int i = 0; i < 1500; i++) { if (air.souls) souls(); if (air.hails && i < 100 && camera_obj) hail(); }        /* as if it had been so for a while */
+    air.drop = load_named_tga_from_slot(ART, "DROP"); air.splash = load_named_tga_from_slot(ART, "SPLASH"); air.smoke = load_named_tga_from_slot(ART, "SMOKE");
+    air.spray_picture = load_named_tga_from_slot(ART, "SPRAY"); air.shards = load_named_tga_from_slot(ART, "SHARDS"); air.dust = load_named_tga_from_slot(ART, "DUST");
+    for (int i = 0; i < 1500; i++) { if (air.souls) souls(); if (air.hails && i < 100 && camera_obj) hail(); if (air.rains && i < 60 && camera_obj) rain(); if (air.torches && i < 200) motes(); if (air.palace && camera_obj) { air.calls = 99; flyers(); } }
+    air.calls = 0;        /* as if it had been so for a while */
 }
 
 static void dot(RwTexture* picture, const float at[3], float size, const float uv[4], const unsigned char color[4]) {
@@ -173,8 +297,51 @@ static void dot(RwTexture* picture, const float at[3], float size, const float u
     }
     sprite_add(0, picture, 5, 6, q);
 }
+static int least(int a, float b) { return a > b ? a : (int)b; }
+static int shown(const MkSobj* s) { return s && s->atomic->object.flags & 4; }
+static void draw_motes(void) {
+    for (int i = 0; i < MOTES; i++) {
+        const Mote* m = &air.motes[i];
+        float t = m->age, cell[4] = {(m->turn / 2 & 3) / 4.0f, m->turn / 2 % 12 / 4 * 85 / 256.0f, 0.25f, 85 / 256.0f};
+        const float whole[4] = {0, 0, 1, 1};
+        switch (m->kind) {
+        case SMOKE:
+            if (air.smoke && shown(piece(place(), 15)))      /* gone with the wall they are on */
+                dot(air.smoke, m->at, m->size * (1 + 4 * t / 201), whole, (unsigned char[]){least(75, 255 * (1 - t / 67)), least(75, 220 * (1 - t / 67)), 75, (int)(128 * (1 - t / 201))});
+            break;
+        case SPRAY:
+            for (int back = 0; back < 2 && air.spray_picture; back++) {
+                int n = m->age / 15 % 6;
+                dot(air.spray_picture, (float[]){m->at[0], m->at[1], back ? -m->at[2] : m->at[2]}, 3 + 4 * t / 181, (float[]){n % 3 * 42 / 128.0f, n / 3 / 2.0f, 42 / 128.0f, 0.5f}, (unsigned char[]){222, 195, 162, (int)(255 * (1 - t / 181))});
+            }
+            break;
+        case SHARD: if (air.shards) dot(air.shards, m->at, m->size, cell, (unsigned char[]){142, 135, 130, (int)(255 * (1 - t / 181))}); break;
+        case DUST: if (air.dust) dot(air.dust, m->at, m->size * (1 + t / 60), whole, (unsigned char[]){142, 135, 130, (int)(128 * (1 - t / 121))}); break;
+        }
+    }
+}
 void stage_draw(void) {
     if (camera_obj == 0 || air.proc == 0 || air.proc->hdr.instance != air.life) return;
+    draw_motes();
+    if (air.rains && air.drop && air.splash) {
+        for (int i = 0; i < DROPS; i++) if (air.drops[i].age) {
+            const Drop* d = &air.drops[i];
+            dot(air.drop, d->at, d->fill ? 0.7f : 1, (float[]){0, 0, 1, 1}, d->fill ? (unsigned char[]){130, 130, 130, 95} : (unsigned char[]){165, 165, 165, 76});
+        }
+        for (int i = 0; i < RINGS; i++) if (air.rings[i].age) {
+            int on = i >= RINGS - 10, n = (int)((air.rings[i].age - 1) / (on ? 1 : 1.6f)) & 15;
+            dot(air.splash, air.rings[i].at, on ? 0.14f : 0.3f, (float[]){(n & 3) / 4.0f, (n >> 2) / 4.0f, 0.25f, 0.25f}, (unsigned char[]){255, 255, 255, on ? 255 : 100});
+        }
+    }
+    if (air.palace && air.soul && air.tail) for (int below = 1; below >= 0; below--) for (int i = 0; i < FLYERS; i++) {       /* and in the floor */
+        const Flyer* f = &air.flyers[i];
+        const float whole[4] = {0, 0, 1, 1};
+        if (!f->here || (below && f->orbits)) continue;
+        for (int t = TRAIL; t >= 0; t--) {
+            const float* p = t ? f->trail[t - 1] : f->at;
+            dot(t ? air.tail : air.soul, (float[]){p[0], below ? -p[1] : p[1], p[2]}, 1.5f - t / 11.0f, whole, (unsigned char[]){255, 255, 255, 255 - 255 * t / 16});
+        }
+    }
     if (air.hails && air.stone) {
         for (int i = 0; i < HAIL; i++) if (air.stones[i].age) {
             const Stone* s = &air.stones[i];
@@ -200,7 +367,7 @@ void stage_draw(void) {
 }
 
 /* ---- sounds: a stage's bank has the tune, the one while the loser may be finished, the one at the end, and then what else is heard there ---- */
-enum { TUNE, TUNE_FINISH, TUNE_END, SURROUNDINGS };
+enum { TUNE, TUNE_FINISH, TUNE_END, SURROUNDINGS, SURROUNDINGS_0 = SURROUNDINGS, SURROUNDINGS_1 };
 static void* bank;
 static unsigned int play(int id, float volume) {
     enum { MUSIC, AROUND };
@@ -223,7 +390,7 @@ static void thunder(int which) {
     if (p && t) { t->which = which; t->waited = 0; mk_insert(&p->hdr, &place()->child_list); }
 }
 
-/* ---- the three stages ---- */
+/* ---- the stages ---- */
 
 /* One of the ghosts in the House of Pekara rises out of the floor, stays for a while and goes down again. */
 typedef struct Rise { MkHdr hdr; MkObj* ghost; unsigned int life; int tick; } Rise;
@@ -315,10 +482,178 @@ static void shangentrance(void) {
     air.souls = 1; start_air();
 }
 
+static void shang_palace(void) {
+    MkSobj* s;
+    piece(place(), 1);
+    start_sobj_uv_scroll(place(), 1, 0.004f, -0.003f, 0.004f, -0.005f);
+    if ((s = piece(place(), 2))) s->flags.bit09_7 = 1;
+    for (int i = 1; i < 3; i++) morph(place(), i, "morph_0", 9, 2);
+    NEARER(1000, 2, 4, 5); NEARER(100, 50); NEARER(0, 20); NEARER(-1000, 30);
+    for (int i = 3; i < 7; i++) flame(i, 0, 1, 0);
+    air.palace = 1; start_air();
+}
+
+/* The four statues in the Lost Tomb rock when somebody walks into them, and break when hit, or when somebody is thrown at them. Of each there is
+   the whole one (5) and what falls off it (2); they are 50, 60, 70 and 80, and what stands in the way there has 11 more. */
+typedef struct Fall { MkHdr hdr; int id, part, ticks; float push[3], ang[3]; } Fall;
+static unsigned int rocks[4];
+static void burst(const Vec* at, const float push[3], float dust) {
+    for (int i = 0; i < 75; i++) {
+        Mote* m = mote(SHARD, at->x - 0.3f + part() * 0.6f, at->y - 0.2f + part() * 1.2f, at->z - 0.3f + part() * 0.6f,
+                       push[0] * 0.05f + part() * 0.1f - 0.05f, part() * 0.15f - 0.05f, push[2] * 0.05f + part() * 0.1f - 0.05f);
+        if (m) m->size = 0.1f + part() * 0.1f;
+    }
+    for (int i = 0; i < 20; i++) {
+        Mote* m = mote(DUST, at->x - 0.3f + part() * 0.6f, at->y - 0.2f + part() * 1.2f, at->z - 0.3f + part() * 0.6f, push[0] * 0.005f + part() * 0.002f, part() * 0.03f, push[2] * 0.005f + part() * 0.002f);
+        if (m) m->size = dust;
+    }
+    shake_camera_y(3, 0.03f);
+}
+static float p_statue_top(void) {       /* flies off, turning, and breaks on the ground */
+    Fall* f = (Fall*)apdata;
+    MkSobj* s = f ? piece(place(), f->id + 2) : 0;
+    if (s == 0) return -1;
+    s->pos_vel.y -= 0.004f;
+    if (s->pos.y > 0.1f) return 1;
+    hide_sobj(s);
+    s->flags.pos_vel_enabled = s->flags.angular_velocity_enabled = 0;
+    play(SURROUNDINGS_1, 0.4f);
+    burst(&s->pos, f->push, 0.5f);
+    return -1;
+}
+static float p_rock(void) {
+    Fall* f = (Fall*)apdata;
+    MkSobj* s = f ? piece(place(), f->id + 5) : 0;
+    if (!shown(s)) return -1;
+    float a = f->ticks++ < 90 ? 0.05f * expf(f->ticks / -22.0f) * sinf(f->ticks * 0.3f) : 0;
+    s->flags.ang_enabled = 1;
+    s->ang.x = f->ang[0] + f->push[2] * a; s->ang.z = f->ang[2] - f->push[0] * a;
+    return a == 0 ? -1 : 1;
+}
+static int statue_hit(BgndObstacleEventData* e) {
+    int id = (int)e->event_id - 11, n = id / 10 - 5, state = e->player_pdata ? e->player_pdata->state : 0;
+    if (n < 0 || n > 3 || id % 10 || e->impact_vector == 0) return 0;
+    MkSobj *s = piece(place(), id + 5), *top = piece(place(), id + 2);
+    float x = e->impact_vector->x, z = e->impact_vector->z, l = sqrtf(x * x + z * z);
+    Fall* f = 0;
+    if (s == 0 || top == 0) return 0;
+    if (l > 0) { x /= l; z /= l; }
+    if (e->flag_bits.player_side) { x = -x; z = -z; }        /* there it is the way the fighter is sent back */
+    if (e->flag_bits.player_side && state != 0x602 && state != 0x609) {
+        MkProc* old = find_mkproc_pid(0x3050 + n);
+        if (old && old->hdr.instance == rocks[n]) return 0;
+        MkProc* p = _create_mkproc_generic_nostack(0x3050 + n, 0x1B, p_rock, sizeof *f, &f);
+        if (p == 0 || f == 0) return 0;
+        rocks[n] = p->hdr.instance;
+        f->id = id; f->ticks = 0; f->push[0] = x; f->push[1] = 0; f->push[2] = z; memcpy(f->ang, &s->ang, sizeof f->ang);
+        mk_insert(&p->hdr, &place()->child_list);
+        return 0;
+    }
+    float push[3] = {x, 0, z};
+    hide_sobj(s); toggle_danger_zone(n);
+    play(SURROUNDINGS_0, 0.4f);
+    burst(&top->pos, push, 1);
+    unhide_sobj(top);
+    top->flags.pos_vel_enabled = 1; top->flags.angular_velocity_enabled = 1;
+    top->pos_vel = (Vec){x * 0.05f, 0.1f, z * 0.05f}; top->ang_vel = (Vec){z * 0.05f, 0, -x * 0.05f};
+    MkProc* p = _create_mkproc_generic_nostack(0x3054, 0x1B, p_statue_top, sizeof *f, &f);
+    if (p && f) { f->id = id; memcpy(f->push, push, sizeof push); mk_insert(&p->hdr, &place()->child_list); }
+    PlyrPdata* he = e->player_pdata ? e->player_pdata->his_plyr_pdata : 0;
+    if (!e->flag_bits.player_side && he && e->player_pdata->his_obj && he->state & 0x1000) {      /* who is thrown about right next to it falls */
+        float dx = -6 + (n & 1) * 12 - e->player_pdata->his_obj->pos.value.x, dz = -6 + (n >> 1) * 12 - e->player_pdata->his_obj->pos.value.z;
+        if (dx * dx + dz * dz < 5.94579f) reaction_xfer_him(0xE3, 0.05f, 2);
+    }
+    return 1;
+}
+static void losttomb(void) {
+    MkSobj* s;
+    start_sobj_uv_scroll(place(), 10, -0.0025f, 0, 0, 0); start_sobj_uv_scroll(place(), 11, 0, 0.0025f, 0, 0); start_sobj_uv_scroll(place(), 12, 0.0025f, 0, 0, 0);
+    start_sobj_uv_scroll(place(), 13, -0.0025f, 0, 0, 0); start_sobj_uv_scroll(place(), 30, -0.005f, 0, 0, 0);
+    if ((s = piece(place(), 21))) { s->flags.angular_velocity_enabled = 1; s->ang_vel.y = 0; s->ang_vel.z = 0.001f; }
+    flame(25, 0, 0.5f, 0); flame(26, 1, 0.5f, 0);
+    NEARER(500, 21, 22); NEARER(200, 25, 26); NEARER(1000, 1, 2, 3, 4, 5, 6); NEARER(2000, 20); NEARER(80, 100);
+    for (int id = 50; id < 90; id += 10) for (int i = 0; i < 3; i++) { MkSobj* broken = obj_find_sobj_by_id(place(), id + i) ? piece(place(), id + i) : 0; if (broken) hide_sobj(broken); }
+    static const struct { int id; float far; } walls[4] = {{15, 0.75f}, {16, 0.5f}, {25, 0.75f}, {26, 0.75f}};
+    g_game_info.wall_hider = 0;
+    bgnd_start_wall_hider(0);
+    if (g_game_info.wall_hider) {
+        g_game_info.wall_hider->hide_distance = 196;
+        for (int i = 0; i < 4; i++) { bgnd_add_new_normal_check_for_hider(0, 0, 1, walls[i].far); bgnd_add_wall_to_hide(walls[i].id); }
+    }
+    initialize_background_danger_zones();
+    for (int id = 50; id < 90; id += 10) if ((s = piece(place(), id + 5))) {
+        s->z_offset = 0;
+        BackgroundDangerZone* z = add_background_danger_zone(s->atomic, 1, 1);
+        if (z) set_danger_zone_properties(z, 1.5f, 0);
+    }
+    set_arena_obstacle_callback(statue_hit);
+    air.torches = 1; start_air();
+}
+
+/* The Nethership rides the waves: it is the sky and the water that rock, and what hangs on it swings. Now and then it creaks, and when it does not rain
+   a wave breaks on it. */
+typedef struct Ride { MkHdr hdr; MkObj* water; unsigned int life; int swing[21]; float sails[3]; int turn, creak, splash; } Ride;
+static const int hangs[21] = {1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25, 26, 27};
+static float p_ride(void) {
+    Ride* r = (Ride*)apdata;
+    MkObj *water = r ? MK_HDR_LIVE(r->water, r->life) : 0, *sky = g_game_info.sky;
+    const float whole = 6.2831853f / 1024;
+    if (r == 0) return -1;
+    if (r->creak-- <= 0) { play(SURROUNDINGS_0 + 1 + chance(3), 0.24f); r->creak = 30 + chance(300); }
+    float a = r->turn * whole, c = cosf(a), roll = 0.1f * sinf(a);
+    if (water) { water->ang.z = roll; water->ang.x = 0.05f * c; }
+    if (sky) { sky->ang.z = roll; sky->ang.x = 0.05f * c; }
+    if (r->splash > 0) r->splash--;
+    if (roll >= 0.08f && r->splash == 0 && !air.rains) { r->splash = 340; air.spray = 40; play(SURROUNDINGS_0 + 4, 0.4f); }
+    for (int i = 0; i < 21; i++) {
+        MkSobj* s = piece(place(), hangs[i]);
+        float b = (r->turn + r->swing[i]) * whole;
+        if (s == 0) continue;
+        s->flags.ang_enabled = 1;
+        if (i < 18) { s->flags.pos_enabled = 1; s->ang.z = 0.2f * sinf(b); s->ang.x = 0.1f * cosf(b); }
+        else s->ang.y = r->sails[i - 18] - 0.05f * sinf(b);
+    }
+    r->turn = (r->turn + 3) & 1023;
+    return 1;
+}
+static void ship(void) {
+    MkObj* water = load_arena_model("WATER", 0x3038);
+    MkSobj* s;
+    if (g_game_info.sky) { obj_create_sobjs(g_game_info.sky); g_game_info.sky->flags.airborne = 1; g_game_info.sky->flags.angular_velocity_enabled = 1; }
+    if (water) {
+        water->flags.airborne = 1; water->flags.angular_velocity_enabled = 1;
+        insert_fgnd_mkobj(water);
+        morph(water, 0, "morph_0", 4, 0);
+        start_sobj_uv_scroll(water, 0, 0.001f, 0, 0, 0);
+    }
+    NEARER(100, 1, 2, 65, 41); NEARER(1000, 40); NEARER(-20, 25, 26, 27); NEARER(-50, 50, 51, 70);
+    if ((s = piece(place(), 60))) s->flags.bit08_0 = 0;
+    initialize_background_danger_zones();
+    for (int i = 0; i < 3; i++) if ((s = piece(place(), i < 2 ? 50 + i : 70))) {
+        BackgroundDangerZone* z = add_background_danger_zone(s->atomic, 1, 1);
+        if (z && i < 2) set_danger_zone_properties(z, 1.5f, 0);
+        if (i == 2) s->flags.bit08_0 = 0;
+    }
+    Ride* r = 0;
+    MkProc* p = _create_mkproc_generic_nostack(0x3022, 0xE, p_ride, sizeof *r, &r);
+    if (p && r) {
+        r->water = water; r->life = water ? water->hdr.instance : 0; r->turn = 0; r->creak = 60; r->splash = 0;
+        for (int i = 0; i < 21; i++) r->swing[i] = i < 18 ? chance(201) - 100 : chance(101) - 50;
+        for (int i = 0; i < 3; i++) { s = piece(place(), 25 + i); r->sails[i] = (i == 0 ? 0.35f : 0) + (s ? s->ang.y : 0); }
+        mk_insert(&p->hdr, &place()->child_list);
+    }
+    air.rains = chance(4) != 0 && !getenv("MKD_DRY");        /* MKD_DRY: for tests */
+    if (air.rains) g_game_info.section->secondary_music_id = 0x7DA0000 | SURROUNDINGS;
+    start_air();
+}
+
 static const struct { const char *file, *art, *name; void (*start)(void); } stages[STAGES] = {
     {"da_cruins.ssf", "DA_CRUINS", "HOUSE OF PEKARA", cruins},
     {"da_canvastraining.ssf", "DA_CANVASTRAINING", "WU SHI ACADEMY", canvastraining},
-    {"da_shangentrance.ssf", "DA_SHANGENTRANCE", "PALACE GROUNDS", shangentrance}};
+    {"da_shangentrance.ssf", "DA_SHANGENTRANCE", "PALACE GROUNDS", shangentrance},
+    {"da_shang_palace.ssf", "DA_SHANG_PALACE", "SHANG TSUNG'S PALACE", shang_palace},
+    {"da_losttomb.ssf", "DA_LOSTTOMB", "LOST TOMB", losttomb},
+    {"da_ship.ssf", "DA_SHIP", "NETHERSHIP", ship}};
 
 int stages_to_choose(void) {
     static int there = -1;
