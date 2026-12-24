@@ -23,6 +23,7 @@ enum { PLAY = 1, LEFT, DRIFTED };
 enum { FINE, OTHER_VERSION, OTHER_FILES };
 
 static int hosting, on, mode, searching, me;
+_Static_assert(ONLINE_FOUND == NET_FOUND, "the same list");
 _Static_assert(2 + sizeof(OnlineRules) + 4 + NET_NAME + ONLINE_KEYS <= NET_HELLO, "room for the answer");
 static OnlineRules rules;
 static uint8_t keys[2][ONLINE_KEYS];     /* each player's own button configuration, which works for them online too */
@@ -46,7 +47,7 @@ static uint32_t get32(const uint8_t** p) { uint32_t v = 0; for (int i = 0; i < 4
 /* ---- before a match ---- */
 /* The names and sizes of the files that a fight is made of: both need the same ones. */
 static SDL_EnumerationResult SDLCALL add_file(void* to, const char* folder, const char* file) {
-    size_t n = strlen(file); SDL_PathInfo info; char path[512]; uint32_t h = 2166136261u;
+    size_t n = strlen(file); SDL_PathInfo info; char path[1536]; uint32_t h = 2166136261u;
     if (n < 4 || (strcmp(file + n - 4, ".ssf") && strcmp(file + n - 4, ".SSF"))) return SDL_ENUM_CONTINUE;
     SDL_snprintf(path, sizeof path, "%s/%s", folder, file);
     if (!SDL_GetPathInfo(path, &info)) return SDL_ENUM_CONTINUE;
@@ -54,7 +55,15 @@ static SDL_EnumerationResult SDLCALL add_file(void* to, const char* folder, cons
     *(uint32_t*)to += (h ^ (uint32_t)info.size) * 16777619u;        /* in any order */
     return SDL_ENUM_CONTINUE;
 }
-static uint32_t files(void) { static uint32_t sum; if (sum == 0) SDL_EnumerateDirectory("data", add_file, &sum); return sum; }
+static uint32_t files(void) {
+    static uint32_t sum;
+    if (sum) return sum;
+    /* the whole path: on an iPhone and an Apple TV, SDL looks for a short one among the app's documents and not where the program is */
+    char* here = SDL_GetCurrentDirectory(); char folder[1024];
+    SDL_snprintf(folder, sizeof folder, "%sdata", here ? here : ""); SDL_free(here);
+    if (!SDL_EnumerateDirectory(folder, add_file, &sum) || sum == 0) fprintf(stderr, "online: cannot list the game's files: %s\n", SDL_GetError());
+    return sum;
+}
 
 static void begin(void) {
     memset(mine, 0, sizeof mine); memset(theirs, 0, sizeof theirs); memset(&count, 0, sizeof count);
@@ -226,7 +235,7 @@ void online_wait(void) {
     if (searching && net_state() == NET_OFF) {
         if (net_ms() - asked > 500) { asked = net_ms(); net_look(); }
         while (net_receive(packet)) {}
-        if (net_join_found(0)) searching = 0;
+        for (int i = 0; i < NET_FOUND && searching; i++) if (net_join_found(i)) searching = 0;
         return;
     }
     int heard = 0;

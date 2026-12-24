@@ -94,7 +94,7 @@ static void put_lines(void) {
         for (int i = 0; i < ONLINE_MODES; i++) line(HOST + i, names[i], helps[i]);
         if (!TARGET_OS_TV) line(INVITED, "JOIN WITH INVITE", "Copy the invite you were sent, then choose this line");
         char who[16], text[24];
-        for (int i = 0; i < 4 && online_found(i, who); i++) { snprintf(text, sizeof text, "JOIN %s", who[0] ? who : "PLAYER"); line(NEAR + i, text, "Join this player on your network"); }
+        for (int i = 0, n = 0; i < ONLINE_FOUND && n < 4; i++) if (online_found(i, who)) { n++; snprintf(text, sizeof text, "JOIN %s", who[0] ? who : "PLAYER"); line(NEAR + i, text, "Join this player on your network"); }
         int t = tailnet_state();
         if (t != TAILNET_NONE) line(TAILNET, t == TAILNET_ON ? "TAILSCALE SIGN OUT" : "TAILSCALE SIGN IN",
             t == TAILNET_ON ? "Connected. Players on your Tailscale network can join you" : t == TAILNET_STARTING ? "Connecting to Tailscale" : t == TAILNET_ASKING ? "Sign in in your browser. Choose this line to open it again"
@@ -133,8 +133,13 @@ void lobby_step(void) {
     }
     if (online_said()) note = online_said();
     if (!online_busy()) online_look();
-    int had = online_busy() ? lines : 0;
+    int had = lines, on = lit >= 1 && lit <= lines ? does[lit - 1] : -1, to = 1;
     put_lines();
-    if (!online_busy()) had = lines;
-    if (online_busy() != was_busy || lit > lines || lines != had) { was_busy = online_busy(); const char* n = note; online_page_light(0); lit = *at = 1; note = n; put_lines(); }
+    if (online_busy() == was_busy && had && !(was_busy && lines != had)) {         /* players come and go in the list: what was lit stays lit, or else the line above it */
+        if (on < 0 || (lit <= lines && does[lit - 1] == on)) return;
+        to = lit - 1 > lines ? lines : lit > 1 ? lit - 1 : 1;
+        for (int i = 0; i < lines; i++) if (does[i] == on) to = i + 1;
+    }
+    was_busy = online_busy();
+    const char* n = note; online_page_light(to - 1); lit = *at = to; note = n; put_lines();
 }

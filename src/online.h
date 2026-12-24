@@ -1,7 +1,7 @@
 #ifndef MKD_ONLINE_H
 #define MKD_ONLINE_H
 /* Two players' games as one, over net.h. */
-enum { ONLINE_KEYS = 16 };
+enum { ONLINE_KEYS = 16, ONLINE_FOUND = 8 };
 enum { ONLINE_VERSUS, ONLINE_PUZZLE, ONLINE_CHESS, ONLINE_MODES };
 int online_host(int mode, const char* name);            /* 0: not possible, online_said() tells why */
 int online_join(const char* invite, const char* name);  /* an invite, or 0 for the first one found on the local network, once there is one */
@@ -13,7 +13,7 @@ int online_busy(void);          /* also while one waits for the other */
 void online_wait(void);         /* once per picture while online_busy and not online_on */
 int online_step(unsigned int buttons);      /* with what the player here holds; 0: no tick now, the other one is behind */
 void online_look(void);         /* once per tick while a list of who hosts on the local network is shown */
-int online_found(int i, char name[16]);     /* 0: no more */
+int online_found(int i, char name[16]);     /* i below ONLINE_FOUND; 0: nobody */
 int online_join_found(int i, const char* name);
 int online_join_copied(const char* name);   /* with the invite that was copied last, in any program */
 enum { REACH_ASKING, REACH_ALL, REACH_BY_HAND, REACH_NEAR, REACH_TAILNET };

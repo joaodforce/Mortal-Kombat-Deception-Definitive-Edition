@@ -16,6 +16,7 @@
 extern "C" {
 #include "game/game_info.h"
 #include "scene.h"
+#include "online.h"
 extern int screen_width, screen_height;
 int native_cell_open(int slot);
 void native_poly_corner(ScreenPoly* p, ScreenMatrixStack* of, int i, float* x, float* y);
@@ -423,7 +424,7 @@ int pointer_page(float* x, float* y, int* click, int* back) {
     on_page.moved = on_page.click = on_page.back = 0;
     return moved;
 }
-int pointer_at(float* x, float* y) { *x = mouse.x; *y = mouse.y; int m = nudged; nudged = false; return m; }
+int pointer_at(float* x, float* y) { if (online_on()) nudged = false; *x = mouse.x; *y = mouse.y; int m = nudged; nudged = false; return m; }
 
 static unsigned int part_click(void) {
     float x = mouse.x * screen_width, y = (1 - mouse.y) * screen_height;
@@ -466,6 +467,7 @@ int pointer_wraps(int direction) {
 
 /* From the menus' own reading of a controller, once a step and only while they listen. */
 extern "C" void native_pointer(ScreenMgr* mgr, int port, int user) {
+    if (online_on()) { moved = pressed = false; settle = turned_ticks = 0; return; }       /* only buttons reach the other player's game */
     if (port != pointer_pad() || !screen_open()) return;
     asked = true;
     if (!moved && !pressed && settle == 0 && turned_ticks == 0) return;
