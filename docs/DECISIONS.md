@@ -149,6 +149,7 @@ We ran the same fights on a Mac and on a Windows 10 PC with a GeForce GTX 960, a
 - **The remote** counts as a very small controller. It helps player 1 through the menus and never takes a player's place. See "Controls".
 
 ## iPhone and iPad
+
 The same program as on the Apple TV, built by `ios/build.sh` for iOS 17 and later. The picture has the screen's own shape, with at most 1440 lines, as more would only cost battery. A screen with 120 pictures a second still gets 60, because the game moves 60 times a second. An iPad can be held upright; the picture is then above the buttons.
 
 `src/touch.c` turns fingers into the original controller's buttons, and `src/touchart.c` draws the signs with the system's fonts:
@@ -545,9 +546,9 @@ If the router does not open the port, the game asks a public STUN server (Google
 ## What is missing
 
 - **Windows:** `setup.py` and `build.sh` run on Windows and make the same game files as on a Mac. With Vulkan, about 1 in 50 test pictures was saved empty; we have not seen this in play, but have not found the cause either.
-- **Online:** tried between two computers on one network and with a line made worse on purpose, not yet over the real internet, on an Apple TV or by hand. The router's port was only opened on a made-up router, and the built-in Tailscale has only met a made-up Tailscale network. Both players need files from the same discs.
+- **Online:** played on one network, between computers and from an iPhone, and tested with a line made worse on purpose. Not tried yet over the real internet or on an Apple TV. The router's port was only opened on a made-up router, and the built-in Tailscale has only met a made-up Tailscale network. Both players need files from the same discs.
 - **Konquest:** compared with the PS2 version side by side in one or two spots of each realm, by day. Nights, the insides of houses and the rest of the realms were not.
-- **Apple TV remote:** tested only with a made-up one, not yet by hand.
+- **iPad:** tested only in Apple's simulator. On the iPhone, frame rate, heat and HDR have not been measured.
 - **Options:** screen brightness can be changed but does nothing.
 - **Sky Temple:** the wet floor does not reflect the fighters or their weapons yet.
 - **Compared with the PS2 version:** the PS2's 24 fighters in their first outfit, eight drawn weapons, all 22 arenas from the starting view, the falling cliff's timing, and sound. Music, the announcer and the effects we could find in both recordings are within half a decibel. Not compared yet: second outfits, and arenas from other angles.

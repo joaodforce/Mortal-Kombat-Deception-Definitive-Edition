@@ -10,7 +10,7 @@ Arcade mode, from the main menu up the opponent tower to the ending and credits,
 
 Konquest can be played from the first lesson to the ending, with its realms, quests, training, chests and krypt keys. It is new and has mostly been played by an automatic test, so expect rough edges. It needs a player profile: the first start offers to create one. Press Change style in the main menu to choose another, and set the one to start with under Profiles, View Profile.
 
-MK ONLINE in the main menu lets two players fight, or play Chess Kombat or Puzzle Kombat, straight from one computer to the other. There is no server. Whoever hosts gets an invite to send to the other player; on the same network, the host simply appears in the list. Both need the same version of the game, made from the same discs. Over the internet, the host's router has to let the game in. The game asks it to, and if that fails, either forward UDP port 26004 to the host's computer, or choose TAILSCALE SIGN IN on both computers. For that you need a free [Tailscale](https://tailscale.com) account, and the other player has to be on your Tailscale network. You don't need to install Tailscale. Only play with people you trust. [How it works](docs/DECISIONS.md#playing-online).
+MK ONLINE in the main menu lets two players fight, or play Chess Kombat or Puzzle Kombat, straight from one computer to the other. There is no server. Whoever hosts gets an invite to send to the other player; on the same network, the host simply appears in the list. Both need the same version of the game, made from the same discs. Over the internet, the host's router has to let the game in. The game asks it to, and if that fails, either forward UDP port 26004 to the host's computer, or choose TAILSCALE SIGN IN on both computers. For that you need a free [Tailscale](https://tailscale.com) account, and the other player has to be on your Tailscale network. You don't need to install Tailscale. **Playing over the internet, with or without Tailscale, has not been tried yet**; so far matches were only played on one network. Only play with people you trust. [How it works](docs/DECISIONS.md#playing-online).
 
 It runs on Macs with Apple silicon and on 64-bit Windows 10 and 11. Windows is new: the game itself is tested there, but setup and building on Windows are not yet.
 
@@ -102,9 +102,10 @@ Use your own team's ten letters and digits, and your Apple TV's name. With a pai
 
 Put the game in the top row of the home screen and move up from its icon: shortcuts there open Arcade, Versus, Konquest, Chess, Puzzle Kombat or the Krypt directly. Konquest asks which profile to use if none is loaded. Top Shelf in Game Options, Gameplay turns them off.
 
-You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. It is also enough for Puzzle Kombat: the sides of the ring move and drop the pieces, a click turns them, Back uses the super move and Play/Pause pauses. We have only tested this with a made-up remote so far.
+You need a game controller to fight. The remote works in the menus: move a finger on it to go through the options, click to choose, and press Back to go back. It is also enough for Puzzle Kombat: the sides of the ring move and drop the pieces, a click turns them, Back uses the super move and Play/Pause pauses.
 
 ## iPhone and iPad
+
 This works like the Apple TV: setup with both discs, Xcode and an Apple developer account. Connect the iPhone or iPad to the Mac, unlock it and trust the Mac.
 
 ```sh
@@ -112,19 +113,20 @@ brew install xcodegen
 MKD_REGISTER=1 MKD_TEAM=ABCDE12345 ios/build.sh "Name of the iPhone"
 ```
 
-Without a controller there are buttons on the screen. In the menus, tap what you want, also the profile at the bottom of the main menu to change it; a stroke up or down goes through a list. In Konquest, drag in the middle of the screen to look round, touch RUN to start or stop running, tap the compass for the map, and tap the calendar to meditate. The buttons go away while a controller is connected. So far this has only been tested in Apple's simulator. [How the buttons work](docs/DECISIONS.md#iphone-and-ipad).
+Without a controller there are buttons on the screen. In the menus, tap what you want, also the profile at the bottom of the main menu to change it; a stroke up or down goes through a list. In Konquest, drag in the middle of the screen to look round, touch RUN to start or stop running, tap the compass for the map, and tap the calendar to meditate. The buttons go away while a controller is connected. It has been played on an iPhone; on an iPad only in Apple's simulator. [How the buttons work](docs/DECISIONS.md#iphone-and-ipad).
 
 ## Sharing saves through iCloud
 
-With a paid Apple developer account, the Mac and the Apple TV can share player profiles, with their koins, unlocks and Konquest. On the Mac this puts a signed app into the Applications folder in your home:
+With a paid Apple developer account, the Mac, the Apple TV, the iPhone and the iPad can share player profiles, with their koins, unlocks and Konquest. On the Mac this puts a signed app into the Applications folder in your home:
 
 ```sh
 brew install xcodegen
 MKD_TEAM=ABCDE12345 mac-app/build.sh
 MKD_ICLOUD=1 MKD_TEAM=ABCDE12345 apple-tv/build.sh "Living Room"
+MKD_ICLOUD=1 MKD_TEAM=ABCDE12345 ios/build.sh "Name of the iPhone"
 ```
 
-Play with that app from then on. It contains files from your discs, so do not share it. Both devices must use the same Apple account. Options stay separate on each device. [How profiles are joined](docs/DECISIONS.md#sharing-saves).
+Play with that app from then on. It contains files from your discs, so do not share it. All devices must use the same Apple account. Options stay separate on each device. [How profiles are joined](docs/DECISIONS.md#sharing-saves).
 
 ## Controls
 
