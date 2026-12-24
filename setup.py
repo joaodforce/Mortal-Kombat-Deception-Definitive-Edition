@@ -5,7 +5,7 @@
 
 The GameCube disc is enough to play. With the PS2 disc too, models, pictures, sounds and scripts come from that one,
 and only Goro and Shao Kahn, who are not on it, from the GameCube's. The PS2 disc of Mortal Kombat: Deadly Alliance adds
-its Test Your Might and Test Your Sight to the main menu, and fourteen stages to the arena choice.
+its Test Your Might and Test Your Sight to the main menu, and fifteen stages to the arena choice.
 GAME is your own copy of the USA disc: a disc image (.iso, .gcm, .ciso, .rvz for the GameCube, .iso for the PS2) or an
 archive (.7z, .zip) with one inside. Nothing is changed in either file.
 
@@ -241,7 +241,7 @@ def main():
             from_ps2(disc_image(a.ps2, ('.iso',), folder), folder, bosses)
         else: files_from_gamecube(image, folder)
         if a.deadly_alliance:
-            say('reading Test Your Might, Test Your Sight and fourteen stages from the Deadly Alliance disc')
+            say('reading Test Your Might, Test Your Sight and fifteen stages from the Deadly Alliance disc')
             for f in os.listdir(folder):
                 if f.startswith('disc.'): os.remove(os.path.join(folder, f))
             run(sys.executable, 'tools/deadly_alliance.py', disc_image(a.deadly_alliance, ('.iso',), folder), stdout=subprocess.DEVNULL)

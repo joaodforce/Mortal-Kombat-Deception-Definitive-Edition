@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Takes Test Your Might, Test Your Sight and fourteen stages from your own Deadly Alliance disc (USA, PlayStation 2), for the main menu's
+"""Takes Test Your Might, Test Your Sight and fifteen stages from your own Deadly Alliance disc (USA, PlayStation 2), for the main menu's
 minigames and the arena choice.
    deadly_alliance.py <disc image, .iso>
 Writes data/tymight.ssf and data/tysight.ssf (the rooms, what stands in them, the crowd's and the fighters' animations) and
@@ -123,7 +123,8 @@ STAGES = [
          models=['BACKGROUND', 'TORNADO', 'TORNADO_FOOT', 'SKY', 'SAND_0', 'SAND_1', 'SAND_2', 'SAND_3', 'FACE', 'DEVIL_LOW', 'DEVIL_TOP'],
          morphs=[(12, 0x35F740), (7, 0x35E100), (3, 0x35E090), (1, 0x35E0B0), (3, 0x35E0C0), (1, 0x35E0E0), (1, 0x35E0F0)]),
     dict(file='da_molochlair.ssf', row=24, sounds=[(96, 0), (96, 2), (96, 1), (15, 0)], models=['BACKGROUND'], pictures=['SHARDS', 'BONES'], air={'DUST': 0x73}, flames=1, back=(104, 94, 79, 255), fog=(43.35, 35.7, 28.05, 255, 1, -35, 1),
-         statues=[(61, 4, -4, 1, 3.76), (62, -4, -4, 1, 3.76), (63, -4, 4, 1, 3.76), (64, 4, 4, 1, 3.76)])]
+         statues=[(61, 4, -4, 1, 3.76), (62, -4, -4, 1, 3.76), (63, -4, 4, 1, 3.76), (64, 4, 4, 1, 3.76)]),
+    dict(file='da_portal.ssf', row=10, sounds=[(85, 0), (85, 1), (85, 2), (19, 1), (19, 8), (19, 9)], models=['BACKGROUND', 'BOLT', 'WOOD'], books=['LIGHTNING'], pictures=['VAPOR', 'SCRAPS', 'EMBER'])]
 for stage in STAGES: stage['from'] = stage['file'][3:]
 
 class Script:                                       # Deception's compiled scripts: tables whose columns have kinds
@@ -255,6 +256,6 @@ def main():
     for name, wanted in (('tymight', [(98, i) for i in range(52)] + [(1, 40), (1, 41), (66, 201)]), ('tysight', [(99, i) for i in range(14)] + [(1, 45), (1, 46), (1, 47), (1, 48), (66, 201)]),
                          *((stage['file'][:-4], stage['sounds']) for stage in STAGES)):
         open(R + f'data/sound/{name}.bank', 'wb').write(sounds(assets, wanted))
-    print('Deadly Alliance: Test Your Might, Test Your Sight and fourteen stages are in')
+    print('Deadly Alliance: Test Your Might, Test Your Sight and fifteen stages are in')
 
 if __name__ == '__main__': main()

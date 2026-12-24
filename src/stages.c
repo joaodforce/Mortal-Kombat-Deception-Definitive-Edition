@@ -9,6 +9,7 @@
 #include "runtime/mk_cmdscript.h"
 #include "runtime/mk_obj.h"
 #include "runtime/mk_pdata.h"
+#include "runtime/mk_pebble.h"
 #include "runtime/mk_proc.h"
 #include "runtime/mk_struct.h"
 #include "runtime/asset.h"
@@ -90,7 +91,7 @@ typedef struct Stone { int age; float x, y, z; int frame; } Stone;
 typedef struct Splash { int age; float at[3], speed[3]; int frame; float bright; } Splash;
 typedef struct Soul { int here; float away, in, up, angle, age; } Soul;
 typedef struct Mote { int kind, age; float at[3], v[3]; float size; int turn, count; } Mote;     /* smoke, spray, splinters and dust */
-enum { SMOKE = 1, SPRAY, SHARD, DUST, ICE, POWDER, FALLS, MIST, FUMES, JET, ROCK, BURST, BLOB, ACID, SPLAT, FIZZ, CLOUD, CASCADE, FOAM, SAND, PUFF, BONE, MOTE_KINDS };
+enum { SMOKE = 1, SPRAY, SHARD, DUST, ICE, POWDER, FALLS, MIST, FUMES, JET, ROCK, BURST, BLOB, ACID, SPLAT, FIZZ, CLOUD, CASCADE, FOAM, SAND, PUFF, BONE, VAPOR, SCRAP, EMBER, MOTE_KINDS };
 typedef struct Flyer { int here, orbits; float age, at[3], v[3], trail[TRAIL][3]; } Flyer;
 typedef struct Drop { int age, fill; float at[3]; } Drop;
 typedef struct Ring { int age; float at[3]; } Ring;
@@ -99,8 +100,8 @@ static struct {
     MkProc* proc; unsigned int life;
     int palace, rains, torches, spray; float wind[3]; int wind_age, wind_next, calls;
     int snows, lava, bubbles, thrown, splashed;
-    RwTexture *drop, *splash, *smoke, *spray_picture, *shards, *dust, *flake, *melt, *ice, *rock, *burst, *blob, *acid, *splat, *fizz, *cloud, *cascade, *foam, *sand, *puff, *bones;
-    int clouds, cloud_rate, cloud_wait; float cloud_z; int cascades, sands, puffs;
+    RwTexture *drop, *splash, *smoke, *spray_picture, *shards, *dust, *flake, *melt, *ice, *rock, *burst, *blob, *acid, *splat, *fizz, *cloud, *cascade, *foam, *sand, *puff, *bones, *vapor, *scraps, *ember;
+    int clouds, cloud_rate, cloud_wait; float cloud_z; int cascades, sands, puffs; int portal, vapors, vapor_wait; float vapor_x;
     Drop flakes[FLAKES]; float drift[FLAKES][3]; Ring melting[MELTING]; Vent vents[3];
     int spits, stream; float spit[3];       /* the head in the Acid Bath that spits, for how long yet, and which way */
     int burnt[2];
@@ -318,6 +319,8 @@ static void into_lava(const Mote* m) {
 }
 
 /* Clouds that stream over the Dragonfly, the waterfalls of Lung Hai, the sand of the Drum Arena and what its great drum throws up. */
+static const float portal_lamps[8][2] = {{8.63f, -12.12f}, {12.19f, -8.46f}, {12.19f, 8.46f}, {8.63f, 12.12f}, {-8.63f, 12.12f}, {-12.19f, 8.46f}, {-12.19f, -8.46f}, {-8.63f, -12.12f}};
+static int shown(const MkSobj* s);
 static void surroundings(void) {
     Mote* m;
     if (air.clouds) {
@@ -333,13 +336,26 @@ static void surroundings(void) {
         if ((m = mote(FOAM, 19.5f + part() * 1.5f, -1.5f + part() * 0.5f, 14.5f * side + part() - 0.5f, v * sinf(a), 0.03f + part() * 0.04f, v * cosf(a)))) m->turn = 0;
     }
     if (air.sands && chance(4) == 0) if ((m = mote(SAND, 10, part() * 0.5f, -4 + part() * 20 - 10, -0.09f - part() * 0.03f, 0.001f, 0.03f + part() * 0.02f))) m->size = 1.5f;
+    if (air.portal) {
+        if (air.vapors > 0) {
+            air.vapors--;
+            for (int i = 0; i < 3; i++) mote(VAPOR, air.vapor_x - 1 + part() * 2, 0.5f + part(), 30, part() * 0.002f - 0.001f, 0, -0.3f - part() * 0.2f);
+        } else if (--air.vapor_wait <= 0) { air.vapors = 5 + chance(3); air.vapor_wait = 10 + chance(10); air.vapor_x = part() * 30 - 15; }
+        int scraps = 0;
+        for (int i = 0; i < MOTES; i++) scraps += air.motes[i].kind == SCRAP;
+        for (int i = 0; i < 10 && scraps < 500; i++, scraps++) {
+            float away = 25 + part() * 100, a = part() * 6.2831853f;
+            mote(SCRAP, away * cosf(a), away * sinf(a), 100 - part() * 250, 0, 0, -0.5f - part() * 0.5f);
+        }
+        for (int i = 0; i < 8; i++) if (chance(10) == 0 && shown(piece(place(), 4 + i))) mote(EMBER, portal_lamps[i][0], 1.5f, portal_lamps[i][1], 0, 0, -0.01f - part() * 0.05f);
+    }
     if (air.puffs > 0) { air.puffs--; for (int i = 0; i < 2; i++) if ((m = mote(PUFF, -14 + part() * 0.4f - 0.2f, 1.95f, 0.18f + part() * 1.2f - 0.6f, part() * 0.02f - 0.01f, part() * 0.03f, part() * 0.02f - 0.01f))) m->size = 0.25f; }
 }
 
 static const float torches[8][4] = {{-5.427f, 1.731f, -14.036f, 0.25f}, {-8.027f, 1.731f, -19.535f, 0.25f}, {-5.383f, 6.846f, -26.259f, 0.5f}, {-2.337f, 2.941f, -21.293f, 0.25f},
     {5.5f, 1.731f, -14.036f, 0.25f}, {8.05f, 1.731f, -19.535f, 0.25f}, {5.65f, 6.846f, -26.259f, 0.5f}, {2.25f, 2.941f, -21.293f, 0.25f}};
 static void motes(void) {
-    static const int lives[MOTE_KINDS] = {0, 200, 180, 180, 120, 900, 60, 500, 300, 360, 40, 900, 50, 40, 150, 340, 60, 200, 200, 50, 300, 50, 180};
+    static const int lives[MOTE_KINDS] = {0, 200, 180, 180, 120, 900, 60, 500, 300, 360, 40, 900, 50, 40, 150, 340, 60, 200, 200, 50, 300, 50, 180, 180, 700, 60};
     if (air.torches) {
         if (air.wind_age++ >= air.wind_next) {      /* the draught there */
             float more = part() * 0.002f;
@@ -360,6 +376,7 @@ static void motes(void) {
         if (m->kind == SPRAY) { m->v[1] -= 0.006f; m->v[0] -= 0.005f; }
         if (m->kind == CASCADE) { m->v[1] -= 0.003f; if (m->at[1] < -10) { m->kind = 0; continue; } }
         if (m->kind == FOAM) m->v[1] -= 0.003f;
+        if (m->kind == SCRAP && m->at[2] <= -200) { m->kind = 0; continue; }
         if (m->kind == SAND && m->at[0] < -20) { m->kind = 0; continue; }
         if (m->kind == SHARD || m->kind == BONE) {
             m->v[0] *= 0.99f; m->v[1] -= 0.003f; m->v[2] *= 0.99f;
@@ -406,9 +423,9 @@ static void start_air(void) {
     air.drop = load_named_tga_from_slot(ART, "DROP"); air.splash = load_named_tga_from_slot(ART, "SPLASH"); air.smoke = load_named_tga_from_slot(ART, "SMOKE");
     air.spray_picture = load_named_tga_from_slot(ART, "SPRAY"); air.shards = load_named_tga_from_slot(ART, "SHARDS"); air.dust = load_named_tga_from_slot(ART, "DUST");
     struct { RwTexture** to; const char* name; } more[] = {{&air.flake, "SNOW"}, {&air.melt, "MELT"}, {&air.ice, "ICE"}, {&air.rock, "ROCK"}, {&air.burst, "BURST"}, {&air.blob, "BLOB"}, {&air.acid, "ACID"}, {&air.splat, "SPLAT"}, {&air.fizz, "FIZZ"},
-        {&air.cloud, "CLOUD"}, {&air.cascade, "WATERFALL"}, {&air.foam, "FOAM"}, {&air.sand, "SAND"}, {&air.puff, "PUFF"}, {&air.bones, "BONES"}};
-    for (int i = 0; i < 15; i++) *more[i].to = load_named_tga_from_slot(ART, more[i].name);
-    for (int i = 0; i < 1500; i++) { if (air.souls) souls(); if (air.hails && i < 100 && camera_obj) hail(); if (air.rains && i < 60 && camera_obj) rain(); if (air.torches && i < 200) motes(); if (air.snows && camera_obj && i < 500) { snow(); mist(); motes(); } if ((air.clouds || air.cascades || air.sands) && i < 300) { surroundings(); motes(); } if (air.lava && camera_obj && i < 360) { void* quiet = bank; bank = 0; lava(); motes(); bank = quiet; } if (air.palace && camera_obj) { air.calls = 99; flyers(); } }
+        {&air.cloud, "CLOUD"}, {&air.cascade, "WATERFALL"}, {&air.foam, "FOAM"}, {&air.sand, "SAND"}, {&air.puff, "PUFF"}, {&air.bones, "BONES"}, {&air.vapor, "VAPOR"}, {&air.scraps, "SCRAPS"}, {&air.ember, "EMBER"}};
+    for (int i = 0; i < 18; i++) *more[i].to = load_named_tga_from_slot(ART, more[i].name);
+    for (int i = 0; i < 1500; i++) { if (air.souls) souls(); if (air.hails && i < 100 && camera_obj) hail(); if (air.rains && i < 60 && camera_obj) rain(); if (air.torches && i < 200) motes(); if (air.snows && camera_obj && i < 500) { snow(); mist(); motes(); } if (((air.clouds || air.cascades || air.sands) && i < 300) || (air.portal && i < 600)) { surroundings(); motes(); } if (air.lava && camera_obj && i < 360) { void* quiet = bank; bank = 0; lava(); motes(); bank = quiet; } if (air.palace && camera_obj) { air.calls = 99; flyers(); } }
     air.calls = 0;        /* as if it had been so for a while */
 }
 
@@ -468,6 +485,9 @@ static void draw_motes(void) {
         case FOAM: frame(air.foam, least(5, t / 8), 42, 64, m->at, 1.3f + t / 50, 200, 200, 200, 255 * (1 - t / 51)); break;
         case SAND: if (air.sand) dot(air.sand, m->at, m->size, whole, (unsigned char[]){255, 255, 255, least(100, t)}); break;
         case PUFF: if (air.puff) dot(air.puff, m->at, m->size * (1 + t / 12), whole, (unsigned char[]){190, 170, 150, (int)(110 * (1 - t / 51))}); break;
+        case VAPOR: if (air.vapor) dot(air.vapor, m->at, 1.5f, whole, (unsigned char[]){150, 180, 200, (int)(200 * fminf(1, fminf(t / 21, (181 - t) / 21)))}); break;
+        case SCRAP: frame(air.scraps, (m->turn + m->age) / 3 % 16, 16, 16, m->at, 3, 255, 255, 255, 255); break;
+        case EMBER: if (air.ember) dot(air.ember, m->at, 1.5f * (1 - t / 61), whole, (unsigned char[]){255, 255, 255, (int)(255 * (1 - t / 61))}); break;
         case BONE: frame(air.bones, m->turn / 2 % 12, 64, 85, m->at, m->size, 200, 200, 180, 255 * (1 - t / 181)); break;
         case DUST: if (air.dust) dot(air.dust, m->at, m->size * (1 + t / 60), whole, (unsigned char[]){142, 135, 130, (int)(128 * (1 - t / 121))}); break;
         }
@@ -1402,6 +1422,91 @@ static void molochlair(void) {
     start_air();
 }
 
+/* Portal, not Deception's own of that name: a platform with eight lamps and a great head, in the stream of a portal. Broken wood and scraps fly by,
+   a boat rocks behind, and lightning strikes in two places, near and far. */
+extern void native_lamp_color(int lamp, float red, float green, float blue);      /* arena.c */
+extern RwMatrix* RwMatrixRotate(RwMatrix* m, const RwV3d* axis, float degrees, int how);
+extern RwMatrix* RwMatrixTranslate(RwMatrix* m, const RwV3d* by, int how);
+enum { WOOD = 20 };
+typedef struct Drift { MkHdr hdr; PebbleData* wood; unsigned int life; float turn[WOOD], speed[WOOD]; int a, b, c, d; } Drift;
+static float p_drift(void) {
+    static const RwV3d axis = {1, 0, 1};
+    Drift* f = (Drift*)apdata;
+    PebbleData* wood = f ? MK_HDR_LIVE(f->wood, f->life) : 0;
+    const float round = 6.2831853f;
+    MkSobj* s;
+    if (f == 0) return -1;
+    for (int i = 0; wood && i < WOOD; i++) {
+        RwMatrix* m = &wood->pebbles[i].matrix;
+        if (m->pos.z < -250) m->pos.z = 60;
+        RwMatrixRotate(m, &axis, f->turn[i], 1);
+        m->pos.z += f->speed[i];
+    }
+    f->a = (f->a + 1) % 580; f->b = (f->b + 1) % 820;       /* the head and its glow */
+    for (int i = 2; i < 4; i++) if ((s = piece(place(), i))) { s->flags.pos_enabled = 1; s->pos.y = 20 + 3 * sinf(round * f->a / 580); s->pos.z = 5 * sinf(round * f->b / 820); }
+    f->c = (f->c + 1) % 240; f->d = (f->d + 1) % 360;       /* the boat */
+    if ((s = piece(place(), 1))) {
+        float a = round * f->c / 240;
+        s->pos.y = -6.89f + 0.5f * sinf(a); s->ang.x = 0.1309f * sinf(a + 0.5236f); s->ang.z = 0.0655f * sinf(round * f->d / 360);
+    }
+    return 1;
+}
+typedef struct Bolt { MkHdr hdr; MkObj* o; unsigned int life; AniTextureControl* a; int step; float wide, z, deep; } Bolt;
+static float p_bolt(void) {
+    Bolt* b = (Bolt*)apdata;
+    MkObj* o = b ? MK_HDR_LIVE(b->o, b->life) : 0;
+    if (o == 0) return -1;
+    int n = b->step++ % 5, bright = n == 1 || n == 3;
+    if (b->step == 1) return chance(300);       /* the first one some time after the start */
+    if (n == 1) { set_ani_texture_framerate(b->a, 0.25f); set_ani_texture_frame(b->a, 0); unhide_obj(o); play(SURROUNDINGS_1 + chance(2), 0.4f); }
+    if (n == 0) {
+        o->pos.value.x = (part() * 2 - 1) * b->wide; o->pos.value.z = b->z + (part() * 2 - 1) * b->deep; o->ang.z = (part() * 2 - 1) * 0.785f;
+        hide_obj(o);
+        return 300 + chance(300);
+    }
+    for (int lamp = 0x2005; lamp <= 0x2007; lamp += 2) { if (bright) native_lamp_color(lamp, 1, 1, 1); else native_lamp_color(lamp, 0.41f, 0.57f, 0.74f); }
+    return n == 3 ? 4 : n == 4 ? 1 : 8;
+}
+static void portal(void) {
+    static const Wall walls[8] = {{4, -0.58f, 0.81f, 0.5f}, {5, -0.82f, 0.57f, 0.5f}, {6, -0.82f, -0.57f, 0.5f}, {7, -0.58f, -0.81f, 0.5f}, {8, 0.58f, -0.81f, 0.5f}, {9, 0.82f, -0.57f, 0.5f}, {10, 0.82f, 0.57f, 0.5f}, {11, 0.58f, 0.81f, 0.5f}};
+    static const float strikes[2][3] = {{150, -200, 100}, {50, -550, 300}};      /* how far to the sides, how far off, and give or take */
+    MkSobj* s;
+    MkObj* o;
+    Drift* f = every_tick(p_drift, sizeof *f);
+    NEARER(100, 0x19); NEARER(90, 0x32); NEARER(600, 0xC); NEARER(1000, 0x3C); NEARER(2000, 0x1E);
+    start_sobj_uv_scroll(place(), 0xC, 0, 0.002f, 0, 0); start_sobj_uv_scroll(place(), 0x14, -0.004f, 0, 0, 0);
+    if ((s = piece(place(), 0x3C))) { s->flags.pos_enabled = 1; s->pos = (Vec){0, 0, 0}; start_sobj_uv_scroll(place(), 0x3C, -0.004f, -0.002f, -0.002f, -0.001f); }
+    for (int i = 0; i < 8; i++) if ((s = piece(place(), 4 + i))) {
+        s->flags.pos_enabled = 1; s->pos = (Vec){portal_lamps[i][0], 1.5f, portal_lamps[i][1]};
+        s->flags.bit09_5 = 1; s->flags.bit09_7 = 1;         /* faces the camera */
+    }
+    if ((s = piece(place(), 1))) { s->flags.pos_enabled = 1; s->flags.ang_enabled = 1; s->pos = (Vec){0, -6.89f, 106}; s->ang.y = -2.72f; }
+    hide_walls(walls, 8);
+    if (g_game_info.wall_hider) g_game_info.wall_hider->hide_distance = 100;
+    for (int i = 0; i < 2; i++) {
+        if ((o = ghost("BOLT", 0, 0, strikes[i][1], 0)) == 0) continue;
+        s = only(o);
+        AniTextureControl* a = s ? replace_sobj_texture_with_named_wiff(s, ART, "LIGHTNING", "lightning01") : 0;
+        o->pos.value.x = (part() * 2 - 1) * strikes[i][0]; o->pos.value.z += (part() * 2 - 1) * strikes[i][2];
+        hide_obj(o);
+        Bolt* b = a ? every_tick(p_bolt, sizeof *b) : 0;
+        if (b) { b->o = o; b->life = o->hdr.instance; b->a = a; b->wide = strikes[i][0]; b->z = strikes[i][1]; b->deep = strikes[i][2]; }
+    }
+    if (f && (o = ghost("WOOD", 0, 0, 60, 0)) && (s = only(o)) && (f->wood = create_pebble_userdata(s, WOOD, 0))) {
+        f->life = f->wood->hdr.instance;
+        s->flags.bit09_4 = 1;
+        for (int i = 0; i < WOOD; i++) {
+            RwMatrix* m = &f->wood->pebbles[i].matrix;
+            RwV3d axis = {part() * 3.1416f - 1.5708f, part() * 6.28319f, part() * 1.5708f}, at = {part() * 50 - 25, 2.5f + part() * 25, -130 * part()};
+            RwMatrixRotate(m, &axis, part() * 180 - 90, 0);
+            RwMatrixTranslate(m, &at, 2);
+            f->turn[i] = 1 + part() * 15; f->speed[i] = -0.5f - part();
+        }
+    }
+    g_game_info.section->secondary_music_id = 0x7DA0000 | SURROUNDINGS;
+    air.portal = 1; start_air();
+}
+
 static const struct { const char *file, *art, *name; void (*start)(void); } stages[STAGES] = {
     {"da_cruins.ssf", "DA_CRUINS", "HOUSE OF PEKARA", cruins},
     {"da_canvastraining.ssf", "DA_CANVASTRAINING", "WU SHI ACADEMY", canvastraining},
@@ -1416,7 +1521,8 @@ static const struct { const char *file, *art, *name; void (*start)(void); } stag
     {"da_drum_arena.ssf", "DA_DRUM_ARENA", "DRUM ARENA", drum_arena},
     {"da_sb_center.ssf", "DA_SB_CENTER", "LUNG HAI TEMPLE", sb_center},
     {"da_temple.ssf", "DA_TEMPLE", "SARNA RUINS", temple},
-    {"da_molochlair.ssf", "DA_MOLOCHLAIR", "MOLOCH'S LAIR", molochlair}};
+    {"da_molochlair.ssf", "DA_MOLOCHLAIR", "MOLOCH'S LAIR", molochlair},
+    {"da_portal.ssf", "DA_PORTAL", "DEADLY ALLIANCE PORTAL", portal}};        /* Deception has a Portal of its own */
 
 int stages_to_choose(void) {
     static int there = -1;
