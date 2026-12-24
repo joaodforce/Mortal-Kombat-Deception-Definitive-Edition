@@ -201,6 +201,10 @@ In 16 of the 22 arenas, the lamps that light the fighters turn with the camera, 
 
 Some capes, veils, straps and fringes are marked in the model file as see-through. They are drawn after everything solid, lowest number first, and mixed with what is behind them by the alpha in their picture. As on the PS2, this takes two passes: first the sides that face away from the camera, from the lowest number up, then the sides that face it, from the highest down.
 
+These parts fill in the depth as well, so see-through scenery behind them must be drawn first, or it goes missing there. In Deadly Alliance's Palace Grounds, whose far background is see-through, the lights on Kabal's back left a grey cone. Each fighter's parts now wait for the scenery behind that fighter.
+
+Some of their pictures move by themselves, at the speed in the model file. That makes the lights on Kabal's back go on and off, and Smoke's smoke drift. The place of the picture is worked out from the game's clock, so nothing is added to what online play compares.
+
 Fighters' scripts also give some pieces a small depth bonus, so that a layer lying just behind another can still win. Mileena's skirt depends on it: its dark layer is 5 mm behind the bright one. A bonus of -0.05 is worth 0.001 of the PS2's depth range, which we measured there and convert to ours.
 
 ## Highlights brighter than full

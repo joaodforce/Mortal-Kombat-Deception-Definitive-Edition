@@ -26,7 +26,7 @@ typedef struct VertexFrame {
 
 typedef struct SceneryFrame { float view_projection[4][4], world[4][4], color[4], ambient[4], slide[4], fog[4], fog_range[4], point_at[2][4], point_color[2][4], lamp_dir[4], lamp_color[4], half_right[4], half_up[4], shine[4], opening[4], seen_from[4]; float second[4], lamp2_dir[4], lamp2_color[4]; } SceneryFrame;
 
-typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4], eyes[4], gaze[4], glare[4]; } Surface;
+typedef struct Surface { float color[4], ambient[4], shine[4], mirrors[4], eyes[4], gaze[4], glare[4], slide[4]; } Surface;
 
 typedef struct ModelBuffers { SDL_GPUBuffer *vertices, *indices; int *textures, *shadows; /* places in known */ const unsigned char **pictures, **shadow_pictures; const NativeMesh* of; const void* made_from; size_t bytes; int materials; char stale, *full, *full_pictures; /* pieces painted at full strength, and materials whose picture has no hole */ } ModelBuffers;
 
@@ -747,7 +747,7 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
         for (int k = 0; k < 3; k++) s.shine[k] = glows ? 0 : m->iced ? 0.4f : s.shine[k] * lights->shine_color[k];
         if (model->limbs_off) use_limb(c, &frame, model, m->limb);
         if (glows) for (int k = 0; k < 4; k++) s.ambient[k] = 1;
-        memcpy(s.eyes, m->eyes, 16); memcpy(s.gaze, m->gaze, 16);
+        memcpy(s.eyes, m->eyes, 16); memcpy(s.gaze, m->gaze, 16); memcpy(s.slide, m->slide, 16);
         s.glare[0] = m->glare > 0 ? m->glare : 1; s.glare[1] = glows; s.glare[2] = m->only_red; s.glare[3] = 0;
         if (hdr) glare(pass, 0);
         SDL_PushGPUVertexUniformData(c, 1, &s, sizeof s);
@@ -1169,11 +1169,23 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     int over = boards_in_front();
     draw_sprites(c, pass, 2, flat);
     for (int i = 3; i <= 4 && !over; i++) draw_sprites(c, pass, i, flat);
-    int marked = 0;
+    int marked = -1, left = 0;
     for (int i = 0; i <= n; i++) {
-        if (!marked && (i == n || sorted[i].model->order >= 0x12 && !sorted[i].model->sky)) {
-            marked = marked_turn = 1;
-            for (int k = 0; k < i; k++) if (!sorted[k].model->scenery) draw_fighter(c, pass, sorted[k].model, sorted[k].model->lights ? sorted[k].model->lights : lights, vp);
+        /* A fighter's marked pieces go after the see-through scenery behind them: they fill in the depth too, and would keep it from being drawn. */
+        if (i == n || (sorted[i].model->order >= 0x12 && !sorted[i].model->sky)) {
+            if (marked < 0) for (int k = marked = left = 0; k < i; k++) if (!sorted[k].model->scenery && sorted[k].model->order < 0x12) {
+                sorted[k].depth = vp[3][3];
+                for (int j = 0; j < 3; j++) sorted[k].depth += vp[j][3] * sorted[k].model->world[3][j];
+                marked = k + 1; left++;
+            }
+            marked_turn = 1;
+            while (left > 0) {      /* the farthest first */
+                int far = -1;
+                for (int k = 0; k < marked; k++) if (!sorted[k].model->scenery && sorted[k].model->order < 0x12 && sorted[k].at >= 0 && (far < 0 || sorted[k].depth > sorted[far].depth)) far = k;
+                if (far < 0 || (i < n && sorted[i].model->order == 0x12 && sorted[i].depth > sorted[far].depth)) break;
+                draw_fighter(c, pass, sorted[far].model, sorted[far].model->lights ? sorted[far].model->lights : lights, vp);
+                sorted[far].at = -1; left--;
+            }
             marked_turn = 0;
         }
         if (i == n) break;

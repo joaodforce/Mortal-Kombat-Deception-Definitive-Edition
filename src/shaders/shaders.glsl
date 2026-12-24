@@ -72,7 +72,7 @@ layout(set = 1, binding = 1)
 #else
 layout(set = 3, binding = 0)
 #endif
-uniform Surface { vec4 color, ambient, shine, mirrors, eyes, gaze, glare; } s;       // glare: added light's strength, its colour's, 1 if only what is red in the eyes' part glows
+uniform Surface { vec4 color, ambient, shine, mirrors, eyes, gaze, glare, slide; } s;       // glare: added light's strength, its colour's, 1 if only what is red in the eyes' part glows
 #endif
 
 #ifdef skin_vertex
@@ -88,7 +88,7 @@ void main() {
     for (int i = 0; i < 2; i++) lit += max(0.0, -dot(n, f.dir[i].xyz)) * f.light[i].rgb;
     lit += glow(p.xyz, n);
     gl_Position = f.vp * p; gl_Position.z += s.mirrors.w * gl_Position.w;
-    uv = v_uv; lighting = min(lit * s.mirrors.z, vec3(1)) * s.color.rgb;
+    uv = v_uv + s.slide.xy; lighting = min(lit * s.mirrors.z, vec3(1)) * s.color.rgb;
     spot = vec2(dot(n, f.half_right.xyz), dot(n, f.half_up.xyz)); facing = dot(n, f.eye.xyz - p.xyz);
 }
 #endif

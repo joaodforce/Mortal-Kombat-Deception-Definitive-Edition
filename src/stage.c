@@ -61,6 +61,7 @@ static RwFrame* find_skeleton(RwFrame* frame, void* found) {
     return frame;
 }
 
+extern int exec_tick_ctr;
 static void publish(void) {
     for (int k = 0; k < fighter_count; k++) {
         Fighter* f = &fighters[k];
@@ -76,6 +77,13 @@ static void publish(void) {
         for (int i = 0; shape && i < f->model.material_count; i++) {    /* the game shows the cut ends when it needs them */
             f->model.materials[i].hidden = mk_get_specular_material_plugin(shape->matList.materials[i])->flags.bits.hidden != 0;
             refresh_material(&f->model.materials[i], shape->matList.materials[i]);
+            /* pictures that move by themselves: the lamp on Kabal's back goes on and off that way, and Smoke smokes. Worked out from the
+               game's clock, so that nothing of it is kept in the game's memory */
+            const MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(shape->matList.materials[i]);
+            if (plug->vec4 && plug->flags & 0x10000000) {
+                f->model.materials[i].slide[0] = (float)fmod(exec_tick_ctr * (double)plug->vec4->u1, 1);
+                f->model.materials[i].slide[1] = (float)fmod(exec_tick_ctr * (double)plug->vec4->v1, 1);
+            }
         }
         f->model.hidden = f->object->flags.hidden;      /* crushed by a statue, or gone for a moment in a teleport */
         f->model.lights = own_lights(f->object, 0);
