@@ -1005,6 +1005,23 @@ index 666ab984..5442878c 100644
  extern int _paused;
  extern MkHdr* apdata;
  extern MkProc* aproc_nodestroy;
+diff --git a/include/runtime/plyr_info.h b/include/runtime/plyr_info.h
+index 73f8432c..29857926 100644
+--- a/include/runtime/plyr_info.h
++++ b/include/runtime/plyr_info.h
+@@ -104,7 +104,12 @@ typedef struct GlobalPlayerEntry {
+ typedef struct PlyrInfoFlags14 {
+     unsigned int alternate_costume : 1;
+     unsigned int alternate_palette : 1;
++#ifdef MKD_NATIVE
++    unsigned int outfit : 2;             /* 1 and 2 are Deadly Alliance's, 3 the Monster's; the costume is then the first */
++    unsigned int pad : 4;
++#else
+     unsigned int pad : 6;
++#endif
+ } PlyrInfoFlags14;
+ 
+ typedef struct PlyrInfo {
 diff --git a/include/runtime/sound.h b/include/runtime/sound.h
 index 6959a5e6..2c9dacbf 100644
 --- a/include/runtime/sound.h
@@ -1658,10 +1675,20 @@ index d63ded98..f3c03a49 100644
      bld_path_build_edges(model, 0, source_paths[0], &std_bp_parms);
      bld_path_build_edges(model, 1, source_paths[1], &std_bp_parms);
 diff --git a/src/game/cloth.c b/src/game/cloth.c
-index c586c3ec..085162cc 100644
+index c586c3ec..9020a3cb 100644
 --- a/src/game/cloth.c
 +++ b/src/game/cloth.c
-@@ -681,10 +681,14 @@ static void calc_cloth_dwp(ClothBone* bone) {
+@@ -58,6 +58,9 @@ struct AxisPdata {
+     int bone_index;
+ };
+ 
++#ifdef MKD_NATIVE
++extern int outfit_other_cloth(void);      /* the fighter wears one that these scripts do not know */
++#endif
+ int hide_axis;
+ MkPtr* cloth_mkobj_list;
+ MkPtr* weapon_trail_mkobj_list;
+@@ -681,10 +684,14 @@ static void calc_cloth_dwp(ClothBone* bone) {
          PSVECAdd(
              &render_bone->matrix.pos_vec, &velocity,
              &bone->force_position);
@@ -1676,6 +1703,82 @@ index c586c3ec..085162cc 100644
      }
  }
  
+@@ -1526,12 +1533,18 @@ void mks_bgnd_start_wind(float x, float y, float z) {
+ }
+ 
+ void mks_cloth_bones_init_by_tbl(ClothInitEntry* table, int count) {
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) return;
++#endif
+     cloth_bones_init_by_tbl(plyr_obj, table, count);
+ }
+ 
+ void mks_mat_id_set_zbias(int material_id, float zbias) {
+     RpMaterial* material;
+ 
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) return;
++#endif
+     material = obj_find_material_by_id(plyr_obj, material_id);
+     if (material != 0) {
+         material_set_zbias(material, zbias);
+@@ -1539,10 +1552,16 @@ void mks_mat_id_set_zbias(int material_id, float zbias) {
+ }
+ 
+ void mks_cb1_eq_cloth_bone(int bone_id) {
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) { mks_cb1 = 0; return; }
++#endif
+     mks_cb1 = find_cloth_bone(plyr_obj, bone_id);
+ }
+ 
+ void mks_cb2_eq_cloth_bone(int bone_id) {
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) { mks_cb2 = 0; return; }
++#endif
+     mks_cb2 = find_cloth_bone(plyr_obj, bone_id);
+ }
+ 
+@@ -1554,6 +1573,9 @@ void mks_set_ground_y_all_cloth_bones(float ground_y) {
+     ClothBone* bone;
+     unsigned int i;
+ 
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) return;
++#endif
+     bone = plyr_obj->cloth_bones;
+     for (i = 0; i < plyr_obj->cloth_bone_count; i++) {
+         set_ground_y(bone, ground_y);
+@@ -1627,6 +1649,9 @@ void mks_cb1_set_scale(
+ }
+ 
+ void mks_cc1_eq_insert_cloth_coll(int bone_index, float radius) {
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) { mks_cc1 = 0; return; }
++#endif
+     mks_cc1 = insert_cloth_coll(plyr_obj, bone_index, radius);
+ }
+ 
+@@ -1656,6 +1681,9 @@ static ClothCollisionPlane* insert_cloth_coll_plane(
+ void mks_ccp1_eq_insert_cloth_coll_plane(
+     int bone_index, float distance,
+     float normal_x, float normal_y, float normal_z) {
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) { mks_ccp1 = 0; return; }
++#endif
+     mks_ccp1 = insert_cloth_coll_plane(
+         plyr_obj, bone_index, distance, normal_x, normal_y, normal_z);
+ }
+@@ -1726,6 +1754,9 @@ static ClothCollisionPlane* insert_cloth_coll_plane_4_pts(
+ void mks_ccp1_eq_insert_cloth_coll_plane_4_pts_ave(
+     int bone_index_0, float weight_0, int bone_index_1, float weight_1,
+     int bone_index_2, float weight_2, int bone_index_3, float weight_3) {
++#ifdef MKD_NATIVE
++    if (outfit_other_cloth()) { mks_ccp1 = 0; return; }
++#endif
+     mks_ccp1 = insert_cloth_coll_plane_4_pts(
+         plyr_obj, bone_index_0, weight_0, bone_index_1, weight_1,
+         bone_index_2, weight_2, bone_index_3, weight_3);
 diff --git a/src/game/collision.c b/src/game/collision.c
 index 1b4d642f..18e1d55f 100644
 --- a/src/game/collision.c
@@ -7849,7 +7952,7 @@ index 053332cb..e5230d22 100644
          memcpy(resolved, &cached_info, sizeof(cached_info));
          return;
 diff --git a/src/game/plyr.c b/src/game/plyr.c
-index 1198fd7d..60a4dcb7 100644
+index 1198fd7d..20559b1b 100644
 --- a/src/game/plyr.c
 +++ b/src/game/plyr.c
 @@ -1,3 +1,6 @@
@@ -7859,7 +7962,18 @@ index 1198fd7d..60a4dcb7 100644
  #include "runtime/bone_matcher.h"
  #include "math/gxMath.h"
  #include "runtime/anim_api_ext.h"
-@@ -718,6 +721,9 @@ void start_baraka_blades_monitor(void) {
+@@ -98,6 +101,10 @@ static float p_baraka_jaw_controller(void);
+ static float p_baraka_blades_controller(void);
+ float p_plyr_start(void);
+ 
++#ifdef MKD_NATIVE
++#include "outfits.h"
++#endif
++
+ GlobalPlayerEntry global_player_data[PLYR_CHARACTER_COUNT] = {
+     {"SCORPION", scorpion_file_table, scorpion_alt_file_table,
+      "scorpion.mko"},
+@@ -718,6 +725,9 @@ void start_baraka_blades_monitor(void) {
          controller->blade_a_step = 0.0f;
          controller->blade_a_target = 0.0f;
          controller->blade_b_step = 0.0f;
@@ -7869,7 +7983,7 @@ index 1198fd7d..60a4dcb7 100644
          mk_insert(&proc->hdr, &plyr_pdata->fighter_definition->cmo->pdata_list);
          mk_insert(&proc->hdr, &plyr_obj->child_list);
      }
-@@ -1134,8 +1140,12 @@ static float p_load_plyr_model_async(void) {
+@@ -1134,8 +1144,12 @@ static float p_load_plyr_model_async(void) {
      if (script->table_count == 0) {
          return -1.0f;
      }
@@ -7884,7 +7998,7 @@ index 1198fd7d..60a4dcb7 100644
      if (alternate != 0) {
          if (flags.bits.alternate_palette) {
              art_section = data->alternate_palette_art_section;
-@@ -1247,9 +1257,12 @@ int load_player_style_scripts(PlyrPdata* pdata) {
+@@ -1247,9 +1261,12 @@ int load_player_style_scripts(PlyrPdata* pdata) {
                      pdata->runtime_data->style_scripts[index]);
              if (pdata->weapon_styles[index]->cmo->table_count != 0) {
                  pdata->weapon_styles[index]->definition =
@@ -7899,19 +8013,29 @@ index 1198fd7d..60a4dcb7 100644
                  pdata->weapon_styles[index]->fighter_id =
                      pdata->weapon_styles[index]
                          ->definition->animation_header;
-@@ -1278,7 +1291,11 @@ static inline int load_player_script(PlyrPdata* pdata) {
+@@ -1278,7 +1295,11 @@ static inline int load_player_script(PlyrPdata* pdata) {
      if (pdata->cmo->table_count == 0) {
          return 0;
      }
 +#ifdef MKD_NATIVE
-+    pdata->runtime_data = native_fighter(get_data_table(pdata->cmo, pdata->cmo->table_count));
++    pdata->runtime_data = outfit_data(native_fighter(get_data_table(pdata->cmo, pdata->cmo->table_count)), pdata->plyr_info);
 +#else
      pdata->runtime_data = get_data_table(pdata->cmo, pdata->cmo->table_count);
 +#endif
      generate_ai_table_player(pdata);
      return 1;
  }
-@@ -2861,7 +2878,11 @@ void init_mkpdata_plyrs(void) {
+@@ -1479,6 +1500,9 @@ float p_plyr_start(void) {
+         cmdscript_setup_execution(plyr_pdata->cmo, start_script);
+         cmdscript_execute(plyr_pdata->cmo);
+     }
++#ifdef MKD_NATIVE
++    outfit_dress();
++#endif
+ 
+     if (aproc->pid == 0x1001) {
+         while (g_game_info.plyr1.mirror_a == 0 ||
+@@ -2861,7 +2885,11 @@ void init_mkpdata_plyrs(void) {
  }
  
  void load_aux_weapon(WeaponDefinition* definition) {
@@ -10727,7 +10851,7 @@ index 65b3a807..7c91bc75 100644
 +}
 +#endif
 diff --git a/src/runtime/mk_obj.c b/src/runtime/mk_obj.c
-index f0a5710e..ffa8db86 100644
+index f0a5710e..5871313c 100644
 --- a/src/runtime/mk_obj.c
 +++ b/src/runtime/mk_obj.c
 @@ -433,12 +433,31 @@ void obj_get_ang_vel(MkObj* obj, Vec* out) {
@@ -10777,6 +10901,15 @@ index f0a5710e..ffa8db86 100644
      out->x = obj->pos.value.x;
      out->y = obj->pos.value.y;
      out->z = obj->pos.value.z;
+@@ -1700,7 +1725,7 @@ static void mkobj_update_bone_subhierarchy(MkObj* object, MkBone* root) {
+ 
+ void update_bone_hierarchy(void* obj) {
+     MkObj* mkobj;
+-    MkBone* queue[152];
++    MkBone* queue[256];        /* as many as a hierarchy can name */
+     MkBone* root;
+     MkBone* bone;
+     unsigned int count;
 @@ -2367,7 +2392,7 @@ static MkSobj* get_mksobj(RwFrame* frame, unsigned int flags) {
      RwMatrix* frameMatrix;
  
@@ -10810,6 +10943,15 @@ index f0a5710e..ffa8db86 100644
                      };
                      ClothInitEntry chain_cloth[6] = {
                          {0x0C, 0.25f, 0.5f, 0.7f, 0.0f, 0.0f, 0.0f, 0.0f,
+@@ -3724,7 +3754,7 @@ static void xfer_bone_tree_from_obj_to_limb_obj(int bone_index, MkBone *parent,
+ 
+ static inline void scan_tree_to_xfer_bone_tree_from_obj_to_limb_obj(
+     MkObj* source_arg, MkObj* limb_arg, int limb_id) {
+-    MkBone* queue[150];
++    MkBone* queue[256];        /* as many as a hierarchy can name */
+     unsigned int count;
+     MkBone* bone;
+     unsigned int read_index;
 @@ -3950,12 +3980,21 @@ MkPtr* insert_particle_mkobj(MkObj* obj) {
      return mk_insert(&obj->hdr, &particle_mkobj_list);
  }
