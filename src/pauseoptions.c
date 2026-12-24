@@ -10,16 +10,15 @@
 #include "online.h"
 #include "scene.h"
 #include "look.h"
+#include "window.h"
 #include <stdio.h>
 #include <string.h>
 
-extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 extern void menu_sound(int sound), sound_setting(int which, float volume), sound_through_pause(int on);
-extern PfxFontSlot* pause_font(int which);
 extern int pause_player;
 
 enum { STEPS, SWITCH, BLOOD, VOLUME, RULE, PAGE };        /* RULE: a switch that online both players share; PAGE: opens a page of its own */
-enum { ROWS = 12, HDR = 2, ROW = 23, TOP = 122, WIDE = 330 };
+enum { ROWS = 12, HDR = 2, ROW = 23, TOP = 106, WIDE = 330 };
 static const struct { const char* name; int kind, id; } rows[ROWS] = {
     {"CRT LOOK", STEPS}, {"TEXTURE FILTER", SWITCH}, {"HDR", SWITCH}, {"DEEP BLACKS", SWITCH}, {"BLOOD LEVEL", BLOOD}, {"DARK FATALITIES", RULE},
     {"GAME MUSIC", VOLUME, 0}, {"ENVIRONMENT", VOLUME, 1}, {"ANNOUNCER", VOLUME, 2}, {"EFFECTS", VOLUME, 3}, {"SPEECH", VOLUME, 4}, {"CONTROLS", PAGE}};
@@ -93,7 +92,7 @@ void pause_options(unsigned int held[2]) {
     }
 }
 
-static float left(void) { return -(screen_width - 640) / 2 + 24; }
+static float left(void) { return -(screen_width - 640) / 2 + 36; }
 static float top_of(int r) { int n = 0; for (int i = 0; i < r; i++) n += there(i); return TOP + n * ROW; }
 
 /* The mouse: never online, where only buttons count. */
@@ -114,45 +113,26 @@ unsigned int pause_options_point(const Pointer* p) {
     return 0;
 }
 
-static void box(float l, float t, float r, float b, int red, int green, int blue, int alpha) {
-    SpriteVertex v[4];
-    memset(v, 0, sizeof v);
-    for (int i = 0; i < 4; i++) {
-        v[i].pos[0] = ((i < 2 ? l : r) + (screen_width - 640) / 2) / screen_width; v[i].pos[1] = (i == 0 || i == 3 ? b : t) / screen_height;
-        v[i].color[0] = red; v[i].color[1] = green; v[i].color[2] = blue; v[i].color[3] = alpha;
-    }
-    sprite_add(1, 0, 5, 6, v);
-}
-static void words(PfxFontSlot* font, const char* text, float x, float y, int middle, const unsigned char* colour) {
-    static PfxFontString s;
-    if (font == 0) return;
-    pfxfont_string_init(&s); pfxfont_string_set(&s, font, text, 0, 0);
-    for (PfxFontInstance* i = &s.instance0; i; i = i->next) memcpy(i->rgba, colour, 3);
-    pfxfont_begin_render(); pfxfont_string_render(&s, middle ? x - s.width / 2 : x, screen_height - y); pfxfont_end_render();
-    pfxfont_string_cleanup(&s);
-}
-
 void pause_options_draw(void) {
     static const unsigned char gold[3] = {190, 140, 30}, white[3] = {255, 255, 255}, grey[3] = {110, 125, 120};
     static const char* const bloods[] = {"NONE", "LOW", "MEDIUM", "MAX"};
     if (!pause_options_drawn() || controls_shown()) return;
     float l = left(), end = top_of(ROWS);
     native_menu_layer(1);
-    box(l - 5, TOP - 45, l + WIDE + 5, end + 11, 95, 120, 118, 255); box(l - 3, TOP - 43, l + WIDE + 3, end + 9, 15, 18, 18, 255);
-    box(l - 1, TOP - 41, l + WIDE + 1, end + 7, 60, 78, 77, 255); box(l, TOP - 40, l + WIDE, end + 6, 22, 16, 12, 255);
-    box(l, TOP - 9, l + WIDE, TOP - 7, 80, 102, 100, 255);
-    words(pause_font(0), "OPTIONS", l + WIDE / 2, TOP - 18, 1, gold);
+    window_frame(l, TOP - WINDOW_TOP - 4, l + WIDE, end + 18);
+    window_words(window_font(FONT_TITLE), "OPTIONS", l + WIDE / 2, TOP - WINDOW_TOP - 4 + WINDOW_TITLE, 1, gold);
     for (int r = 0; r < ROWS; r++) if (there(r)) {
         float y = top_of(r);
         const unsigned char* c = r == row ? white : grey;
-        PfxFontSlot* font = pause_font(3);
-        if (r == row) { box(l + 6, y, l + WIDE - 6, y + 1, 170, 170, 160, 255); box(l + 6, y + ROW - 1, l + WIDE - 6, y + ROW, 170, 170, 160, 255); }
-        words(font, rows[r].name, l + 12, y + 16, 0, c);
+        PfxFontSlot* font = window_font(FONT_LINE);
+        window_row(l + 4, l + WIDE - 4, y - 1, y + ROW - 1, r == row);
+        window_words(font, rows[r].name, l + 12, y + 16, 0, c);
         if (most(r) == 10) for (int i = 0; i < 10; i++) {
             int full = i < value(r);
-            box(l + 192 + i * 12, y + 6, l + 202 + i * 12, y + ROW - 6, full ? r == row ? 235 : 130 : 45, full ? r == row ? 150 : 82 : 40, full ? r == row ? 30 : 18 : 36, 255);
+            static const unsigned char lit[3] = {235, 150, 30}, set[3] = {130, 82, 18}, off[3] = {45, 40, 36};
+            window_box(l + 192 + i * 12, y + 6, l + 202 + i * 12, y + ROW - 6, !full ? off : r == row ? lit : set);
         }
-        else if (rows[r].kind != PAGE) words(font, rows[r].kind == BLOOD ? bloods[value(r)] : value(r) ? "ON" : "OFF", l + 251, y + 16, 1, c);
+        else if (rows[r].kind != PAGE) window_words(font, rows[r].kind == BLOOD ? bloods[value(r)] : value(r) ? "ON" : "OFF", l + 251, y + 16, 1, c);
     }
     native_menu_layer(0);
 }
