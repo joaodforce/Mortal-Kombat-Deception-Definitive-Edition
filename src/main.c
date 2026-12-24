@@ -17,7 +17,7 @@ enum { ON_TV = 1 };
 #else
 enum { ON_TV = 0 };
 #endif
-#ifdef SDL_PLATFORM_IOS
+#ifdef MKD_PHONE
 enum { ON_PHONE = 1, SIMULATED = TARGET_OS_SIMULATOR };       /* an iPhone or iPad; the simulator always has a gamepad, whether there is one or not */
 #else
 enum { ON_PHONE = 0, SIMULATED = 0 };
@@ -270,7 +270,7 @@ static unsigned int mouse_buttons(void) {
 }
 /* Fingers on an iPhone's or iPad's screen: buttons for player 1, and in the menus a mouse. */
 static void touched(void) {
-#ifdef SDL_PLATFORM_IOS
+#ifdef MKD_PHONE
     float left[2], right[2];
     if (getenv("MKD_FINGERS")) touch_pretend(getenv("MKD_FINGERS"), ticks_done);
     touch_step(input_pads());
@@ -719,7 +719,7 @@ int main(int argc, char** argv) {
             while (SDL_PollEvent(&e)) {
                 if (!SIMULATED || e.type != SDL_EVENT_GAMEPAD_ADDED || getenv("MKD_PAD")) input_event(&e, ON_TV);
                 point(&e);
-#ifdef SDL_PLATFORM_IOS
+#ifdef MKD_PHONE
                 touch_event(&e, SDL_GetWindowFromEvent(&e));
 #endif
                 if (IN_APP && e.type == SDL_EVENT_DROP_FILE && e.drop.data && shortcut_take(e.drop.data)) pausing = 0;      /* an address from the Top Shelf */

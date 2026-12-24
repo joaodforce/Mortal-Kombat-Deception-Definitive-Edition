@@ -4,7 +4,7 @@
 #include <SDL3/SDL.h>
 #include "scene.h"
 typedef struct TouchSign { float x, y, w, h; float part[4]; float strength; } TouchSign;      /* in points; its place in the picture of all signs, 0 to 1; 0 to 1 */
-#ifdef SDL_PLATFORM_IOS
+#ifdef MKD_PHONE
 void touch_event(const SDL_Event* e, SDL_Window* w);
 void touch_step(int gamepad);                       /* once a tick, before the next three. With a gamepad there are no buttons, but the menus can still be tapped */
 unsigned int touch_buttons(void);                   /* player 1's, PAD_ bits */

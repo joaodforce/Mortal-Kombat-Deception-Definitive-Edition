@@ -293,7 +293,7 @@ static int start_picture(void) {
     return floor_pipelines[hdr] && ground_pipelines[hdr] ? 1 : fail("shadows");
 }
 
-#ifdef SDL_PLATFORM_IOS
+#ifdef MKD_PHONE
 static const SDL_WindowFlags WHOLE_SCREEN = SDL_WINDOW_FULLSCREEN;       /* without the clock and the battery on top */
 #else
 static const SDL_WindowFlags WHOLE_SCREEN = 0;
@@ -1355,7 +1355,7 @@ static void draw_notice(SDL_GPUCommandBuffer* c) {
 
 /* The buttons for playing on an iPhone's or iPad's screen. They are no part of the game's picture: they lie over it as sharp as the
    screen is, at the same size whatever the picture does. */
-#ifdef SDL_PLATFORM_IOS
+#ifdef MKD_PHONE
 #include "touch.h"
 static void draw_signs(SDL_GPUCommandBuffer* c, SDL_GPUTexture* to, SDL_GPUTextureFormat format, Uint32 w, Uint32 h) {
     enum { MOST = 24 };
