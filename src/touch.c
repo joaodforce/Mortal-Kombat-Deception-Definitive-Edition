@@ -1,6 +1,8 @@
 /* See touch.h. Sizes are in points, which are about as large on every iPhone and iPad; so are thumbs. */
 #include "touch.h"
 #include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "host_data.h"
 
@@ -15,6 +17,7 @@ static int layout, shown, skips, was_layout = -1, menu_shown;
 static unsigned int tapped;             /* pressed since the last step, however briefly */
 static bool running, was_shown;        /* was_shown: no gamepad was there when the buttons were last wanted */
 static int weapon_for;                  /* steps for which picking up is still offered, so that the button does not flicker at the edge */
+static int skipping;                     /* steps since skipping was asked for. The game only listens once somebody speaks, so it is told until the talk ends */
 static float owed[2];                   /* how far the camera still has to follow the finger */
 static float stick_at[2];               /* the middle of the stick; in Konquest it is where the thumb comes down */
 static Pointer pointed; static float pointed_at[2]; static bool pointed_any; static float wheel_way;
@@ -26,7 +29,7 @@ static int buttons(Button* b) {
     float right = width - SDL_max(safe[2] - 23, 16), below = height - (height > 600 ? 60 : 17);
     float x = right - 134, y = below - 98, gap = 55;
     int n = 0;
-    if (skips) b[n++] = (Button){SIGN_SKIP, PAD_3, width - SDL_max(safe[2], 16) - SMALL, SDL_max(safe[1], 16) + SMALL, SMALL};
+    if (skips && !skipping) b[n++] = (Button){SIGN_SKIP, 0, width - SDL_max(safe[2], 16) - SMALL, SDL_max(safe[1], 16) + SMALL, SMALL};
     if (!shown) return n;
     b[n++] = (Button){SIGN_1, PAD_1, x - gap, y, LARGE}; b[n++] = (Button){SIGN_3, PAD_3, x, y + gap, LARGE}; b[n++] = (Button){SIGN_4, PAD_4, x + gap, y, LARGE};
     if (layout == TOUCH_PUZZLE) return n;
@@ -96,6 +99,7 @@ static void down(Finger* f) {
     if (button_under(f) >= 0) {
         f->use = ON_BUTTONS; enter(f);
         if (f->button == SIGN_RUN) running = !running;
+        if (f->button == SIGN_SKIP) skipping = 1;
         return;
     }
     if (!shown) { f->use = FREE; return; }
@@ -162,7 +166,11 @@ void touch_step(int gamepad) {
     shown = !gamepad && (layout == TOUCH_FIGHT || layout == TOUCH_PUZZLE || layout == TOUCH_KONQUEST);
     if (gamepad) was_shown = false; else if (shown) was_shown = true;
     skips = !gamepad && layout == TOUCH_TALK && touch_skips();
+    if (layout != TOUCH_TALK) skipping = 0;
+    if (skipping) skipping++;
+    static int steps; steps++;
     if (layout == was_layout) return;
+    if (getenv("MKD_INPUT")) printf("touch: layout %d after %d steps\n", layout, steps);
     was_layout = layout;       /* a finger that is still down from before does nothing here */
     for (int i = 0; i < FINGERS; i++) if (fingers[i].use != ON_PAUSE) fingers[i].use = FREE;
     pointed.choose = 0; owed[0] = owed[1] = 0;
@@ -174,6 +182,7 @@ unsigned int touch_buttons(void) {
     unsigned int b = tapped;
     tapped = 0;
     if (shown) b |= directions();
+    if (skipping % 8 >= 2 && skipping % 8 <= 4) b |= PAD_3;
     for (int i = 0; i < FINGERS; i++) {
         if (fingers[i].use == ON_BUTTONS) b |= bit_of(fingers[i].button);
         if (fingers[i].use == ON_PAUSE) b |= PAD_START;
