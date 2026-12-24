@@ -48,7 +48,7 @@ static Way sending, receiving;
 static uint64_t sent, newest, seen, heard, hello_at;
 static struct sockaddr_in peer, ways[NET_WAYS];     /* ways: where the host may be, until one of them answers */
 static char own_name[NET_NAME];
-static struct { struct sockaddr_in at; uint8_t key[KEY]; char name[NET_NAME]; uint64_t when; } found[NET_FOUND];
+static struct { struct sockaddr_in at; uint8_t key[KEY]; char name[NET_NAME]; uint64_t when, there; } found[NET_FOUND];     /* there: when it last answered from that address */
 
 /* MKD_FAST=4: four times as fast, for tests */
 uint64_t net_ns(void) { static int fast; if (fast == 0) fast = getenv("MKD_FAST") ? SDL_clamp(atoi(getenv("MKD_FAST")), 1, 20) : 1; return SDL_GetTicksNS() * fast; }
@@ -278,13 +278,15 @@ static int near_us(uint32_t ip) {        /* only neighbours are told who hosts h
     return a >> 24 == 10 || a >> 24 == 127 || a >> 20 == 0xAC1 || a >> 16 == 0xC0A8 || a >> 16 == 0xA9FE;
 }
 static void ask_each(const uint8_t* p, int n);
+static int there(int i) {       /* when is never 0 for one that is: net_ms counts from the start of the program */
+    return found[i].when && net_ms() - found[i].when <= 4000; }
 void net_look(void) {
     uint8_t p[ASK_SIZE] = {0};
     if (state != NET_OFF) return;
     if (out == NO_SOCKET && !open_socket(0)) return;
     head(p, ASK);
     struct sockaddr_in all = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_BROADCAST)};
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 && !getenv("MKD_NO_BROADCAST"); i++) {       /* for tests: as on an iPhone */
         all.sin_port = htons((uint16_t)(NET_PORT + i)); all.sin_addr.s_addr = htonl(INADDR_BROADCAST); really(&all, p, sizeof p);
         all.sin_addr.s_addr = htonl(INADDR_LOOPBACK); really(&all, p, sizeof p);
 #ifndef _WIN32
@@ -294,8 +296,9 @@ void net_look(void) {
 #endif
     }
     ask_each(p, sizeof p);
+    for (int i = 0; i < NET_FOUND; i++) if (there(i) && !getenv("MKD_NO_ASK_AGAIN")) really(&found[i].at, p, sizeof p);     /* who has answered is asked alone, or would come and go in the list where only ask_each works */
 }
-/* Apple's TVs do not let a program hear what is sent to everyone, so now and then each neighbour is asked by itself. */
+/* Apple lets a program on a TV, an iPhone or an iPad neither send to everyone nor always hear what is sent to everyone, so now and then each neighbour is asked by itself. */
 static void ask_each(const uint8_t* p, int n) {
     static uint64_t last; char own[16]; struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(NET_PORT)};
     if ((last && net_ms() - last < 5000) || !net_own_address(own) || inet_pton(AF_INET, own, &a.sin_addr) != 1 || !near_us(a.sin_addr.s_addr)) return;
@@ -317,14 +320,14 @@ static void got_here(const uint8_t* p, const struct sockaddr_in* from) {
     char name[NET_NAME + 1] = {0};
     if (state != NET_OFF || !near_us(from->sin_addr.s_addr)) return;
     for (int i = 0; i < NET_FOUND && at < 0; i++) if (found[i].when && memcmp(found[i].key, p + HEAD, KEY) == 0) at = i;       /* the same one by another way */
-    for (int i = 0; i < NET_FOUND && at < 0; i++) if (found[i].when == 0 || net_ms() - found[i].when > 4000) at = i, found[i].when = 0;
+    for (int i = 0; i < NET_FOUND && at < 0; i++) if (found[i].when == 0 || !there(i)) at = i, found[i].when = 0;
     if (at < 0) return;
-    if (found[at].when == 0) found[at].at = *from;
-    memcpy(found[at].key, p + HEAD, KEY); memcpy(name, p + HEAD + KEY, NET_NAME); plain_name(found[at].name, name); found[at].when = net_ms() + 1;
+    if (found[at].when == 0 || net_ms() - found[at].there > 2000) found[at].at = *from;       /* another way to it, if the first one no longer works */
+    if (found[at].at.sin_addr.s_addr == from->sin_addr.s_addr && found[at].at.sin_port == from->sin_port) found[at].there = net_ms();
+    memcpy(found[at].key, p + HEAD, KEY); memcpy(name, p + HEAD + KEY, NET_NAME); plain_name(found[at].name, name); found[at].when = net_ms();
 }
-static int nth(int i) { for (int k = 0; k < NET_FOUND; k++) if (found[k].when && net_ms() - found[k].when <= 4000 && i-- == 0) return k; return -1; }
-int net_found(int i, char name[NET_NAME]) { int k = nth(i); if (k >= 0) memcpy(name, found[k].name, NET_NAME); return k >= 0; }
-int net_join_found(int i) { int k = nth(i); struct sockaddr_in to[NET_WAYS] = {0}; if (k < 0) return 0; to[0] = found[k].at; return join(to, found[k].key); }
+int net_found(int i, char name[NET_NAME]) { if (i < 0 || i >= NET_FOUND || !there(i)) return 0; memcpy(name, found[i].name, NET_NAME); return 1; }
+int net_join_found(int i) { struct sockaddr_in to[NET_WAYS] = {0}; if (i < 0 || i >= NET_FOUND || !there(i)) return 0; to[0] = found[i].at; return join(to, found[i].key); }
 
 /* ---- together ---- */
 void net_send(const uint8_t plain[NET_PLAIN]) {

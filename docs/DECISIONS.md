@@ -506,6 +506,7 @@ The GameCube version never went online. Its code has a few traces of the PS2's o
 - **Going back.** `src/rewind.c` notes which 4 KB pieces of the game's memory a tick changed. Noting takes 1 to 2 ms a tick and going back about 1 ms. Sounds that were already playing go on, and only pictures and models that changed are sent to the graphics chip again.
 - **One picture for both.** In Chess and in Puzzle's fatalities the game's own code asks how wide the picture is, and waits until something has left it. So during a match both players get the same 16:9 picture, with bars if their window has another shape.
 - **Only ticks move things.** Whatever changes the game has to happen in a tick, never while a picture is drawn, since pictures come at different times on every computer. The pieces of a broken arena used to break this rule (`arena_tick` in `src/arena.c`).
+- **Finding a host on an iPhone.** Apple lets an iPhone app neither send to a whole network nor always hear what is sent that way. So the game also asks each neighbour by itself every 5 seconds, and whoever has answered twice a second.
 - **Whose rules.** The host's: rounds, time, damage, blood, death traps, Skip Loading and Dark Fatalities. Volume and picture options stay your own, and so does your button configuration. Every fighter, outfit and arena is open to both. Nothing is saved, and no profile is used.
 - **Pausing and leaving** work as with two players on one computer. The pause menu's Main Menu ends the match for both.
 
