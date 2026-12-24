@@ -2492,7 +2492,7 @@ index 2e581f81..6c9ce06d 100644
  #endif
  
 diff --git a/src/game/konquest.c b/src/game/konquest.c
-index b1024b7f..3d2f1cbf 100644
+index b1024b7f..dd11eb46 100644
 --- a/src/game/konquest.c
 +++ b/src/game/konquest.c
 @@ -1,3 +1,4 @@
@@ -3591,7 +3591,37 @@ index b1024b7f..3d2f1cbf 100644
      object->pos.value.x = trigger->owned_data->position.x;
      object->pos.value.y = trigger->owned_data->position.y;
      object->pos.value.z = trigger->owned_data->position.z;
-@@ -11781,7 +11920,9 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11143,6 +11282,15 @@ void pui_play_pfx_sequence(
+     }
+ }
+ 
++/* Where the koins picked up are shown: the picture's left edge and lower edge. A stick to touch lies there, so then it is beside the compass. */
++#ifdef MKD_NATIVE
++extern int native_style_y;
++#define KOIN_AWARD_X (native_style_y ? 0xA4 : 0x28)
++#define KOIN_AWARD_Y (native_style_y ? screen_height - 0x72 : 0x1E)
++#else
++#define KOIN_AWARD_X 0x28
++#define KOIN_AWARD_Y 0x1E
++#endif
+ static float p_show_koin_award_text(void) {
+     struct KonquestKoinAwardPdata* pdata;
+     StringObj* text_object;
+@@ -11157,10 +11305,10 @@ static float p_show_koin_award_text(void) {
+     }
+ 
+     sprintf(amount, "%d", pdata->amount);
+-    text_object = string_left_xy(0x8300, 0xE, amount, 0x64, 0x32, KONQUEST_LAYER_HUD);
++    text_object = string_left_xy(0x8300, 0xE, amount, KOIN_AWARD_X + 0x3C, KOIN_AWARD_Y + 0x14, KONQUEST_LAYER_HUD);
+     icon_object = load_2d_pfxobj_xy(
+-        0x60030, 0x8301, (pdata->icon_offset + 0x0A8C0024), 0, 0x28,
+-        0x1E, KONQUEST_LAYER_HUD);
++        0x60030, 0x8301, (pdata->icon_offset + 0x0A8C0024), 0, KOIN_AWARD_X,
++        KOIN_AWARD_Y, KONQUEST_LAYER_HUD);
+     konquest_pdata->award_text.object = text_object;
+     konquest_pdata->award_text.instance = text_object->instance;
+     konquest_pdata->award_art.object = icon_object;
+@@ -11781,7 +11929,9 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
      KonquestPuiDefinition* item;
      ScreenObj* object;
      StringObj* description;
@@ -3601,7 +3631,7 @@ index b1024b7f..3d2f1cbf 100644
      const char* art_name;
      int index;
      unsigned char character;
-@@ -11800,12 +11941,12 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11800,12 +11950,12 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
  
      load_ssf(konquest_pui_award_tgas_file_table);
      item = pdata->item;
@@ -3617,7 +3647,7 @@ index b1024b7f..3d2f1cbf 100644
      }
      sprintf(text, "%s.sec", art_name);
      strlwr(text);
-@@ -11858,6 +11999,10 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11858,6 +12008,10 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
          character = text[index];
      }
  
@@ -3628,7 +3658,7 @@ index b1024b7f..3d2f1cbf 100644
      font = load_font(9);
      description = create_wrapped_string(
          0x8300, font, text, screen_width / 2 - 0x80,
-@@ -11866,6 +12011,7 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
+@@ -11866,6 +12020,7 @@ static void load_art_for_inventory_award(struct KonquestAwardArtPdata* pdata) {
          description->priority = 0x40;
          insert_2d_obj((ScreenObj*)description);
      }
@@ -3636,7 +3666,7 @@ index b1024b7f..3d2f1cbf 100644
      set_string_obj_alpha(description, 0.0f);
      pdata->description.object = description;
      pdata->description.instance = description->instance;
-@@ -12047,6 +12193,9 @@ static MkProc* konquest_display_award_tga(
+@@ -12047,6 +12202,9 @@ static MkProc* konquest_display_award_tga(
      struct KonquestAwardArtPdata* pdata;
      MkProc* proc;
  
@@ -3646,7 +3676,7 @@ index b1024b7f..3d2f1cbf 100644
      player_add_item_to_inventory(item);
  
      if ((konquest_pdata->game_mode_index < 0 ||
-@@ -12380,11 +12529,11 @@ int konquest_nis_anims_loaded(void) {
+@@ -12380,11 +12538,11 @@ int konquest_nis_anims_loaded(void) {
  }
  
  void konquest_load_interior_art(void) {
@@ -3660,7 +3690,7 @@ index b1024b7f..3d2f1cbf 100644
      }
  }
  
-@@ -13305,7 +13454,7 @@ void npc_play_teleported_sound(void) {
+@@ -13305,7 +13463,7 @@ void npc_play_teleported_sound(void) {
      if (!volume) {
          return;
      }
@@ -10262,7 +10292,7 @@ index f4c15883..2e478d66 100644
  
  static void _npc_enable_event(void) {
 diff --git a/src/runtime/utils.c b/src/runtime/utils.c
-index 0990f54e..3a7d3851 100644
+index 0990f54e..dc6a330d 100644
 --- a/src/runtime/utils.c
 +++ b/src/runtime/utils.c
 @@ -343,7 +343,11 @@ void get_clean_system(void) {
@@ -10372,7 +10402,17 @@ index 0990f54e..3a7d3851 100644
      return current_heap_block_counts.mkptrCount;
  }
  
-@@ -2081,6 +2108,9 @@ void screen_engine_play_movie(int movie) {
+@@ -2013,6 +2040,9 @@ void show_koin_award(int player, int amount, int koin_type, int y) {
+     if (koin_type < 0 || koin_type >= 6) {
+         return;
+     }
++#ifdef MKD_NATIVE
++    { extern int native_style_y; if (native_style_y) y = 0x122; }     /* above the buttons to touch */
++#endif
+     x = 0x32;
+     if (player != 0) {
+         x = screen_width - 0x96;
+@@ -2081,6 +2111,9 @@ void screen_engine_play_movie(int movie) {
      play_movie(movie, 0);
  }
  
@@ -10382,7 +10422,7 @@ index 0990f54e..3a7d3851 100644
  int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
      int height;
      int width;
-@@ -2118,6 +2148,9 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
+@@ -2118,6 +2151,9 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
              open_path = pathname_create(buf, 0);
          }
  
@@ -10392,7 +10432,7 @@ index 0990f54e..3a7d3851 100644
          file = mwFileOpen(open_path, 0x21);
          if (file != 0) {
              mwFileClose(file);
-@@ -2125,6 +2158,7 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
+@@ -2125,6 +2161,7 @@ int play_movie(int movie_id, MovieTapoutFn tapout_cb) {
              return 1;
          }
          return 0;
@@ -10400,7 +10440,7 @@ index 0990f54e..3a7d3851 100644
      }
      return 0;
  }
-@@ -2136,7 +2170,13 @@ const char* get_movie_name(int movie_id)
+@@ -2136,7 +2173,13 @@ const char* get_movie_name(int movie_id)
      if (movie_id >= 0x2D || movie_id < 0) {
          movie_id = 0;
      }
@@ -10414,7 +10454,7 @@ index 0990f54e..3a7d3851 100644
          path = movie_info[movie_id].ws_path;
          if (path != 0) {
              return path;
-@@ -2164,6 +2204,9 @@ void display_debug_damage(PlyrInfo* player, float damage) {
+@@ -2164,6 +2207,9 @@ void display_debug_damage(PlyrInfo* player, float damage) {
      object = string_center_xy(
          0x209B, 0, text, screen_position.x,
          screen_position.y, 0x1D);
@@ -10424,7 +10464,7 @@ index 0990f54e..3a7d3851 100644
      if (_create_mkproc_generic_nostack(
              0x209D, 0x1F, p_debug_damage_txt,
              sizeof(struct DebugDamagePdata), &pdata) != 0) {
-@@ -2224,3 +2267,11 @@ static float p_debug_damage_txt(void) {
+@@ -2224,3 +2270,11 @@ static float p_debug_damage_txt(void) {
      }
      return -1.0f;
  }
