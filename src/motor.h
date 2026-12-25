@@ -261,7 +261,7 @@ typedef struct MotorEye { MotorFilm film; int kart, was_back; float own[6], foll
 
 enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE, SAY_WALL,
     SAY_PICK, SAY_FIRE, SAY_HIT, SAY_BURST, SAY_BOUNCE, SAY_LANDS, SAY_RETURNS, SAY_ENDS, SAY_WARNS, SAY_ERUPTS, SAY_RUMBLE,
-    SAY_LEAPS, SAY_FENCE, SAY_SPLAT, SAY_GONG, SAY_ICICLES, SAY_SHATTERS, SAY_FLAT, SAY_POUNDS, SAY_ROLLER, SAY_SWINGS };
+    SAY_LEAPS, SAY_FENCE, SAY_SPLAT, SAY_GONG, SAY_ICICLES, SAY_SHATTERS, SAY_FLAT, SAY_POUNDS, SAY_ROLLER, SAY_SWINGS, SAY_BIRDS };
 typedef struct MotorSaid { uint8_t kart, what, other; float how; } MotorSaid;
 
 /* Something that is under way: a thing that flies, one that does harm where it is, a shield or a speed up. They stand in the order they were made in. */
@@ -280,6 +280,12 @@ typedef struct MotorShot {
 typedef struct MotorPuddle { V3 at, to; float size, most; } MotorPuddle;        /* of what a driver throws up, from where he did */
 typedef struct MotorColumn { int spot; float timer, high; } MotorColumn;        /* spot -1: none now */
 
+enum { MOTOR_HEAVY = 4, MOTOR_ICICLES = 24 };
+typedef struct MotorHeavy { int state, spot; float high, wait; uint32_t until; } MotorHeavy;      /* state 0: it is up and waits */
+typedef struct MotorRoller { int state, path, wanted; V3 at; float speed, turns, turned; uint32_t until; } MotorRoller;        /* state -1: it waits */
+typedef struct MotorSwing { int step; float at, pace; } MotorSwing;
+typedef struct MotorIcicle { int state; uint32_t until; V3 at; float fall; } MotorIcicle;       /* 1 falls, 2 lies in pieces */
+
 typedef struct Race {
     uint32_t tick, seed;
     int count, views, laps, going, over, last_lap, winner, level;       /* level: the difficulty, 0 to 4 */
@@ -295,7 +301,9 @@ typedef struct Race {
     MotorPuddle puddle[MOTOR_KARTS][MOTOR_PUDDLES];
     float picks_turn, picks_high, picks_step;   /* the pickups go round and up and down */
     uint32_t broken;            /* which parts of the fences are gone */
-    int gong;                   /* rings */
+    int gong; MotorSwing swing; MotorIcicle icicle[MOTOR_ICICLES];     /* it rings, and what that shakes loose */
+    MotorHeavy heavy[MOTOR_HEAVY]; int next_heavy; MotorRoller roller;  /* of the jungle and the desert */
+    uint32_t birds_at;
     MotorColumn column[MOTOR_COLUMNS]; int next_spot; uint32_t rumbles_at;
     MotorSaid said[64]; int said_count;         /* since the last step: for sounds and sparks */
 } Race;

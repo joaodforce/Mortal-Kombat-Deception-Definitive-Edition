@@ -88,7 +88,7 @@ static void beside_ice(const MotorWorld* w, Kart* k, MotorStep* s) {
     case 6: s->how.from = &s->from; if (dist2(own_at(w, 0x44), at) < OWN(0x50)) { s->how.afresh = 1; s->how.slack = OWN(0x54); } break;
     case 7: s->how.from = &s->from; if (dist2(own_at(w, 0x58), at) < OWN(0x64)) s->how.afresh = 1; break;
     case 9: s->how.from = &s->from; break;
-    case 11: if (k->flies) nudge(&s->to->z, -362, -337); break;
+    case 11: if (k->flies) nudge(&s->to->x, -362, -337); break;
     case 12: if (at.z > 260 && at.z < 280) s->how.afresh = 1; break;
     default: break;
     }
@@ -164,7 +164,9 @@ void motor_under(const MotorWorld* w, Race* r, Kart* k) {
         break;
     case TRACK_JUNGLE:
         if (part < 2) { k->slips = list == 4; if (k->slips) { k->held_down = 0; break; } } else if (part == 3 || part == 4) drags(w, k, OWN(0x54));
-        holds_on(r, k); break;
+        holds_on(r, k);
+        if ((part == 3 || part == 5 || part == 7) && r->birds_at < r->tick) { r->birds_at = r->tick + (uint32_t)(int)(OWN(0x6C) + OWN(0x70) * (float)dice(r) / 65535.0f); say(r, k, SAY_BIRDS, 0); }
+        break;
     case TRACK_LINKUEI:
         if (part != 6 && part != 7) { k->hems = 0; k->quiet = 0; k->rides = 0; break; }
         if (list == 0) { k->air_until = r->tick + 120; k->hems = 3; k->held_down = 0; }
@@ -284,7 +286,7 @@ static void splat(const MotorWorld* w, Race* r, Kart* k) {
     MotorFaces walls = w->track->walls[k->part][k->wall_list]; if (!walls.at) return;
     MotorPlane p = walls.at[k->wall_at].plane; V3 at = k->car.pos, to = { -p.n.x, p.n.y, -p.n.z };       /* onto the wall, a little before it */
     float slope = p.n.y * to.y + p.n.x * to.x + p.n.z * to.z, far = slope == 0 ? 0 : (p.d - side_of(p, at)) / slope;
-    k->driver.pos = (V3){ at.x + to.x * far + 0.2f * p.n.x, at.y + to.y * far + 1 + 0.2f * p.n.y, at.z + to.z * far + 0.2f * p.n.z }; k->driver.ang.y = motor_atan(to.x, to.z); motor_axes(&k->driver);
+    k->driver.pos = (V3){ at.x + to.x * far + 0.2f * p.n.x, at.y + to.y * far + 1 + 0.2f * p.n.y, at.z + to.z * far + 0.2f * p.n.z }; k->driver.ang.y = motor_atan(to.x, to.z); k->driver.size = (V3){ 1.5f, 1.5f, 1.5f }; motor_axes(&k->driver);
 }
 static void off_the_road(const MotorWorld* w, Race* r, Kart* k) {
     if (k->does_until < r->tick) { motor_settle(w, k); motor_again(w, r, k); return; }
@@ -305,10 +307,11 @@ int motor_carries(const MotorWorld* w, Race* r, Kart* k) {
     case DOES_LEAP: leaping(w, r, k); return 1;
     case DOES_GONG: ride_gong(w, r, k); return 1;
     case DOES_FENCE: off_the_road(w, r, k); return 1;
+    case DOES_FLAT: motor_flat(w, r, k); return 1;
     case DOES_SPLAT: if (k->does_until < r->tick) motor_again(w, r, k); else { k->driver.pos.y -= 0.0025f; motor_axes(&k->driver); } return 1;
     default: return 0;
     }
 }
 /* Where something of a list is now: the heavy things of the brewery go to and fro. */
 const MotorSpot* motor_post(const MotorWorld* w, const Race* r, int list, int i) { (void)r; return &w->track->post[list][i]; }
-void motor_rings(const MotorWorld* w, Race* r, const Kart* k) { (void)w; r->gong = 1; say(r, k, SAY_GONG, 1); }
+

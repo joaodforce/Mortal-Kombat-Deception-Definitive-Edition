@@ -68,6 +68,7 @@ static void suffer(const MotorWorld* w, Race* r, Kart* k, int what, const Kart* 
     default: break;
     }
 }
+void motor_blown(const MotorWorld* w, Race* r, Kart* k) { suffer(w, r, k, HIT_BLAST, 0, 0); }
 /* A hit by a weapon, or by what it leaves: from which side it came makes the way it spins. */
 static void strike(const MotorWorld* w, Race* r, Kart* k, Kart* by, const MotorWeapon* m, int side) {
     tell(r, k->index, SAY_HIT, by->index, (float)m->number); suffer(w, r, k, m->does, by, side);

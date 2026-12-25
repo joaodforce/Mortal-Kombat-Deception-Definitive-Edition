@@ -543,7 +543,7 @@ void motor_again(const MotorWorld* w, Race* r, Kart* k) {
     else if ((last = motor_last_face(t, k))) k->body.pos = last->middle;
     else k->body.pos = (V3){ g->on.x, k->safe.y, g->on.z };
     k->body.pos.y += 1; k->heading = motor_atan(g->way.x, g->way.z); k->body.ang = (V3){ 0, k->heading, 0 }; motor_axes(&k->body);
-    k->in_danger = 0; k->spin_on = k->pushed = k->spin_a = k->blown_up = k->spin_b = 0; k->sunk = k->driver_sunk = k->rides = k->flattened = k->off_rails = k->flies = k->in_pit = 0; k->glide = 0; k->car.size.y = k->driver.size.y = 1; k->does = DOES_DRIVE; k->danger_more = 0; k->top = w->kinds[k->index]->top; k->shielded = k->hidden = k->boosting = k->carried = k->levels_camera = k->stops_boost = k->vomits = k->fans = k->strikes = k->no_steer = 0;
+    k->in_danger = 0; k->spin_on = k->pushed = k->spin_a = k->blown_up = k->spin_b = 0; k->sunk = k->driver_sunk = k->rides = k->flattened = k->off_rails = k->flies = k->in_pit = 0; k->glide = 0; k->car.size = k->driver.size = (V3){ 1, 1, 1 }; k->does = DOES_DRIVE; k->danger_more = 0; k->top = w->kinds[k->index]->top; k->shielded = k->hidden = k->boosting = k->carried = k->levels_camera = k->stops_boost = k->vomits = k->fans = k->strikes = k->no_steer = 0;
     k->push = k->push_side = k->lean_x = k->lean_y = k->lean_z = 0;
     motor_put(w, k, k->body.pos, 0.02f + k->body.ground); motor_boost_ends(w, r, k); motor_fire(w, r, k, WEAPON_SHIELD); say(r, k, SAY_AGAIN, 1);
 }
@@ -1044,7 +1044,7 @@ void motor_place(const MotorWorld* w, Race* r, int i, V3 at, float heading) {
 }
 void motor_start(const MotorWorld* w, Race* r) {
     for (int i = 0; i < r->views; i++) { MotorEye* e = &r->eye[i]; memset(e, 0, sizeof *e); e->kart = i; memcpy(e->own, w->camera, sizeof e->own); e->follows = w->camera[6]; e->far = w->camera[8]; e->seen_x = e->own[3]; motor_look(w, r, e); }
-    r->picks_step = w->rules->u1A8[2]; r->rumbles_at = 0;
+    motor_dangers_start(w, r); r->picks_step = w->rules->u1A8[2]; r->rumbles_at = 0;
     for (int i = 0; i < MOTOR_COLUMNS; i++) r->column[i] = (MotorColumn){ -1, w->track->lava ? -(60 * w->track->lava->first_wait * (float)dice(r) / 65535.0f) : 0, -10000 };
 }
 void motor_step(const MotorWorld* w, Race* r) {
@@ -1056,7 +1056,7 @@ void motor_step(const MotorWorld* w, Race* r) {
         motor_meet(w, r);
         if (!r->over && ++r->place_wait >= 6) { r->place_wait = 0; for (int i = 0; i < r->count; i++) { Kart* k = &r->kart[r->order[i]]; if (i < k->place) say(r, k, SAY_PLACE, (float)i); k->place = i; } }
     }
-    motor_columns(w, r); motor_pickups(w, r); if (r->going && !r->over) motor_hits(w, r);
+    motor_dangers(w, r); motor_columns(w, r); motor_pickups(w, r); if (r->going && !r->over) motor_hits(w, r);
     for (int i = 0; i < r->views; i++) motor_look(w, r, &r->eye[i]);
     motor_shots(w, r);
     for (int i = 0; i < r->count; i++) motor_tilts(w, r, &r->kart[i]);

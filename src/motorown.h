@@ -65,7 +65,10 @@ extern void motor_rings(const MotorWorld* w, Race* r, const Kart* k);
 extern void motor_spin(const MotorWorld* w, Race* r, Kart* k);
 extern const MotorLeap* motor_leap(const MotorTrack* t, int part);
 extern void motor_fall_in(const MotorWorld* w, Race* r, Kart* k, float ground, int more, int told);
+/* motordanger.c: what moves by itself there */
+extern void motor_dangers_start(const MotorWorld* w, Race* r), motor_dangers(const MotorWorld* w, Race* r), motor_flat(const MotorWorld* w, Race* r, Kart* k);
 /* motorarms.c */
+extern void motor_blown(const MotorWorld* w, Race* r, Kart* k);        /* up into the air */
 extern MotorShot* motor_fire(const MotorWorld* w, Race* r, Kart* k, int number);
 extern void motor_boost_ends(const MotorWorld* w, Race* r, Kart* k), motor_thrown(const MotorWorld* w, Race* r, Kart* k, const Kart* by, int side), motor_tilts(const MotorWorld* w, Race* r, Kart* k);
 extern int motor_suffers(const MotorWorld* w, Race* r, Kart* k);        /* what has befallen it goes on: 0 when that is none of the weapons' doing */

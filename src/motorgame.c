@@ -61,7 +61,7 @@ static struct {
     int on, over;
     unsigned char* file;
     MotorTrack track; MotorRules rules; MotorWorld world; Race race;
-    V3 grid[MOTOR_KARTS];
+    V3 grid[MOTOR_KARTS]; float faces[MOTOR_KARTS];
     Drawn kart[MOTOR_KARTS];
     AnimScript* clip[64];
     PlyrInfo* plyr[MOTOR_VIEWS];
@@ -114,7 +114,7 @@ static int read_track(MotorTrack* t) {
     for (int i = 0; i < places; i++, rooms += 8) {      /* a number, where, how far, which way */
         const float* f = (const float*)rooms;
         if (rooms[0] == 2000) { memcpy(&t->line.n, f + 5, 12); t->line.d = f[1] * f[5] + f[2] * f[6] + f[3] * f[7]; }
-        else if ((rooms[0] < 2000 || rooms[0] > 2005) && on_grid < MOTOR_KARTS) memcpy(&g.grid[on_grid++], f + 1, 12);
+        else if (rooms[0] > 1000 && rooms[0] <= 1000 + MOTOR_KARTS) { int n = (int)rooms[0] - 1001; memcpy(&g.grid[n], f + 1, 12); g.faces[n] = atan2f(f[5], f[7]); on_grid++; }
     }
     const uint32_t* at = faces + 1;
     for (uint32_t i = 0; i < faces[0]; i++) {
@@ -136,9 +136,9 @@ static int read_track(MotorTrack* t) {
         MotorPickup* p = (MotorPickup*)&t->pickup[i]; int part = motor_part(t, p->at, -1); if (p->keeps_height || part < 0) continue;
         Ground on = motor_ground(t, 0, part, part, 0, 0, p->at); if (on.face) p->at.y += on.face->plane.n.y * reach_to(on.face, p->at);
     }
-    if (getenv("MKD_MOTOR")) printf("motor: %d parts, %d gates, %d dangers, %d laps, line %g %g %g %g, grid %g %g %g\n", t->parts, t->gates, t->dangers, t->laps, t->line.n.x, t->line.n.y, t->line.n.z, t->line.d, g.grid[0].x, g.grid[0].y, g.grid[0].z);
+    if (getenv("MKD_MOTOR")) printf("motor: %d parts, %d gates, %d dangers, %d laps, line %g %g %g %g, grid %g %g %g facing %g, %d pits\n", t->parts, t->gates, t->dangers, t->laps, t->line.n.x, t->line.n.y, t->line.n.z, t->line.d, g.grid[0].x, g.grid[0].y, g.grid[0].z, g.faces[0], t->pits);
     if (getenv("MKD_MOTOR_COLUMNS")) { V3 at; if (sscanf(getenv("MKD_MOTOR_COLUMNS"), "%f,%f,%f", &at.x, &at.y, &at.z) == 3) for (int i = 0; i < t->spots; i++) ((MotorSpot*)t->spot)[i].at = at; }       /* for tests: all of the lava rises there */
-    return on_grid > 0;
+    return on_grid == MOTOR_KARTS;
 }
 
 static const void* block(const char* name) {
@@ -365,7 +365,7 @@ float p_motor_mode(void) {
     }
     for (int i = 0; i < r->count; i++) {
         g.world.kinds[i] = &kinds[who[i]];
-        motor_place(&g.world, r, i, g.grid[i], -1.5707964f);
+        motor_place(&g.world, r, i, g.grid[i], g.faces[i]);
         r->kart[i].kind = who[i]; r->order[i] = i; r->kart[i].here = i < r->views;
         build_kart(i, who[i]);
     }
