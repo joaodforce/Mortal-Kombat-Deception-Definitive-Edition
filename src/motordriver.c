@@ -96,7 +96,7 @@ static void hears(const MotorWorld* w, const Race* r, const MotorSaid* m) {
         if (by == HIT_ICE) fires(f, MOVE_FROZEN, 0, 0x100 | MOVE_FROZEN);
         else if (r->kart[i].does == DOES_WADE) fires(f, MOVE_WADES, 0, 0x100 | MOVE_WADES);
         else if (r->kart[i].does == DOES_SHOCK || r->kart[i].does == DOES_BURN || r->kart[i].does == DOES_TUMBLE) { change(f, LAVA_ON, LOOPS, d.pace->jolt, 0, DRIVES); f->mood = FIRES; f->move = 0; }
-        else if (by == HIT_SPEAR) change(f, SPEARED, ONCE, d.pace->look, 0, REACTS);
+        else if (by == HIT_SPEAR) change(f, SPEARED, ONCE, d.pace->jolt, 0, REACTS);
         break; }
     case SAY_WALL: change(f, SPIN_END, ONCE, d.pace->look, 0, REACTS); break;
     case SAY_PUSHED: carried(f, SPIN, SPIN_ON, d.pace->jolt); mirror(f, m->how != 0); break;

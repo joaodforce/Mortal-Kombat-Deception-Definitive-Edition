@@ -141,7 +141,7 @@ def effects(x):                                     # a file of effects, sparks 
 
 # ---- sounds: the disc numbers them by the bank and by a list in the program, which says how loud each is and what setting of the options it goes by ----
 SOUND_LIST, SOUND_GROUPS, SOUND_BANKS = 0x5C0D20, 0x5E2940, 0x59BC30
-SHARED_SOUNDS = [(0xF9, 0x2417, 0x2450), (0xFA, 0x2451, 0x2475), (0xFC, 0x240D, 0x2416), (0xFD, 0x238B, 0x240C), (8, 0x17, 0x17), (8, 0xAB, 0xAB)]     # the race's, the engines, the drivers' voices, the announcer
+SHARED_SOUNDS = [(0xF9, 0x2417, 0x2450), (0xFA, 0x2451, 0x2475), (0xFC, 0x240D, 0x2416), (0xFD, 0x238B, 0x240C), (8, 0x17, 0x17), (8, 0xAB, 0xAB), (0, 0x2510, 0x2510)]     # the race's, the engines, the drivers' voices, the announcer, the koins
 TRACK_SOUNDS = {'volcano': (0xFF, 0x2482, 0x248D)}
 class Sounds:
     def __init__(self, iso):

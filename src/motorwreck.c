@@ -21,7 +21,7 @@ enum { WRECK = 0x73C0, WRECKS = 4, PIECES = 8, WHEELS = 3, TUMBLES = 53, HIS_TUM
 /* How a car bursts, as the disc has it. */
 typedef struct Burst { int bounces; float sinks, life, whole, banner, u14, wheel_size, wheel_spin, spin, out_least, out_most, up, up_more, keeps, size, way[3], spread, u4c, u50; } Burst;
 typedef struct Piece { MkSobj* s; V3 pos, vel, ang, turn; int still, wheel; } Piece;
-typedef struct Wreck { MkObj* o[WHEELS]; Piece piece[PIECES + WHEELS]; int pieces; const Burst* b; float life, ground; unsigned int trail[2]; } Wreck;
+typedef struct Wreck { MkObj* o[WHEELS]; Piece piece[PIECES + WHEELS]; int pieces; const Burst* b; float life, ground; unsigned int trail[2]; int heard; } Wreck;
 typedef struct Body { MkObj *car, *driver, *burnt, *man; AnimPdata *flies, *clip; const RwMatrix* pose; float root, object, his; int tumbling, black; } Body;
 static struct { const Burst* burst; Body of[MOTOR_KARTS]; Wreck wreck[WRECKS]; int next; AnimScript** clip; uint32_t dice; } s;
 static const int car_bones[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0 };
@@ -61,10 +61,11 @@ void motorwreck_kart(int i, MkObj* car, const RwMatrix* car_pose, MkObj* driver,
     if (b->burnt && car) arena_ride(b->burnt, car);
 }
 
+extern void motorsound_piece(void);
 static void bursts(const Kart* k, const Burst* b, const char* const effects[3]) {
     Wreck* x = &s.wreck[s.next++ % WRECKS]; V3 none = { 0, 0, 0 }, way = { b->way[0], b->way[1], b->way[2] };
     if (b == s.burst) { float side = k->speed < 0 ? -1 : k->speed > 0; way = (V3){ sinf(k->car.ang.y) * side, 0, cosf(k->car.ang.y) * side }; }      /* on it goes, as it went */
-    x->b = b; x->life = b->life; x->ground = k->body.ground;
+    x->b = b; x->life = b->life; x->ground = k->body.ground; x->heard = k->here;
     for (int i = 0; i < x->pieces; i++) {
         Piece* p = &x->piece[i]; float a = p->wheel ? (float)(p->wheel - 2) * b->wheel_spin * 0.017453292f : either_way(b->spread), out = b->out_least + up_to(b->out_most - b->out_least), size = p->wheel ? b->wheel_size : b->size;
         p->pos = k->car.pos; p->vel = (V3){ (way.x * cosf(a) + way.z * sinf(a)) * out, b->up + up_to(b->up_more), (way.z * cosf(a) - way.x * sinf(a)) * out }; p->still = 0;
@@ -88,6 +89,7 @@ static void fly(Wreck* x) {
             if (!b->bounces) { if (p->wheel) { p->vel = (V3){ 0, -b->sinks, 0 }; p->still = 1; } else { p->still = 1; p->vel = (V3){ 0, 0, 0 }; p->pos.y -= b->sinks; } p->turn = (V3){ 0, 0, 0 }; }
             else if (p->wheel) { p->pos.y = floor; p->vel.y *= -0.8f; }
             else if (!p->still) {
+                if (x->heard) motorsound_piece();
                 p->vel = (V3){ p->vel.x * b->keeps, p->vel.y * -b->keeps, p->vel.z * b->keeps }; p->pos.y = x->ground + 0.5f;
                 if (p->vel.x * p->vel.x + p->vel.y * p->vel.y + p->vel.z * p->vel.z <= 0.005f) { p->vel = p->turn = (V3){ 0, 0, 0 }; p->still = 1; }
             }
