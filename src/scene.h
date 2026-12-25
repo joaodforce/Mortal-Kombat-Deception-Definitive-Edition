@@ -49,7 +49,7 @@ typedef struct SceneModel {
     int bone_count;
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
-    int scenery, hidden, put_away, two_sided, order, no_depth_test, no_depth_write;
+    int scenery, hidden, put_away, two_sided, order, over_sprites, no_depth_test, no_depth_write;
     int sky;                        /* the backdrop: neither fog nor the arena's light reaches it. 2: further than the camera sees, and still drawn. 3: the fog reaches it */
     float cutoff;                   /* scenery: dots fainter than this are left out */
     int blend_from, blend_to;       /* the engine's blend codes; 0 means the usual mix */

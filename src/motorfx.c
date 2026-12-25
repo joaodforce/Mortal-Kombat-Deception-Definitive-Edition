@@ -27,7 +27,7 @@ static struct {
     const char (*dust)[12]; int dusts;                  /* the names of each kind of dust, two for each kart; the lava track has none */
     struct { RwMatrix pipe[2]; V3 wheel[2]; Given dust[DUSTS][2], sparks, flash, struck, boost, took[3]; PfxClone* zapped; RwMatrix zap; unsigned int mist, trail; } kart[MOTOR_KARTS];
     struct { MkPfx* of; RwMatrix at[8]; } many[KINDS];
-    struct { int serial; unsigned int handle; } shot[MOTOR_SHOTS]; struct { unsigned int mist, cap, spray; } column[MOTOR_COLUMNS];
+    struct { int serial; unsigned int handle; MotorBody was; } shot[MOTOR_SHOTS]; struct { unsigned int mist, cap, spray; } column[MOTOR_COLUMNS];
     unsigned int zap; int zapping; Given zzt;
 } e;
 
@@ -147,9 +147,10 @@ void motorfx_step(const MotorWorld* w, const Race* r) {
     for (int i = 0; i < MOTOR_SHOTS; i++) if (e.shot[i].serial) { int there = 0; for (int j = 0; j < r->shots; j++) there |= r->shot[j].serial == e.shot[i].serial && r->shot[j].number; if (!there) { end(&e.shot[i].handle); e.shot[i].serial = 0; } }
     for (int j = 0; j < r->shots; j++) {
         const MotorShot* m = &r->shot[j]; if (m->number != WEAPON_GOO && m->number != WEAPON_ICE) continue;
+        const MotorBody* on = m->number == WEAPON_ICE ? &m->model : &m->frame;       // the goo's is on what flies, which is lower than what is seen of it
         int at = -1, room = -1; for (int i = 0; i < MOTOR_SHOTS; i++) { if (e.shot[i].serial == m->serial) at = i; else if (!e.shot[i].serial && room < 0) room = i; }
-        if (at < 0 && (at = room) >= 0) { char goo[12]; snprintf(goo, sizeof goo, "kjcgg%d", m->owner + 1); e.shot[at].serial = m->serial; e.shot[at].handle = begin(m->number == WEAPON_ICE ? "ksz_icetrail" : goo, m->model.pos, m->model.ang); }
-        if (at >= 0) move(e.shot[at].handle, m->model.pos, m->model.ang);
+        if (at < 0 && (at = room) >= 0) { char goo[12]; snprintf(goo, sizeof goo, "kjcgg%d", m->owner + 1); e.shot[at].serial = m->serial; e.shot[at].was = *on; e.shot[at].handle = begin(m->number == WEAPON_ICE ? "ksz_icetrail" : goo, on->pos, on->ang); }
+        if (at >= 0) { move(e.shot[at].handle, e.shot[at].was.pos, e.shot[at].was.ang); e.shot[at].was = *on; }       // where it is drawn: a tick behind, see put_late
     }
     for (int s = 0; s < r->said_count; s++) if (r->said[s].what == SAY_FIRE) {
         int number = r->said[s].other; const MotorShot* m = 0; for (int j = 0; j < r->shots; j++) if (r->shot[j].number == number && r->shot[j].owner == r->said[s].kart) m = &r->shot[j];

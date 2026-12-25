@@ -1191,7 +1191,7 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
     int over = boards_in_front();
     draw_sprites(c, pass, 2, flat);
     for (int i = 3; i <= 4 && !over; i++) draw_sprites(c, pass, i, flat);
-    int marked = -1, left = 0;
+    int marked = -1, left = 0, sprites_drawn = 0;
     for (int i = 0; i <= n; i++) {
         /* A fighter's marked pieces go after the see-through scenery behind them: they fill in the depth too, and would keep it from being drawn. */
         if (i == n || (sorted[i].model->order >= 0x12 && !sorted[i].model->sky)) {
@@ -1213,9 +1213,10 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
         if (i == n) break;
         if (sorted[i].model->order > SHADOW_ORDER && !sorted[i].model->sky) while (laid < shadows) { draw_shadow(c, pass, casters[laid], lights, shadow_maps[laid], vp); laid++; }
         if (marked_ground && sorted[i].model->order > SHADOW_ORDER && !sorted[i].model->sky) { lay_marks(c, pass, lights->eye_from, vp); marked_ground = 0; }
+        if (sorted[i].model->over_sprites && !sprites_drawn) { draw_sprites(c, pass, 0, vp); sprites_drawn = 1; }
         (sorted[i].model->scenery ? draw_scenery : draw_fighter)(c, pass, sorted[i].model, sorted[i].model->lights ? sorted[i].model->lights : lights, vp);
     }
-    draw_sprites(c, pass, 0, vp);
+    if (!sprites_drawn) draw_sprites(c, pass, 0, vp);
     for (int i = 3; i <= 4 && over; i++) draw_sprites(c, pass, i, flat);
     SDL_EndGPURenderPass(pass);
     if (sprites(1)->quad_count) {

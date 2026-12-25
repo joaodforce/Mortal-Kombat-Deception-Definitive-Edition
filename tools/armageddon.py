@@ -99,8 +99,7 @@ def art(items, names=None):                         # models and pictures: four 
     return out
 
 CALLS = {0x01: 1626, 0x08: 1613, 0x09: 1614, 0x0F: 1620, 0x16: 1629, 0x17: 1630, 0x18: 1631, 0x1C: 1635, 0x1D: 1636, 0x1F: 1638, 0x22: 1636, 0x23: 1641, 0x28: 1646, 0x40: 1667, 0x41: 1668, 0x43: 1669, 0x45: 1671,
-         0x46: 1672, 0x47: 1673, 0x48: 1674, 0x4C: 1676, 0x4D: 1677, 0x4E: 1678, 0x50: 1680, 0x51: 1681, 0x57: 1686, 0x5A: 1689, 0x5D: 1692, 0x66: 1699}      # what an effect's script may ask for, and its number in Deception's list
-UNLIKE = {'kart_greengoo_ball_behavior_0'}          # asks for something that Deception does not have, 0x49
+         0x46: 1672, 0x47: 1673, 0x48: 1674, 0x49: 1671, 0x4C: 1676, 0x4D: 1677, 0x4E: 1678, 0x50: 1680, 0x51: 1681, 0x57: 1686, 0x5A: 1689, 0x5D: 1692, 0x66: 1699}      # what an effect's script may ask for, and its number in Deception's list; 0x49 is Armageddon's own, but only used where nothing moves
 def tumble(x):                                      # how far a car goes with each frame of a clip: how many, and a step for each
     n, at = struct.unpack_from('<I', x, 24)[0] - 1, struct.unpack_from('<I', x, 68)[0]
     rows = [struct.unpack_from('<4h', x, at + 8 * i) for i in range(n + 1)]
@@ -132,7 +131,7 @@ def effects(x):                                     # a file of effects, sparks 
             elif does_what == 0x66: code += call(0x01000001, 0, 2) + call(CALLS[0x66], *args)
             elif does_what == 0x22: code += call(CALLS[0x22], *args, 0, 0, 0)       # from one spot
             elif does_what in CALLS: code += call(CALLS[does_what], *args)
-            elif name(n) not in UNLIKE: stop('an effect is not as expected')
+            else: stop('an effect is not as expected')
         code += bytes(4)
     fill = lambda b: b + bytes(-len(b) % 4)
     kinds = t.kinds + bytes(-(len(t.names) + len(t.text) + len(t.kinds)) % 4)
