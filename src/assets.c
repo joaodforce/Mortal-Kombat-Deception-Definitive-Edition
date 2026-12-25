@@ -296,21 +296,35 @@ static const RwTexture* picture_named(const RpGeometry* g, const char* name) {
     for (int i = 0; i < g->matList.numMaterials; i++) { const RwTexture* t = g->matList.materials[i]->texture; if (t && !strcmp(t->name, name)) return t; }
     return 0;
 }
-/* Eyes that glow with HDR on. Most fighters' are balls of their own, which take their colour from one corner of the head's picture. */
+/* Eyes that glow with HDR on. Most fighters' are balls of their own, which take their colour from one corner of the head's picture: a BALL painted in a circle or a WHOLE rectangle. Smoke's are what is RED
+   in his mask, and so are the dark Raiden's, who has a red corner. Where there is nothing but a painted face, a SPOT glows on its eye, or a PAIR on both. */
+enum { BALL, RED, WHOLE, SPOT, PAIR };
 static void give_eyes(SceneMaterial* s, const RpGeometry* g, const char* name) {
-    static const struct { const char *name, *beside; float part[4], gaze[4]; int only_red, yellow; } all[] = {
+    static const struct { const char *name, *beside; float part[4], gaze[4]; int kind, yellow; float around[4]; } all[] = {
         {"sc_head", 0, {0.85f, 0.83f, 1, 1}, {1, 0.96f, 0.85f, 0.6f}},                       /* Scorpion */
         {"head", "stuff", {0.445f, 0.525f, 0.665f, 0.75f}, {1, 0.96f, 0.85f, 0.6f}},
         {"sz_head", 0, {0, 0, 0.14f, 0.125f}, {0.8f, 0.93f, 1, 0.6f}},                       /* Sub-Zero */
         {"alt_sz_head", 0, {0.86f, 0.86f, 1, 1}, {0.8f, 0.93f, 1, 0.6f}},
-        {"sm_mask", 0, {0.33f, 0.28f, 0.67f, 0.41f}, {1, 0.09f, 0.05f, 0.8f}, 1},            /* Smoke */
-        {"head", "body_remix", {0.3f, 0.66f, 0.7f, 0.79f}, {1, 0.09f, 0.05f, 0.8f}, 1},
+        {"sm_mask", 0, {0.33f, 0.28f, 0.67f, 0.41f}, {1, 0.09f, 0.05f, 0.8f}, RED},          /* Smoke */
+        {"head", "body_remix", {0.3f, 0.66f, 0.7f, 0.79f}, {1, 0.09f, 0.05f, 0.8f}, RED},
         {"SI_face", 0, {0.835f, 0.785f, 0.99f, 0.925f}, {0.93f, 0.9f, 1, 0.6f}},             /* Sindel */
-        {"head", "armleg", {0.805f, 0.795f, 1, 1}, {1, 0.98f, 0.62f, 0.6f}, 0, 1}};          /* Tanya; Ashrah's pictures have the same names, with her white hat there */
+        {"head", "armleg", {0.805f, 0.795f, 1, 1}, {1, 0.98f, 0.62f, 0.6f}, BALL, 1},        /* Tanya; Ashrah's pictures have the same names, with her white hat there */
+        {"head", "banner", {0, 0, 0.155f, 0.16f}, {1, 0.98f, 0.9f, 0.6f}},                   /* Hotaru */
+        {"head", "body", {0.025f, 0.71f, 0.093f, 0.748f}, {1, 0.98f, 0.9f, 0.6f}, SPOT, 1},   /* in the shadow of his helmet, whose gold is in the corner */
+        {"head", "mask", {0.795f, 0, 0.975f, 0.115f}, {0.94f, 0.95f, 1, 0.6f}, WHOLE},       /* Havik */
+        {"nb2_head", 0, {0.025f, 0.37f, 0.155f, 0.495f}, {0.94f, 0.95f, 1, 1}, WHOLE, 0, {0.32f, 0.06f, 0.68f, 0.32f}},    /* under a hood that hides them from most sides: they light up the face around them */
+        {"sk_head", 0, {0.345f, 0.2f, 0.659f, 0.278f}, {1, 0.09f, 0.05f, 0.8f}, PAIR},       /* Shao Kahn */
+        {"alt_sk_head", 0, {0.228f, 0.204f, 0.542f, 0.28f}, {1, 0.09f, 0.05f, 0.8f}, PAIR},
+        {"rd_face", "rd_hat", {0.91f, 0.88f, 1, 1}, {1, 0.09f, 0.05f, 0.8f}, RED},           /* Raiden, dark in this game */
+        {"alt_rd_face", 0, {0.91f, 0.88f, 1, 1}, {1, 0.09f, 0.05f, 0.8f}, RED},
+        {"rd_face", "rd_gold", {0.795f, 0.03f, 0.925f, 0.18f}, {0.72f, 0.88f, 1, 0.6f}},     /* and as he was in Deadly Alliance */
+        {"alt_skin_gold", 0, {0.32f, 0.275f, 0.455f, 0.41f}, {0.72f, 0.88f, 1, 0.6f}},
+        {"nb_skin", 0, {0, 0, 0.135f, 0.31f}, {0.9f, 0.86f, 1, 0.6f}, WHOLE}};               /* Noob as a shadow, not as a man */
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, all[i].name) && (all[i].beside == 0 || picture_named(g, all[i].beside))) {
         const unsigned char* middle = s->pixels + 4 * ((int)(0.9f * s->height) * s->width + (int)(0.9f * s->width));
         if (all[i].yellow && middle[2] > middle[0] - 25) continue;
-        memcpy(s->eyes, all[i].part, sizeof s->eyes); memcpy(s->gaze, all[i].gaze, sizeof s->gaze); s->only_red = all[i].only_red;
+        memcpy(s->eyes, all[i].part, sizeof s->eyes); memcpy(s->gaze, all[i].gaze, sizeof s->gaze); s->eye_kind = all[i].kind; memcpy(s->around, all[i].around, sizeof s->around);
+        break;
     }
 }
 

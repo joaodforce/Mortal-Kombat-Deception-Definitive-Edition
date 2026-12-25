@@ -358,4 +358,8 @@ int stage_dump(int which, const char* path) {
 }
 
 SceneModel* stage_model(int which) { return which < fighter_count && fighters[which].object ? &fighters[which].model : 0; }
+void stage_head(int which, float at[3]) {       /* a little above a fighter's head, for the tests' close-ups */
+    Vec head; get_bone_world_pos(fighters[which].object, 0x10, &head);
+    at[0] = head.x; at[1] = head.y + 0.2f; at[2] = head.z;
+}
 SceneLights* stage_lights(void) { return &lights; }

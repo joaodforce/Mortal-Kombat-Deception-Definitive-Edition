@@ -404,21 +404,17 @@ static void game_view(float vp[4][4], SceneLights* lights, float shape) {
     float eye[4][4] = {{0}}, window[2];
     fight_camera(eye, window);
     if (getenv("MKD_EYE")) for (int i = 0; i < 4; i++) printf("eye %g %g %g window %g %g\n", eye[i][0], eye[i][1], eye[i][2], window[0], window[1]);
-    if (getenv("MKD_FACE")) {        /* for tests: side,distance,half height of the view,turn,lift: close to a fighter's head */
-        int side = 0; float away = 1, half = 0.2f, turned = 0, lift = 0;
-        sscanf(getenv("MKD_FACE"), "%d,%f,%f,%f,%f", &side, &away, &half, &turned, &lift);
+    if (getenv("MKD_FACE")) {        /* for tests: side,distance,half height of the view,turn,lift,from below: close to a fighter's head */
+        int side = 0; float away = 1, half = 0.2f, turned = 0, lift = 0, below = 0;
+        sscanf(getenv("MKD_FACE"), "%d,%f,%f,%f,%f,%f", &side, &away, &half, &turned, &lift, &below);
         SceneModel* p = stage_model(side);
         if (p) {
-            float top[3] = {0, -99, 0}, a = turned * 0.0174533f;
-            for (unsigned v = 0; v < p->mesh->vertex_count; v++) {
-                NativeVertex* q = &p->mesh->vertices[v]; float m[3] = {0}, at[3];
-                for (int w = 0; w < 3; w++) for (int k = 0; k < 3; k++) m[k] += q->weight[w] * (q->pos[0] * p->bones[q->bone[w]][0][k] + q->pos[1] * p->bones[q->bone[w]][1][k] + q->pos[2] * p->bones[q->bone[w]][2][k] + p->bones[q->bone[w]][3][k]);
-                for (int k = 0; k < 3; k++) at[k] = m[0] * p->world[0][k] + m[1] * p->world[1][k] + m[2] * p->world[2][k] + p->world[3][k];
-                if (at[1] > top[1]) memcpy(top, at, 12);
-            }
+            float top[3], a = turned * 0.0174533f;
+            stage_head(side, top);       /* a banner or a raised hand can be higher than the head */
             float* z = p->world[2]; float f[3] = {-(z[0] * cosf(a) + z[2] * sinf(a)), 0, -(z[2] * cosf(a) - z[0] * sinf(a))};
             float r[3] = {f[2], 0, -f[0]};
-            memcpy(eye[0], r, 12); eye[1][0] = 0; eye[1][1] = 1; eye[1][2] = 0; memcpy(eye[2], f, 12);
+            memcpy(eye[0], r, 12); below *= 0.0174533f; eye[1][0] = -f[0] * sinf(below); eye[1][1] = cosf(below); eye[1][2] = -f[2] * sinf(below);
+            f[0] *= cosf(below); f[1] = sinf(below); f[2] *= cosf(below); memcpy(eye[2], f, 12);
             for (int k = 0; k < 3; k++) eye[3][k] = top[k] - f[k] * away; eye[3][1] += lift - 0.12f;
             window[1] = half / away;
         }

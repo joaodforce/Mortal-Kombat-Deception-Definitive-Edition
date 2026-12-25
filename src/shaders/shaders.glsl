@@ -72,7 +72,7 @@ layout(set = 1, binding = 1)
 #else
 layout(set = 3, binding = 0)
 #endif
-uniform Surface { vec4 color, ambient, shine, mirrors, eyes, gaze, glare, slide; } s;       // glare: added light's strength, its colour's, 1 if only what is red in the eyes' part glows; how high the head begins
+uniform Surface { vec4 color, ambient, shine, mirrors, eyes, gaze, glare, slide, around; } s;       // glare: added light's strength, its colour's, how the eyes are painted, see give_eyes in assets.c; how high the head begins
 #endif
 
 #ifdef skin_vertex
@@ -121,11 +121,23 @@ void main() {
 #elif defined(skin_over_fragment)
     result = light_over(result, 0.0);
     vec2 at = fract(uv);
+    if (s.around.z > 0 && s.mirrors.y == 0) {       // skin beside glowing eyes
+        vec2 off = (at - (s.around.xy + s.around.zw) * 0.5) / (s.around.zw - s.around.xy) * 2.0;
+        off.x = (abs(off.x) - 0.6) / 0.4;
+        result.rgb = min(result.rgb + t.rgb * s.gaze.rgb * 0.7 * (1.0 - smoothstep(0.0, 1.0, length(off))), vec3(1));
+    }
     if (s.gaze.w > 0 && s.mirrors.y == 0 && all(greaterThan(at, s.eyes.xy)) && all(lessThan(at, s.eyes.zw))) {
-        float much = s.glare.z > 0 ? smoothstep(0.15, 0.4, t.r - max(t.g, t.b)) : smoothstep(0.1, 0.35, peak(t.rgb)) * (1.0 - smoothstep(0.45, 0.6, peak(t.rgb) - min(t.r, min(t.g, t.b))));
         vec2 off = (at - (s.eyes.xy + s.eyes.zw) * 0.5) / (s.eyes.zw - s.eyes.xy) * 2.0;
-        if (s.glare.z == 0 && dot(off, off) > 1.0) much = 0;       // a ball is painted in a circle; what is next to it belongs to other parts
-        result = mix(result, vec4(s.gaze.rgb * (0.6 + 0.4 * peak(t.rgb)), s.gaze.w * UNIT), much * 0.8);
+        float much, high = peak(t.rgb), low = min(t.r, min(t.g, t.b));
+        if (s.glare.z == 1) much = smoothstep(0.15, 0.4, t.r - max(t.g, t.b));                                  // what is red
+        else if (s.glare.z >= 3) {                                                                              // on the painted eye, or on both
+            if (s.glare.z == 4) off.x = (abs(off.x) - 0.6) / 0.4;
+            much = 1.0 - smoothstep(0.0, 0.9, length(off)); high = 1.0;
+        } else {
+            much = smoothstep(0.1, 0.35, high) * (1.0 - smoothstep(0.45, 0.6, high - low));
+            if (s.glare.z == 0 && dot(off, off) > 1.0) much = 0;       // a ball is painted in a circle; what is next to it belongs to other parts
+        }
+        result = mix(result, vec4(s.gaze.rgb * (0.6 + 0.4 * high), s.gaze.w * UNIT), much * 0.8);
     }
 #endif
 }

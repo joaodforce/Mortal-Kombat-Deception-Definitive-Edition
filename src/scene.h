@@ -20,8 +20,8 @@ typedef struct SceneMaterial {
     int mirror_width, mirror_height, iced;     /* iced: all over, not only where the picture is glossy */
     float slide[4];                 /* how far moving textures have scrolled */
     float glare;                    /* HDR: shines by itself, this many times as strong as added light does; flames, lava, weapon trails */
-    float eyes[4], gaze[4];         /* HDR: the part of the picture that eyes are painted on (from u, v to u, v), their colour, and how strong */
-    int only_red;                   /* of that part, only what is red */
+    float eyes[4], gaze[4], around[4];         /* HDR: the part of the picture that eyes are painted on (from u, v to u, v), their colour, how strong, and the part with the skin that they light up */
+    int eye_kind;                   /* and how they are painted there, see give_eyes in assets.c */
     int unlit, full_at_255;         /* scenery: only the colours painted on it (2: and cut at the screen's edge as usual); those have 255 as full strength and not 128 */
 } SceneMaterial;
 
@@ -106,6 +106,7 @@ void stage_play(int loops, float frame, float other);
 int stage_dump(int which, const char* file);
 #define STAGE_FIGHTERS 4
 SceneModel* stage_model(int which);
+void stage_head(int which, float at[3]);
 SceneLights* stage_lights(void);
 
 int engine_start(void);             /* assets.c; once, before anything is loaded */
