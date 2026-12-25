@@ -54,7 +54,8 @@ public:
         static const char *const shades[] = {"8x8", "black_tint", 0}, *const tiles[] = {"layer_10_8bit", "longCloudBank", "cloudLayer2", "mistLayer", 0},
             *const scenery[] = {"kontent_bkgd", "topClouds", "bg_mountains_a", "bg_mountains_b", "waterLeft", "lakeMountains",
                 "sky_left", "sky_right", "house", "tree", "dippyHill", "waterfall", "waterBacking_left", "waterBacking_right", "waterMove_left", "waterMove_right",
-                "controllerLback1", "controllerLback2", "bgAnim_largeTemple1", "bgAnim_largeTemple2", 0},
+                "controllerLback1", "controllerLback2", "bgAnim_largeTemple1", "bgAnim_largeTemple2",
+                "onlineKart_btmLeft", "onlineKart_btmMiddle", "onlineKart_btmRight", "redBar", 0},
             *const strips[] = {"mountains_wide", "waterLeft_wide", 0};      /* the few dots beyond a 4:3 screen, where the mirrored picture is now */
         if (p->textureString == 0) return 0;
         if (one_of(p->textureString, shades)) return PLACE_SHADE;
@@ -116,12 +117,25 @@ public:
         for (int i = 0; o->children && i < o->children->count; i++) to = fmaxf(to, bottom((const SEObject_t*)o->children->entries[i], y));
         return to;
     }
+    /* Motor Kombat's. Its second half does not ask for a second player yet: the race is for one until the screen can be shared.
+       PROFILE goes, as ours is always there and has no kode; what is left moves to the middle. */
+    static void motor(SEObject_t* all) {
+        for (int i = 0; all->children && i < all->children->count; i++) {
+            SEObject_t* o = (SEObject_t*)all->children->entries[i];
+            if (o->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)o; if ((t->string0 && !strcmp(t->string0, "PROFILE")) || (t->string1 && !strcmp(t->string1, "PROFILE"))) t->posY = 600; }
+            if (o->typeTag != kScreenTagOBJ || !o->transform) continue;
+            float& x = o->transform->translation.x;
+            if ((x == 354 && says(o)) || x == 406) o->children->count = 0;
+            if (x == 142 || x == 281) x += 62;
+        }
+    }
     static void edges(SEScreen_t* s, const char* name) {
         SEObject_t* all = s->objects && s->objects->children && s->objects->children->count ? (SEObject_t*)s->objects->children->entries[0] : 0;
         bool menu = !strcmp(name, "m_mode_select"), select = !strcmp(name, "p_select") || !strcmp(name, "p_arena") || !strcmp(name, "p_practice") || !strcmp(name, "bg_player_select") || !strcmp(name, "bg_arena") || !strcmp(name, "pf_player_select") || !strcmp(name, "pf_arena");
         bool options = !strncmp(name, "op_", 3);
         if (s->objects) joins(s->objects);
         if (select && s->objects) bars(s->objects, 0);
+        if (all && !strcmp(name, "kart_main2v2")) motor(all);
         if (!menu && !options) return;
         for (int k = 0; k < 2; k++) {
             SEElements_t* list = k ? (all && all->typeTag != kScreenTagPOLY ? all->children : 0) : s->objects->children;
@@ -147,6 +161,7 @@ struct Reader {
     SEStringTable_t* strings;
     struct Seen { Off at; void* made; }* seen;       /* what was read already: things are pointed at from several places */
     int count, room;
+    bool newer;         /* from Armageddon, whose tables say a few things in another way */
 
     Off word(Off at) const { Off v; memcpy(&v, base + at, 4); return v; }
     void* find(Off at) const { for (int i = at & (room - 1); room && seen[i].at; i = (i + 1) & (room - 1)) if (seen[i].at == at) return seen[i].made; return 0; }
@@ -183,6 +198,7 @@ struct Reader {
             Off a = word(at + 4 + 4 * i), type = word(a), value = word(a + 4);
             SEBaseAttribute_T* one = (SEBaseAttribute_T*)game_alloc(sizeof *one);
             one->type = type; one->value = value;
+            if (newer && (type == 10 || type == 11)) type = one->type = 5;       /* a picture or a text; the older one calls both a part */
             if (type == 4 || type == 7) one->value = (size_t)text(value);
             if (type == 5 || type == 6) one->value = (size_t)element(value);
             list->attributes[i] = one;
@@ -200,6 +216,7 @@ struct Reader {
             if (e == 0) continue;
             SEEvent_t* event = (SEEvent_t*)game_alloc(sizeof *event + actions * sizeof(SEAction_t));
             memcpy(event, base + e, 12);
+            if (newer) event->id = event->id == 0x40B ? 0x3F3 : event->id == 0x3F8 ? 0 : event->id;     /* it has a number of its own for the button that goes back, and one for the profile, which we have no use for */
             for (Off k = 0; k < actions; k++) {
                 memcpy(&event->actions[k], base + e + 12 + 16 * k, 12);
                 event->actions[k].attrs = attributes(word(e + 12 + 16 * k + 12));
@@ -262,6 +279,17 @@ struct Reader {
         }
     }
 
+    /* Armageddon's take less room: when, in sixteens, and the flags in one word; how it eases in and out, in 64ths, in the next. */
+    ScreenAnimKey* key(Off at) {
+        Off first = word(at), ease = word(at + 4), n = word(at + 8);
+        ScreenAnimKey* y = (ScreenAnimKey*)game_alloc(sizeof *y + n * sizeof(float));
+        memset((void*)y, 0, sizeof *y);
+        y->m_time = (first & 0xFFFF) * 16; y->m_flags = first >> 16;
+        y->m_easeIn = (short)(ease & 0xFFFF) / 64.0f; y->m_easeOut = (short)(ease >> 16) / 64.0f;
+        y->m_count = n; memcpy(y->samples, base + at + 12, n * sizeof(float));
+        return y;
+    }
+
     SEAnimControls_t* controls(Off at) {
         Off n = word(at);
         SEAnimControls_t* list = (SEAnimControls_t*)game_alloc(sizeof *list + n * sizeof(void*));
@@ -272,7 +300,7 @@ struct Reader {
             memcpy(control, base + c, 24);
             control->m_keys = (SEAnimKeys_t*)game_alloc(sizeof(SEAnimKeys_t) + keys * sizeof(void*));
             control->m_keys->count = keys;
-            for (Off j = 0; j < keys; j++) control->m_keys->keys[j] = (ScreenAnimKey*)(base + word(k + 4 + 4 * j));
+            for (Off j = 0; j < keys; j++) control->m_keys->keys[j] = newer ? key(word(k + 4 + 4 * j)) : (ScreenAnimKey*)(base + word(k + 4 + 4 * j));
             list->controls[i] = control;
         }
         return list;
@@ -1409,7 +1437,7 @@ int ScreenInstancer::LoadSetData(ScreenSet* set, void* data, unsigned int size, 
         screen->SetName(made->names[i]);
         screen->m_set = set;
         if (at == 0) continue;
-        Reader r = {file + at, 0, 0, 0, 0};
+        Reader r = {file + at, 0, 0, 0, 0, head[1] == 0x20001};
         SEScreen_t** to = &made->screens[i];
         *to = r.screen();
         if (!strcmp(made->names[i], "op_options")) add_options(*to);

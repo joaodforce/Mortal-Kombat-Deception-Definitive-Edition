@@ -85,6 +85,13 @@ void motorsound_load(const char* track) {
     response.callback = bank_here;
     for (int i = 0; i < 2; i++) { snprintf(file, sizeof file, i ? "motor_%s.msb" : "motor.msb", track); mslBankLoadAsync(0, 0, file, &response); s.bank[i] = response.result; }
 }
+/* The same for the screen where one picks a driver: its sounds and tune are in a bank of their own. */
+void motorsound_menu(const void* rows, int bytes) {
+    static Response response; char file[] = "motor_menu.msb";
+    memset(&s, 0, sizeof s); s.row = rows; s.rows = bytes / (int)sizeof(Row); response.callback = bank_here;
+    mslBankLoadAsync(0, 0, file, &response); s.bank[0] = response.result;
+}
+void motorsound_say(int id) { say(id); }
 void motorsound_tune(int which) { if (s.tunes) say(s.tunes[which]); }
 void motorsound_sign(int which) { if (which >= 1 && which <= 3) say(COUNT); else if (which == 4) say(GO); else if (which >= 7 && which <= 13) say(FIRST); }
 

@@ -1,0 +1,197 @@
+/* Where one picks the track and the driver for Motor Kombat: Armageddon's own screen (data/motor_screens.ssf, written by
+   tools/armageddon.py), shown by the game's screens as the menus are. What it asks for, what it does and when it is done is told here,
+   as the original's code tells it (0x52AB30 to 0x52C3C0 in its program). */
+#include "mwScreenEngine/GameVariables.h"
+#include "mwScreenEngine/ScreenAction.h"
+#include "mwScreenEngine/ScreenControl.h"
+#include "mwScreenEngine/ScreenMgr.h"
+#include "mwScreenEngine/ScreenObject.h"
+#include "mwScreenEngine/ScreenParams.h"
+#include "mwScreenEngine/ScreenUtil.h"
+#include "mwScreenEngine/TextureCollection.h"
+extern "C" {
+#include "runtime/mk_fileinfo.h"
+#include "runtime/mk_proc.h"
+#include "runtime/mk_pdata.h"
+#include "runtime/asset.h"
+#include "platform/main_jump.h"
+#include "game/game_info.h"
+#include "game/plyr.h"
+#include "files.h"
+#include "motormenu.h"
+extern int target_game_mode;
+void load_screen(const char* name, int slot, MkHdr* share, int unload), snd_stop_all(void);
+void turn_camera_on(void), turn_controllers_on(void), turn_controllers_off(void), push_game_state(int), fade_to_black(int, int), fade_from_black(int, int);
+void motorsound_menu(const void* rows, int bytes), motorsound_say(int id);
+float p_main_menu(void), p_motor_mode(void);
+char* getenv(const char*);
+}
+#include <stdio.h>
+#include <string.h>
+extern ScreenMgr screen_manager;
+
+enum { DRIVERS = 10, TRACKS_HERE = 5, PLAYERS = 2, PICTURES = 8, SLOT = 0x90046 };
+enum { GONE = 0, PICKS = 1, READY = 2 };                       /* a player's state here */
+enum { IDLE = 0x18, ALL_READY = 2, BACK = 4 };                  /* what the screens' own words for a mode say */
+enum { S_READY = 0x12534, S_UNREADY = 0x12536, S_STARTS = 0x12539, S_OPENS = 0x1253B };
+
+/* ---- the file, as the game's own table of files has it ---- */
+static MkFileInfo file = {"motor_screens.ssf", 0, 0}, screens = {"scr_kart.sec", 0, MK_FILE_TYPE_SECTION};
+static MkFileEntry table[3];
+extern "C" MkFileInfo* motor_screen_set(const char* name) {
+    unsigned int head[7 + 4];
+    const DiscFile* f = strcmp(name, screens.name) ? 0 : disc_file(file.name);
+    if (f == 0 || !disc_read(f, head, 0, sizeof head) || head[4] != 1) return 0;
+    table[0].info = &file; table[1].info = &screens; table[1].offset = head[8]; table[1].size = head[9];
+    load_ssf(table);
+    return &screens;
+}
+
+/* ---- the drivers and the tracks, in the original's order ---- */
+static const char* const names[DRIVERS] = {"BARAKA", "BO' RAI CHO", "CAGE", "CYRAX", "JAX", "KITANA", "MILEENA", "RAIDEN", "SCORPION", "SUB-ZERO"};
+static const int called[DRIVERS] = {0x80023, 0x80025, 0x80036, 0x80027, 0x80035, 0x8003D, 0x80044, 0x80050, 0x80055, 0x80061};
+/* The driver, his car, and the wheels in front and behind as they turn. */
+static const char* const pictures[DRIVERS][PICTURES] = {
+    {"DRIVER_BARAKA", "CAR_BARAKA", "WHEEL_BARAKA_1", "WHEEL_BARAKA_2", "WHEEL_BARAKA_3", "WHEEL_BARAKA_1", "WHEEL_BARAKA_2", "WHEEL_BARAKA_3"},
+    {"DRIVER_BO", "CAR_BORAICHO", "WHEEL_BO_1", "WHEEL_BO_2", "WHEEL_BO_3", "WHEEL_BO_1", "WHEEL_BO_2", "WHEEL_BO_3"},
+    {"DRIVER_CAGE", "CAR_CAGE", "WHEEL_CAGE_1", "WHEEL_CAGE_2", "WHEEL_CAGE_3", "WHEEL_CAGE_1", "WHEEL_CAGE_2", "WHEEL_CAGE_3"},
+    {"DRIVER_CYRAX", "CAR_CYRAX", "WHEEL_CYRAX_1", "WHEEL_CYRAX_2", "WHEEL_CYRAX_3", "WHEEL_CYRAX_1", "WHEEL_CYRAX_2", "WHEEL_CYRAX_3"},
+    {"DRIVER_JAX", "CAR_JAX", "WHEEL_JAX_1", "WHEEL_JAX_2", "WHEEL_JAX_3", "WHEEL_JAX_1", "WHEEL_JAX_2", "WHEEL_JAX_3"},
+    {"DRIVER_KITANA", "CAR_KITANA", "WHEEL_KITANA_F1", "WHEEL_KITANA_F2", "WHEEL_KITANA_F3", "WHEEL_KITANA_B1", "WHEEL_KITANA_B2", "WHEEL_KITANA_B3"},
+    {"DRIVER_MILEENA", "CAR_MILEENA", "WHEEL_MILEENA_1", "WHEEL_MILEENA_2", "WHEEL_MILEENA_3", "WHEEL_MILEENA_1", "WHEEL_MILEENA_2", "WHEEL_MILEENA_3"},
+    {"DRIVER_RAIDEN", "CAR_RAIDEN"},
+    {"DRIVER_SCORPION", "CAR_SCORPION", "WHEEL_SCORP_1", "WHEEL_SCORP_2", "WHEEL_SCORP_3", "WHEEL_SCORP_1", "WHEEL_SCORP_2", "WHEEL_SCORP_3"},
+    {"DRIVER_SUBZERO", "CAR_SUBZERO"}};
+static const char* const track_names[TRACKS_HERE] = {"Lin Kuei Raceway", "Outworld Refinery", "Botan Jungle", "The Lost Pyramid", "Bo' Rai Cho's Brewery"};
+static const char* const track_pictures[TRACKS_HERE] = {"ICON_ICETRACK", "ICON_LAVATRACK", "ICON_JUNGLETRACK", "ICON_DESERTTRACK", "ICON_TRACK5TRACK"};
+
+static struct {
+    int track, driver[PLAYERS], next;                           /* next: the one a player who joins gets */
+    unsigned int taken;
+    const unsigned int* sound;                                  /* the screen's own numbers for its sounds */
+    int says[PLAYERS], told, wait, called;                      /* drivers still to be called, how many were, for how long none other is, and whose name comes after his engine */
+} m;
+
+static int state(int player) { return g_game_info.players[player].player_state; }
+static int around(int n, int of) { return n < 0 ? n + of : n >= of ? n - of : n; }
+static int somebody(void) {       /* nobody else's yet */
+    for (int i = 0; i < DRIVERS; i++) { int d = m.next = around(m.next, DRIVERS); m.next++; if (!(m.taken >> d & 1)) return d; }
+    return 0;
+}
+static void set_ready(int player, int ready) {
+    g_game_info.players[player].player_state = ready ? READY : PICKS;
+    if (!ready) { motorsound_say(S_UNREADY); m.told--; m.says[player] = -1; return; }
+    m.taken |= 1u << m.driver[player]; m.says[player] = m.driver[player];
+}
+/* The engine starts, the announcer calls the name, and the next one waits for that. */
+static void call_drivers(void) {
+    if (m.wait > 0) { if (m.wait == 100 && m.called >= 0) motorsound_say(called[m.called]); if (--m.wait == 0) m.told++; return; }
+    for (int i = 0; i < PLAYERS; i++) if (m.says[i] >= 0) { motorsound_say(S_STARTS); m.called = m.says[i]; m.says[i] = -1; m.wait = 120; return; }
+}
+
+/* ---- what the screen asks and does ---- */
+class MotorVariables : public GameVariables {
+public:
+    enum { NAME = 0x10E50, DRIVER = 0x10E54, TRACK = 0x10E58, TRACK_NAME = 0xBB84 };
+    const bool acts;                /* there is one for each range of numbers, and an action is for one of them */
+    MotorVariables(int first, int last, bool does) : acts(does) { SetOptionRange(first, last); SetCollectionRange(first, last); }
+    void Init() {}
+    void Dispose() {}
+    int HandleAction(ScreenMgr* mgr, const ScreenAction* action) {
+        ScreenParams* with = action->m_params;
+        if (!acts || with == 0) return 0;
+        int who = action->m_flags - 1;
+        switch (action->m_arg) {
+        case 0x40E: step(with); break;
+        case 0x417: { unsigned int n = with->GetInt(0); if (m.sound && n < 80) motorsound_say(m.sound[n]); break; }
+        case 0xBBFB: if (who >= 0 && who < PLAYERS && state(who) == READY) action->m_object->ProcessSubActions(action, 0); break;
+        case 0xBC5A: if (mine(with->GetInt(1) - 1)) m.driver[with->GetInt(1) - 1] = with->GetInt(0) - 1; break;
+        case 0x10D8E: if (mine(with->GetInt(0) - 1)) set_ready(with->GetInt(0) - 1, with->GetBoolean(1)); break;
+        case 0x10D8F: if (mine(with->GetInt(0) - 1)) {
+            int p = with->GetInt(0) - 1; g_game_info.players[p].player_state = PICKS;
+            if (m.driver[p] < 0) m.driver[p] = somebody();
+            motorsound_say(S_READY); break;
+        }
+        }
+        return 0;
+    }
+    int GetInt(int id) { return id == TRACK ? m.track : id >= NAME && id < NAME + PLAYERS ? m.driver[id - NAME] : id >= DRIVER && id < DRIVER + PLAYERS ? m.driver[id - DRIVER] : 0; }
+    void SetInt(int id, int value) {
+        if (id == TRACK) m.track = around(value, TRACKS_HERE);
+        if (id >= DRIVER && id < DRIVER + PLAYERS) m.driver[id - DRIVER] = around(value, DRIVERS);
+    }
+    float GetFloat(int) { return 0; }
+    void SetFloat(int, float) {}
+    char* GetString(int id) { return id == TRACK_NAME ? (char*)track_names[m.track] : 0; }
+    void SetString(int, char*) {}
+    /* Three drivers pass by, and the one in the middle counts. The pictures have the last one before the first and the first after the last. */
+    void GetIntArray(int id, int* to, int) { if (id >= DRIVER && id < DRIVER + PLAYERS) { to[0] = to[2] = 0; to[1] = m.driver[id - DRIVER]; to[3] = to[1] + 1; } }
+    void SetIntArray(int, int*, int) {}         /* only says that the list begins at its first */
+    int GetStringCollection(int id, char*** to) { if (id < NAME || id >= NAME + PLAYERS) return 0; *to = (char**)names; return DRIVERS; }
+    int GetStringMatrixCollection(int, char***, int&) { return 0; }
+    void FreeStringCollection(int, char**, unsigned int) {}
+    int GetNumStrings(int) { return 0; }
+    int GetTextureCollection(int id, GMTextureInfo_t* to, unsigned int& across) {
+        if (id == TRACK) { put(to, track_pictures, TRACKS_HERE); across = 1; return TRACKS_HERE; }
+        if (id < DRIVER || id >= DRIVER + PLAYERS) return 0;
+        const char* round[DRIVERS + 2][PICTURES];
+        for (int i = 0; i < DRIVERS + 2; i++) memcpy(round[i], pictures[(i + DRIVERS - 1) % DRIVERS], sizeof round[i]);
+        put(to, round[0], (DRIVERS + 2) * PICTURES); across = PICTURES; return DRIVERS + 2;
+    }
+    void FreeTextureCollection(int, GMTextureInfo_t* of) { if (of->data) ScreenUtil::Free(of->data); of->data = 0; of->ready = 0; }
+private:
+    static bool mine(int player) { return player >= 0 && player < PLAYERS; }
+    /* A sum in a small language of its own. The screen has it for one thing, the next driver or the one before: which number, itself, more or less, how much. */
+    static void step(ScreenParams* with) {
+        const unsigned char* sum = (const unsigned char*)with->GetName(0);
+        if (with->GetCount() != 2 || sum == 0 || sum[0] != 'A' || sum[1] != 'A' || (sum[2] != 0x81 && sum[2] != 0x82) || sum[3] != 0xC0) return;
+        int p = with->GetInt(1) - DRIVER; if (mine(p)) m.driver[p] = around(m.driver[p] + (sum[2] == 0x81 ? sum[4] : -sum[4]), DRIVERS);
+    }
+    static void put(GMTextureInfo_t* to, const char* const* names, int n) {
+        size_t size = sizeof(GVTextureCollection) + 2 * n * sizeof(void*);
+        GVTextureCollection* c = (GVTextureCollection*)ScreenUtil::Malloc(size, 0, (char*)"motor pictures"); memset((void*)c, 0, size);
+        c->colors = (RwTexture**)(c + 1); c->alphas = c->colors + n; c->count = n;
+        for (int i = 0; i < n; i++) if (names[i]) c->colors[i] = load_named_tga_from_slot(SLOT, names[i]);
+        to->data = c; to->ready = 1;
+    }
+};
+static MotorVariables variables(0x10D88, 0x1116F, true), more(0xBB80, 0xBC5A, false);
+
+static void rest(void) { _mkproc_sleep_ticks = 1; aproc->vtbl->sleep(); }
+
+extern "C" float p_motor_select(void) {
+    GameVariableDispatcher* all = ScreenControl::m_pGameVariables;
+    if (all->m_head != &variables) { more.m_next = all->m_head; variables.m_next = &more; all->m_head = &variables; }     /* before the game's own, which take any number */
+    int here = state(0) == GONE && state(1) != GONE;                /* who came here from the menu; the screen asks at once */
+    memset(&m, 0, sizeof m); m.track = motor_track(-1); m.called = -1;
+    for (int i = 0; i < PLAYERS; i++) { m.says[i] = -1; m.driver[i] = -1; }
+    m.driver[here] = motor_driver(-1); m.next = m.driver[here] + 1; m.driver[!here] = somebody();
+    snd_stop_all();
+    turn_camera_on();
+    push_game_state(0xE);
+    target_game_mode = IDLE;
+    g_game_info.players[here].player_state = PICKS;
+    load_screen("common/kart/kart_main2v2", SLOT, 0, 1);
+    int size = 0; const void* rows = load_named_binary_block(SLOT, "MOTOR_SOUNDS", &size);
+    m.sound = (const unsigned int*)load_named_binary_block(SLOT, "SCREEN_SOUNDS", 0);
+    motorsound_menu(rows, size); motorsound_say(S_OPENS);
+    turn_controllers_on();
+    fade_from_black(8, 0);
+    for (;;) {
+        call_drivers();
+        if (target_game_mode == BACK) { snd_stop_all(); gamelogic_jump(6, p_main_menu); return -1; }
+        if (state(0) != PICKS && state(1) != PICKS) break;
+        if (getenv("MKD_KSEL")) { static int last = -1; int now = m.track * 100 + m.driver[here] * 10 + state(here); if (now != last) printf("select: track %d driver %s state %d\n", m.track, names[m.driver[here]], state(here)); last = now; }
+        rest();
+    }
+    turn_controllers_off();
+    int ready = (state(0) == READY) + (state(1) == READY);
+    for (int i = 180; i > 0 && m.told < ready; i--) { rest(); call_drivers(); }
+    motor_track(m.track); motor_driver(m.driver[here]);
+    for (int i = 0; i < PLAYERS; i++) if (state(i) == READY) g_game_info.players[i].player_state = PICKS;      /* he plays, as the game says it */
+    fade_to_black(8, 1);
+    screen_manager.Dispose(0);
+    snd_stop_all();
+    gamelogic_jump(6, p_motor_mode);
+    return -1;
+}

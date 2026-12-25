@@ -26,6 +26,7 @@
 #include "movies.h"
 #include "might.h"
 #include "motorgame.h"
+#include "motormenu.h"
 #include "online.h"
 #include "rewind.h"
 extern void online_page_wanted(int on);
@@ -120,7 +121,7 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 
 /* The screens with a background that goes on to the sides (Places in screens.cpp). The others stay 4:3. */
 static int fills_screen(MainProcEntryFn entry) {
-    static const MainProcEntryFn all[] = {p_main_menu, p_online_page, p_minigames_page, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
+    static const MainProcEntryFn all[] = {p_main_menu, p_online_page, p_minigames_page, p_motor_select, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (all[i] == entry) return 1;
     return 0;
 }

@@ -27,6 +27,7 @@
 #include "minihud.h"
 #include "motorown.h"
 #include "motorgame.h"
+#include "motormenu.h"
 #include "scene.h"
 #include <math.h>
 #include <stdio.h>
@@ -76,8 +77,10 @@ int motor_there(void) {
 }
 int motor_on(void) { return g.on; }
 
-static const char* const TRACKS[] = {"volcano", "desert", "jungle", "linkuei", "motortown"};
+static const char* const TRACKS[] = {"linkuei", "volcano", "jungle", "desert", "motortown"};
 static OUTLIVES int chosen, driver = 8, next_driver, track;
+int motor_track(int which) { if (which >= 0) track = which; return track; }
+int motor_driver(int which) { if (which >= 0) driver = which; return driver; }
 static const char* track_file(void) {
     static char name[64]; if (getenv("MKD_TRACK")) for (int i = 0; i < 5; i++) if (!strcmp(getenv("MKD_TRACK"), TRACKS[i])) track = i;
     snprintf(name, sizeof name, "data/motor_%s.ssf", TRACKS[track]); return name;
@@ -86,7 +89,8 @@ void motor_begin(void) { chosen = 1; }
 MainProcEntryFn motor_instead(MainProcEntryFn next) {
     extern float p_attract_mode(void);
     if (!chosen) return next;
-    if (next == (MainProcEntryFn)p_pselect) { driver = (driver + 1) % 10; return p_motor_mode; }        /* the pause menu's PLAYER SELECT: until there is a page for it, the next one */
+    if (next == p_motor_select && getenv("MKD_MOTOR_RACE")) return p_motor_mode;       /* for tests: at once */
+    if (next == (MainProcEntryFn)p_pselect) return p_motor_select;         /* the pause menu's PLAYER SELECT */
     if (next == (MainProcEntryFn)p_main_menu || next == p_attract_mode) chosen = 0;
     return next;
 }
@@ -421,7 +425,7 @@ float p_motor_mode(void) {
     fade_to_black(20, 0);
     for (int i = 0; i < 20; i++) rest();
     snd_stop_all();
-    g.on = 0; chosen = 0;
-    gamelogic_jump(6, p_main_menu);
+    g.on = 0;
+    gamelogic_jump(6, p_motor_select);
     return -1;
 }
