@@ -23,6 +23,9 @@ void load_scripts(unsigned char* data, Member* m, unsigned int count, const char
 RpClump* load_model(const char* name);
 RpClump* load_model_from(unsigned char* data, Member* m, unsigned int count, int which);
 RwTexture* read_texture(unsigned char* data, Member* m, int i);
+#define RED_LIGHTNING "red lightning"
+void lightning_red(int place, const unsigned char* section);     /* the lightning in this file is to be red: 0 and 1 for either player, 2 and 3 for what surrounds them */
+void lightning_gone(const unsigned char* section);
 RwTexture* read_texture_and_alpha(unsigned char* data, Member* m, int i, int with_alpha);
 MkObj* add_scene_object(RpClump* clump, int type);      /* arena.c: a model the game asked for, drawn while it lives */
 MkObj* load_arena_model(const char* name, int type);

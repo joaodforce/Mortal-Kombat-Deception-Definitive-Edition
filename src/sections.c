@@ -66,6 +66,7 @@ typedef struct Section {
     RwTexture** textures;       /* one a member, made when first asked for */
     struct Section* next;
     int outfit;                 /* which, if it is one */
+    int red;                    /* with red lightning in it */
 } Section;
 typedef struct Slot { int handle; Section* first; int count, taken; } Slot;
 static Slot slots[64];
@@ -126,6 +127,19 @@ static void put_outfit_on(int handle) {
     File* f = n < 0 || slot->first == 0 ? 0 : disc_file(info->name);
     if (f && disc_read(f, head, 28 + 16 * (n % 24), 16)) { Section* s = put(slot, info, f, head[1], head[2]); if (s) s->outfit = n; }
 }
+/* Deadly Alliance's lightning by itself, for a Raiden who wears clothes of this game: 0 or 1 says for which player. It comes with that game's first outfit, whose trousers his are like.
+   The slot it is in, or -1 without the file. */
+int outfit_lightning_slot(int player) {
+    int handle = 0x7D0000 + player;
+    Slot* slot = get_slot(handle);
+    unsigned int head[4];
+    File* f = disc_file(over[0].name);
+    if (slot->first) return handle;
+    if (f == 0 || !disc_read(f, head, 28, 16)) return -1;
+    Section* s = put(slot, &over[0], f, head[1], head[2]);
+    lightning_red(2 + player, s ? s->data : 0);
+    return s ? handle : -1;
+}
 /* the pictures of the character select, which come after the outfits themselves */
 void outfit_load_pictures(int handle) {
     Slot* slot = get_slot(handle);
@@ -148,9 +162,12 @@ int add_art_section_async(int handle, MkFileInfo* info) {
 void add_art_section(int handle, MkFileInfo* info) { add_art_section_async(handle, info); }
 int load_art_section_async(int handle, MkFileInfo* info) {
     Slot* s = get_slot(handle);
-    if (s->first && s->first->info == info && s->count == 1 + outfit_on(s) && outfit_right(handle)) return 1;
+    int player = handle == 0x3000B ? 0 : handle == 0x4000B ? 1 : -1, red = player >= 0 && outfit_dark_raiden(player);        /* his moves' pictures */
+    if (s->first && s->first->info == info && s->count == 1 + outfit_on(s) && outfit_right(handle) && s->first->red == red) return 1;
     unload_section_slot(handle);
-    add(handle, info);
+    Section* new = add(handle, info);
+    if (new) new->red = red;
+    if (player >= 0) lightning_red(player, new && red ? new->data : 0);
     put_outfit_on(handle);
     return 1;
 }
@@ -193,6 +210,7 @@ static struct { unsigned char* data; int since; } leaving[16];
 static void let_go(unsigned char* data) {
     extern int exec_tick_ctr;
     int room = 0;
+    lightning_gone(data);
     for (int i = 0; i < 16; i++) {
         int age = exec_tick_ctr - leaving[i].since;
         if (leaving[i].data && (age < 0 || age > 120)) { game_free(leaving[i].data); leaving[i].data = 0; }

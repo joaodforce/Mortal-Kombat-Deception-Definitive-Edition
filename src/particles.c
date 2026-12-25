@@ -13,8 +13,10 @@
 #include "runtime/cam.h"
 #include "runtime/mk_particle.h"
 #include "runtime/mk_render.h"
+#include "assets.h"
 #include "scene.h"
 #include <math.h>
+#include <string.h>
 
 extern RwCamera* Camera;
 extern int puzzle_side(void);
@@ -41,6 +43,7 @@ void particle_render(PfxVm* vm) {
     const char* color = vm->render_flags & 0x10 ? pfx_get_field(vm, -2, 0x101) : 0;
     const char* frame = vm->texture_anim.frame_count && vm->render_flags & 0x100 ? pfx_get_field(vm, -2, 0x104) : 0;
     PfxVec3 up, side, light = {0};
+    int red = vm->render_texture && !strcmp(vm->render_texture->mask, RED_LIGHTNING);
     if (place == 0) return;
     pfx_get_billboard_vector(vm, &up, &side);
     if (!flat) {
@@ -52,6 +55,8 @@ void particle_render(PfxVm* vm) {
         PfxVec3 a = up, s = side, p = *(const PfxVec3*)(place + i * step), at[4];
         const PfxColor* c = color ? (const PfxColor*)(color + i * step) : vm->flag150_80 ? &vm->color1B4 : &white;
         float u = 0, v = 0, wide = 1, high = 1;
+        PfxColor turned = *c;
+        if (red && c->b > c->r) { turned.r = c->b; turned.b = c->r; c = &turned; }
         SpriteVertex q[4];
         if (vm->texture_anim.frame_count) {
             const PfxTextureFrame* f = frame ? (const PfxTextureFrame*)(frame + i * step)

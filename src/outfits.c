@@ -37,6 +37,7 @@
 extern PlyrPdata* plyr_pdata;
 extern MkObj* plyr_obj;
 extern int limb_meat_chunk_list[];
+extern void hide_material(RpMaterial* material);
 extern void mks_cloth_bones_init_by_tbl(struct ClothInitEntry* table, int count), mks_mat_id_set_zbias(int id, float bias), mks_cb1_eq_cloth_bone(int id), mks_cb2_eq_cloth_bone(int id),
     mks_insert_cloth_force_bones(float length, float stiffness), mks_cb1_set_ground_y(float y), mks_cb1_add_coll_pt(float x, float y, float z), mks_cb1_set_coll_offset(float x, float y, float z),
     mks_set_cb1_target_bone_cb2(void), mks_cc1_eq_insert_cloth_coll(int bone, float radius), mks_ccp1_eq_insert_cloth_coll_plane(int bone, float distance, float x, float y, float z),
@@ -150,6 +151,8 @@ static int number(int fighter, int look) {      /* in the list above, or -1 */
     return -1;
 }
 static int number_of(const PlyrInfo* p) { return number(p->player_index, outfit_look(p)); }
+/* In his own two outfits of this game Raiden is dark: his lightning is red. */
+int outfit_dark_raiden(int player) { const PlyrInfo* p = &g_game_info.players[player]; return p->player_index == RAIDEN && outfit_look(p) <= LOOK_SECOND; }
 enum { TOWER_SLOT = 0x7E0000, ON_TOWER = 9 };        /* as in ladder.c */
 static PlyrInfo on_tower[ON_TOWER];
 PlyrInfo* outfit_on_tower(int place) { return &on_tower[place]; }
@@ -290,7 +293,7 @@ static void near(int piece, float bias) {
     RpClumpForAllAtomics(plyr_obj->clumps[0], first_atomic, &a);
     if (a && piece < a->geometry->matList.numMaterials) material_set_zbias(a->geometry->matList.materials[piece], bias);
 }
-static void start_lightning(int slot), start_fire(int side, int slot), start_mist(int side, int slot);
+static void start_lightning(int slot, int bareheaded), start_fire(int side, int slot), start_mist(int side, int slot);
 
 /* The head's own movements in place of the fighter's: the burning skull's jaw hangs open with those. */
 void outfit_faces(PlyrPdata* p) {
@@ -309,6 +312,10 @@ void outfit_faces(PlyrPdata* p) {
 /* After the fighter's own script has started him. */
 void outfit_dress(void) {
     PlyrInfo* p = plyr_pdata->plyr_info;
+    if (p && tower_place(p) < 0 && outfit_dark_raiden(p->plyr_num) && there(0)) {
+        int slot = outfit_lightning_slot(p->plyr_num);
+        if (slot >= 0) start_lightning(slot, p->flags_14_bits.alternate_costume);
+    }
     if (!outfit_other_cloth()) return;
     int slot = slot_of(p), side = tower_place(p) >= 0 ? 2 : p->plyr_num, n = outfit_section(slot) / 2, size = 0, round = 0;
     dressing = 1;
@@ -338,7 +345,7 @@ void outfit_dress(void) {
         }
     }
     dressing = 0;
-    if (deadly[n].fighter == RAIDEN) start_lightning(slot);
+    if (deadly[n].fighter == RAIDEN) start_lightning(slot, 0);
     if (deadly[n].fighter == SUBZERO) start_mist(side, slot);
     if (n == 3) start_fire(side, slot);
 }
@@ -402,7 +409,7 @@ static float p_lightning(void) {
     return 1.0f;
 }
 
-static void start_lightning(int slot) {
+static void start_lightning(int slot, int bareheaded) {
     static const int bones[] = {0x1000, 0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x1009, -1, -1, 0x100C, 0x100D, 0x100E, 0x100F, 0x1010, 0x1011, 0x1012, 0x1013, 0x1014, 0x1015, 0x1016,
         0x1017, 0x1018, 0x1019, 0};
     static struct { void (*callback)(void*); int status; void* result; } response;
@@ -430,6 +437,7 @@ static void start_lightning(int slot) {
     RpClumpForAllAtomics(skin->clumps[0], first_atomic, &a);
     l->pieces = a ? a->geometry->matList.numMaterials : 0; if (l->pieces > PIECES) l->pieces = PIECES;
     for (int i = 0; i < l->pieces; i++) l->at[i].wait = part(30);
+    if (bareheaded && a) hide_material(a->geometry->matList.materials[0]);        /* the piece about the hat */
     response.callback = 0;
     mslBankLoadAsync(0, 0, "lightning.msb", &response); l->bank = response.status ? 0 : response.result;
 }

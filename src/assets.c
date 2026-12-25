@@ -107,6 +107,28 @@ static int alpha_follows(unsigned char* data, Member* m, int i) {
     return type == 3 && a[0] && b[0] == a[0] + 6 && !strncasecmp((const char*)a + 1, (const char*)b + 1, a[0]) && !strncasecmp((const char*)b + 1 + a[0], "_alpha", 6);
 }
 
+/* The dark Raiden's lightning is red: what is blue or violet turns red, as bright as it was, and the white core gets a tinge of it. */
+static const unsigned char* red_section[4];         /* the files whose lightning that goes for */
+void lightning_red(int place, const unsigned char* section) { red_section[place] = section; }
+void lightning_gone(const unsigned char* section) { for (int i = 0; i < 4; i++) if (red_section[i] == section) red_section[i] = 0; }
+static void turn_red(RwTexture* t, const unsigned char* section, const char* name) {
+    static const char* const all[] = {"RD_PF_LIGHTNING", "RAIDEN_PROJECTILE", "RD_RAIDEN_BOLT", "RD_LIGHTENING", "RD_RAIDEN_PROJECTILE", "RD_NIGHTWOLF_BOLT", "TELE_ENERGY", "ELE_BOLT", "PHOTON", "ELECTRICSPARK",
+        "TEXTURE_", "DA_ARC", "DA_SPARK", "WEAPON_SPARK", "SBSPLASH"};       /* the last is a white cloud, which the game tints */
+    int here = 0, lightning = 0;
+    for (size_t k = 0; k < sizeof red_section / sizeof *red_section; k++) here |= red_section[k] == section;
+    for (size_t k = 0; here && k < sizeof all / sizeof *all; k++) lightning |= !strncmp(name, all[k], strlen(all[k]));
+    if (!lightning || t->raster->unk04 == 0) return;
+    strcpy(t->mask, RED_LIGHTNING);      /* nothing reads this name; particles.c turns blue tints red by it */
+    if (!strcmp(name, "SBSPLASH")) return;
+    unsigned char* p = t->raster->unk04;
+    for (int n = t->raster->unk0C * t->raster->unk10; n-- > 0; p += 4) {
+        int high = p[0] > p[1] ? p[0] : p[1], low = p[0] < p[1] ? p[0] : p[1];
+        if (p[2] > high) high = p[2];
+        if (p[2] < low) low = p[2];
+        p[0] = high; p[1] = p[2] = low * low * 3 / (4 * 255);
+    }
+}
+
 RwTexture* read_texture(unsigned char* data, Member* m, int i) { return read_texture_and_alpha(data, m, i, alpha_follows(data, m, i)); }
 
 RwTexture* read_texture_and_alpha(unsigned char* data, Member* m, int i, int with_alpha) {
@@ -117,6 +139,7 @@ RwTexture* read_texture_and_alpha(unsigned char* data, Member* m, int i, int wit
         for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) to[(y * w + x) * 4 + 3] = from[((y * ah / h) * aw + x * aw / w) * 4 + 1];
         free(from); a->raster->unk04 = 0; RwTextureDestroy(a);
     }
+    if (t && t->raster) turn_red(t, data, member_name(data, m, ((unsigned int*)data)[4], i));
     return t;
 }
 
