@@ -431,7 +431,7 @@ void motor_fall_in(const MotorWorld* w, Race* r, Kart* k, float ground, int more
         k->car.vel = (V3){ b->ahead[0] * v, b->ahead[1] * v, b->ahead[2] * v }; k->car.weight = 0.02f;
         k->driver.vel = (V3){ k->car.vel.x * 0.5f, k->car.vel.y * 0.5f, k->car.vel.z * 0.5f }; k->driver.weight = 0.65f * k->car.weight; motor_axes(&k->driver);
     } else { b->vel = (V3){ b->ahead[0] * v, k->rise < -weight ? k->rise : -k->rise, b->ahead[2] * v }; b->weight = weight; }
-    k->shadow_pos.y = -10000; k->squeal = 0; say(r, k, SAY_SCREAM, 1);
+    k->shadow_pos.y = -10000; k->squeal = 0; say(r, k, SAY_SCREAM, 1); if (told && w->track->id == TRACK_DESERT) say(r, k, SAY_DIES, 2);
     if (k->here) films(w, r, k);
 }
 

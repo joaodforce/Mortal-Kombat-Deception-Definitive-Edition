@@ -15,15 +15,15 @@ extern AnimPdata* animate_obj(MkObj* object, AnimScript* script, const int* bone
 extern void set_root_and_obj_movement_weights(AnimPdata* a, float root, float object);
 extern int build_bones_tbl(MkObj* object, const int* bone_tags);
 extern unsigned int motorfx_begin(const char* name, V3 to, V3 ang);
-extern void motorfx_move(unsigned int handle, V3 to, V3 ang), motorfx_end(unsigned int* handle);
+extern void motorfx_knows(const char* name, V3 way, float ground), motorfx_move(unsigned int handle, V3 to, V3 ang), motorfx_end(unsigned int* handle);
 
-enum { WRECK = 0x73C0, WRECKS = 4, PIECES = 8, WHEELS = 3, TUMBLES = 53, HIS_TUMBLES = 56 };      /* the clips, in the disc's order */
+enum { MARKS = 0x7470, WRECK = 0x73C0, WRECKS = 4, PIECES = 8, WHEELS = 3, TUMBLES = 53, HIS_TUMBLES = 56 };      /* the clips, in the disc's order */
 /* How a car bursts, as the disc has it. */
-typedef struct Burst { int bounces; float sinks, life, whole, banner, u14, wheel_size, wheel_spin, spin, out_least, out_most, up, up_more, keeps, size, way[3], spread, u4c, u50; } Burst;
+typedef struct Burst { int bounces; float sinks, life, whole, banner, u14, wheel_size, wheel_spin, spin, out_least, out_most, up, up_more, keeps, size, way[3], spread, marks_most, marks_grow; } Burst;
 typedef struct Piece { MkSobj* s; V3 pos, vel, ang, turn; int still, wheel; } Piece;
-typedef struct Wreck { MkObj* o[WHEELS]; Piece piece[PIECES + WHEELS]; int pieces; const Burst* b; float life, ground; unsigned int trail[2]; int heard; } Wreck;
+typedef struct Wreck { MkObj* o[WHEELS]; Piece piece[PIECES + WHEELS]; int pieces; const Burst* b; float life, ground; unsigned int trail[2]; int heard; MkObj* mark; float marked; } Wreck;
 typedef struct Body { MkObj *car, *driver, *burnt, *man; AnimPdata *flies, *clip; const RwMatrix* pose; float root, object, his; int tumbling, black; } Body;
-static struct { const Burst* burst; Body of[MOTOR_KARTS]; Wreck wreck[WRECKS]; int next; AnimScript** clip; uint32_t dice; } s;
+static struct { const Burst* burst; Body of[MOTOR_KARTS]; Wreck wreck[WRECKS]; int next; AnimScript** clip; uint32_t dice; MkObj* mark[2][WRECKS]; } s;
 static const int car_bones[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 0 };
 
 static float up_to(float most) { s.dice = s.dice * 1103515245u + 12345u; return most * (float)(s.dice >> 16) / 65536; }
@@ -44,6 +44,8 @@ void motorwreck_load(const MotorWorld* w, const Race* r, AnimScript** clips) {
         s.of[i].burnt = load_arena_model("BURNTKART", id++); s.of[i].man = load_arena_model("BURNTGUY", id++); show(s.of[i].burnt, 0); show(s.of[i].man, 0);
         if (s.of[i].burnt) s.of[i].burnt->light_flags = 0x400; if (s.of[i].man) s.of[i].man->light_flags = 0x400;       /* its own dim blue light, from everywhere */
     }
+    int id2 = MARKS, wall = w->track->id == TRACK_LINKUEI;
+    if (!w->track->lava) for (int n = 0; n < WRECKS; n++) { MkObj* o = s.mark[wall][n] = load_arena_model(wall ? "BLOOD_SPLAT" : "BODY_SPLAT", id2++); if (o) o->light_flags = 0x400; show(o, 0); }
     for (int n = 0; n < WRECKS; n++) for (int k = 0; k < WHEELS; k++) {       /* one model has all the pieces and a single wheel; the original shows that one three times */
         Wreck* x = &s.wreck[n]; MkObj* o = x->o[k] = load_arena_model("KAR_PARTS", id++); if (!o) continue;
         obj_create_sobjs(o); show(o, 0);
@@ -62,9 +64,9 @@ void motorwreck_kart(int i, MkObj* car, const RwMatrix* car_pose, MkObj* driver,
 }
 
 extern void motorsound_piece(void);
-static void bursts(const Kart* k, const Burst* b, const char* const effects[3]) {
+static void bursts(const Kart* k, const Burst* b, const char* const effects[3], const V3* to) {
     Wreck* x = &s.wreck[s.next++ % WRECKS]; V3 none = { 0, 0, 0 }, way = { b->way[0], b->way[1], b->way[2] };
-    if (b == s.burst) { float side = k->speed < 0 ? -1 : k->speed > 0; way = (V3){ sinf(k->car.ang.y) * side, 0, cosf(k->car.ang.y) * side }; }      /* on it goes, as it went */
+    if (to) way = *to; else if (b == s.burst) { float side = k->speed < 0 ? -1 : k->speed > 0; way = (V3){ sinf(k->car.ang.y) * side, 0, cosf(k->car.ang.y) * side }; }      /* on it goes, as it went */
     x->b = b; x->life = b->life; x->ground = k->body.ground; x->heard = k->here;
     for (int i = 0; i < x->pieces; i++) {
         Piece* p = &x->piece[i]; float a = p->wheel ? (float)(p->wheel - 2) * b->wheel_spin * 0.017453292f : either_way(b->spread), out = b->out_least + up_to(b->out_most - b->out_least), size = p->wheel ? b->wheel_size : b->size;
@@ -73,13 +75,28 @@ static void bursts(const Kart* k, const Burst* b, const char* const effects[3]) 
         p->s->scale = (Vec){ size, size, size }; p->s->flags.scale_enabled = 1;
     }
     for (int i = 0; i < 2; i++) { motorfx_end(&x->trail[i]); x->trail[i] = motorfx_begin("kart_k_expl_trl", k->car.pos, none); }
-    for (int i = 0; i < 3; i++) if (effects[i]) motorfx_begin(effects[i], k->car.pos, none);
+    V3 half = { way.x * 0.5f, way.y * 0.5f, way.z * 0.5f }; for (int i = 0; i < 3; i++) if (effects[i]) { motorfx_knows(effects[i], half, x->ground); motorfx_begin(effects[i], k->car.pos, none); }
+}
+
+/* Under a heavy thing or on a wall: what bursts leaves its mark there, which spreads. */
+static void marks(const Kart* k, int wall, const char* const effects[3]) {
+    float yaw = k->driver.ang.y + 3.1415927f; V3 way = { s.burst[0].way[0], s.burst[0].way[1], s.burst[0].way[2] }, out = { sinf(yaw), 0, cosf(yaw) }; Wreck* x = &s.wreck[s.next % WRECKS];
+    bursts(k, &s.burst[0], effects, wall ? &out : &way); show(x->mark, 0); x->mark = s.mark[wall][x - s.wreck]; x->marked = 1; V3 none = { 0, 0, 0 };
+    if (wall) put(x->mark, (V3){ k->driver.pos.x - 0.2f * out.x, k->driver.pos.y + 1, k->driver.pos.z - 0.2f * out.z }, (V3){ 0, yaw, 0 }); else put(x->mark, k->shadow_pos, none);
+    if (x->mark) { V3 one = { 1, 1, 1 }; obj_set_scale(x->mark, (Vec*)&one); }
+}
+static void spreads(Wreck* x, int alpha) {
+    if (!x->mark) return;
+    int over = x->life <= 0; show(x->mark, !over); if (over) { x->mark = 0; return; }
+    x->marked = fminf(x->marked + x->b->marks_grow, x->b->marks_most); Vec size = { x->marked, x->marked, x->marked }; obj_set_scale(x->mark, &size); x->mark->flags.transform_dirty = 1; update_mkobj(x->mark);
+    obj_for_all_atomics_set_material_alpha(x->mark, alpha);
 }
 
 static void fly(Wreck* x) {
     const Burst* b = x->b; if (!b) return;
     x->life -= 1; int over = x->life <= 0, gone = x->life > b->life - b->whole ? 255 : (int)(255 * x->life / (b->life - b->whole)); float floor = x->ground + 0.4f;
     for (int i = 0; i < WHEELS; i++) show(x->o[i], !over);
+    spreads(x, gone);
     if (over) { for (int i = 0; i < 2; i++) motorfx_end(&x->trail[i]); x->b = 0; return; }
     for (int i = 0, n = 0; i < x->pieces; i++) {
         Piece* p = &x->piece[i];
@@ -113,8 +130,9 @@ void motorwreck_step(const MotorWorld* w, const Race* r) {
     static const char* const blown[3] = { "kart_k_expl_gore", "kart_k_expl", "kart_k_smoke" }; static const char* const sunk[3] = { 0, "kart_k_expl2", 0 };
     for (int i = 0; i < r->said_count; i++) {
         const MotorSaid* m = &r->said[i]; if (!s.burst) break;
-        if (m->what == SAY_BURST) bursts(&r->kart[m->kart], &s.burst[0], blown);
-        else if (m->what == SAY_LAVA && m->how == 2) bursts(&r->kart[m->kart], &s.burst[1], sunk);
+        if (m->what == SAY_BURST) bursts(&r->kart[m->kart], &s.burst[0], blown, 0);
+        else if (m->what == SAY_FLAT || m->what == SAY_SPLAT) marks(&r->kart[m->kart], m->what == SAY_SPLAT, blown);
+        else if (m->what == SAY_LAVA && m->how == 2) bursts(&r->kart[m->kart], &s.burst[1], sunk, 0);
     }
     for (int i = 0; i < WRECKS; i++) fly(&s.wreck[i]);
     for (int i = 0; i < r->count; i++) {

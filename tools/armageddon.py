@@ -16,7 +16,7 @@ def members(b):                                     # -> their kind, name and co
     count, text = struct.unpack_from('<2I', b, 16); names = 28 + 16 * count
     return struct.unpack_from('<I', b, 12)[0], [(kind & 0x3FFFFFFF, b[names + n:b.index(b'\0', names + n)].decode() if n < text else '', b[at:at + size])
                                                 for kind, at, size, n in (struct.unpack_from('<4I', b, 28 + 16 * i) for i in range(count))]
-OWN = {'desert': (51, {0: 11, 3: 12, 4: 14, 5: 15}), 'jungle': (44, {0: 10, 1: 11, 2: 12}), 'motortown': (30, {0: 11, 2: 12}), 'linkuei': (50, {6: 12, 7: 13, 8: 14, 9: 15, 10: 51})}      # which table has a track's own numbers, and which the places: POSTS_ in src/motor.h
+OWN = {'desert': (51, {0: 11, 3: 12, 4: 14, 5: 15}), 'jungle': (44, {0: 10, 1: 11, 2: 12, 11: 14}), 'motortown': (30, {0: 11, 2: 12}), 'linkuei': (50, {6: 12, 7: 13, 8: 14, 9: 15, 10: 51})}      # which table has a track's own numbers, and which the places: POSTS_ in src/motor.h
 class Tables:                                       # a script's tables by name
     def __init__(self, b):
         places, code, names, text, kinds, _, tables, cells = struct.unpack_from('<8I', b); at = 32
@@ -211,6 +211,7 @@ def track(name, parts, shared, sounds):             # -> the two sections of a t
     more = [(6, 'MOTOR_TRACK', words([about[0], about[29] if about[16] == 1 else 0, len(dangers)], *falls[:4], *dangers)), (6, 'MOTOR_TELLS', words(*old.told())), *((6, n, x) for n, (x, _) in banks),
             (6, 'MOTOR_NOISES', words(*old.rows(find('_road_snd_set')), *old.rows(find('_wall_snd_set'))))]
     first, last = TRACK_SOUNDS[name][1:]; tunes = [place[i] for i in (18, 19, 21, 22)]         # the race's, its last lap's, the winner's and the loser's
+    if (n := next((n for n in old.number if n.endswith('_tracked_snd_data')), None)): more.append((6, 'MOTOR_PLACES', words(*old.rows(n))))       # what sounds from where it is
     things = until(old.rows(find('_powerup_box')), 4); more.append((6, 'MOTOR_PICKUPS', words(*things)))
     if (n := next((n for n in old.number if n.endswith('_lava_tweaker_data')), None)): more += [(6, 'MOTOR_LAVA', words(*old.rows(n))), (6, 'MOTOR_SPOTS', words(*until(old.rows(find('_lava_fissures_node_locators')))))]
     if about[17] is not None: more.append((6, 'MOTOR_LEAPS', words([about[9]], *until(old.rows(about[17])))))       # the most speed over a chasm, and the chasms
@@ -268,7 +269,7 @@ def main():
     if len(sections) != len(kinds): stop(f'{len(sections)} karts found, not {len(kinds)}')
     # what stands on the screen: signs, digits, the dial and the lettering; those for a screen shared by several start with SS
     things = members(karts[5][2]); things = section(things[0], [m for m in art(things[1]) if not m[1].endswith("SS")], 256)     # what lies about, flies, and is left
-    number, items = members(karts[0][2]); shown = section(number, [(2, *m[1:]) if m[0] == 3 else m for m in art(items) if m[0] in (2, 6) or m[1].startswith('KART_RAIDEN_BOLT')], 256)
+    number, items = members(karts[0][2]); shown = section(number, [(2, *m[1:]) if m[0] == 3 else m for m in art(items) if m[0] in (2, 6) or m[1].startswith(('KART_RAIDEN_BOLT', 'KART_SINGLEFIRE'))], 256)
     number, items = members(karts[45][2]); clips = [(5, n, x) for kind, n, x in items if x]
     rules = [(6, 'RULES', words(old.rows('kart_tweaker_data', True)[0], most=256)), (6, 'KINDS', b''.join(words(old.rows(n, True)[0], most=117) for n in kinds)),
              (6, 'DRIVER_FIRES', words(*old.rows('kart_ani_fire_weapon_data'))), (6, 'DRIVERS', words(old.rows('kart_ani_tweaker_data', True)[0][19:31])), (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'TEXTS', b''.join(t + b'\0' for t in Tables(karts[40][2]).texts(0))), (6, 'WEAPONS', words(*old.rows('kart_weapon_data_table', True), most=28 * 26)), (6, 'LEAP', words(*old.rows('kart_jax_groundpound_grav'))), (6, 'TUMBLES', struct.pack('<3f', *(v / 1024 for v in struct.unpack_from('<3h', clips[53][2], struct.unpack_from('<I', clips[53][2], 68)[0] + 2))) + b''.join(tumble(x) for _, _, x in clips[53:56])), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]

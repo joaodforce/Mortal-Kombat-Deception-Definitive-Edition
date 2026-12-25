@@ -246,13 +246,13 @@ static void tell(const MotorWorld* w, const Race* r, int me) {
     flash_boost();
     for (int i = 0; i < r->said_count; i++) {
         const MotorSaid* m = &r->said[i];
-        if (m->what == SAY_LAVA && m->how == 1) died(r, m->kart, 0);
+        if (m->what == SAY_LAVA && m->how == 1) died(r, m->kart, 0); else if (m->what == SAY_DIES) died(r, m->kart, (int)m->how);
         if (m->what == SAY_HIT) { if (m->other == 0xFF) died(r, m->kart, 3); else hit(w, r, m->kart, m->other, (int)m->how); }
         if (m->what == SAY_RAM && m->how == 0) hit(w, r, m->other, m->kart, 0);
         if (m->kart != me) continue;
         if (m->what == SAY_PICK && m->other == 1) { const MotorWeapon* g = &w->weapons[w->kinds[me]->u04]; if (told(g->text)) { snprintf(text, sizeof text, "%s", told(g->text)); message(text, g->text_time, 0, 0, r->tick); } }
         if (m->what == SAY_PICK && m->other == 0) { if (h.boost.o == 0) write_line(&h.boost, WINS, told(16) ? told(16) : "BOOST", 320, 405, 1, 1, MIDDLE, 57); h.flash = 0; h.flashes = h.rests = 0; paint(&h.boost, 32, 192, 32, 0); }
-        if (m->what == SAY_BURST || (m->what == SAY_LAVA && m->how == 2)) h.fatal_at = r->tick + 40;
+        if (m->what == SAY_BURST || (m->what == SAY_LAVA && m->how == 2) || ((m->what == SAY_FLAT || m->what == SAY_SPLAT) && w->track->id != TRACK_MOTORTOWN)) h.fatal_at = r->tick + 40;
         if (m->what == SAY_AGAIN) { h.fatal_at = 0; away(&h.fatal[0]); away(&h.fatal[1]); }
     }
     if (h.fatal_at && r->tick >= h.fatal_at) {

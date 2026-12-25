@@ -279,17 +279,17 @@ static void breaks_rail(const MotorWorld* w, Race* r, Kart* k) {
     const MotorTrack* t = w->track; float best = FLT_MAX; int which = -1;
     for (int i = 0; i < t->posts[POSTS_RAILS]; i++) { float d = dist2(t->post[POSTS_RAILS][i].at, k->body.pos); if (d <= best) { best = d; which = i; } }
     if (which < 0 || !(best <= 25) || r->broken >> which & 1) return;
-    r->broken |= 1u << which; say(r, k, SAY_FENCE, (float)which);
+    r->broken |= 1u << which; say(r, k, SAY_FENCE, (float)which); say(r, k, SAY_DIES, 3);
 }
 static void splat(const MotorWorld* w, Race* r, Kart* k) {
-    k->does = DOES_SPLAT; k->does_until = r->tick + (uint32_t)(int)w->rules->fall_time; motor_shake(r, k, 3, 3, 0.02f); say(r, k, SAY_SPLAT, 1);
+    k->does = DOES_SPLAT; k->does_until = r->tick + (uint32_t)(int)w->rules->fall_time; motor_shake(r, k, 3, 3, 0.02f); say(r, k, SAY_SPLAT, 1); if (k->here) say(r, k, SAY_DIES, 2);
     MotorFaces walls = w->track->walls[k->part][k->wall_list]; if (!walls.at) return;
     MotorPlane p = walls.at[k->wall_at].plane; V3 at = k->car.pos, to = { -p.n.x, p.n.y, -p.n.z };       /* onto the wall, a little before it */
     float slope = p.n.y * to.y + p.n.x * to.x + p.n.z * to.z, far = slope == 0 ? 0 : (p.d - side_of(p, at)) / slope;
     k->driver.pos = (V3){ at.x + to.x * far + 0.2f * p.n.x, at.y + to.y * far + 1 + 0.2f * p.n.y, at.z + to.z * far + 0.2f * p.n.z }; k->driver.ang.y = motor_atan(to.x, to.z); k->driver.size = (V3){ 1.5f, 1.5f, 1.5f }; motor_axes(&k->driver);
 }
 static void off_the_road(const MotorWorld* w, Race* r, Kart* k) {
-    if (k->does_until < r->tick) { motor_settle(w, k); motor_again(w, r, k); return; }
+    if (k->does_until < r->tick) { if (k->breaks) say(r, k, SAY_DIES, 4); motor_settle(w, k); motor_again(w, r, k); return; }
     if (!k->breaks) {
         k->speed = 0; motor_move(w, r, k, 0); k->does = DOES_FENCE; motor_axes(&k->body); V3 at = motor_seen_falling(w->kinds[k->index], k); motor_put(w, k, at, 0.02f + k->body.ground); return;
     }

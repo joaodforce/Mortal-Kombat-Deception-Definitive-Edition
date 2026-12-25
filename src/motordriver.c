@@ -22,7 +22,7 @@ typedef enum { DRIVES, STEERS, REACTS, FIRES, CARRIED, WAITS, CHEERS, MOURNS } M
 typedef struct Paces { float wheel, steer, steer_slow, taunt, jolt, die, look, cheer, rest, swing_high, swing_low, look_turn; } Paces;       /* as the disc has them */
 typedef struct Move { int clip; float pace, high, low; int swings; } Move;        /* what he does while he fires: once, or to and fro until it is over */
 enum { MOVE_WADES = 11, MOVE_FROZEN = 12, MOVE_FALLS, MOVE_NONE };       /* the weapons' own come before these */
-typedef struct Figure { AnimPdata* a; MkObj* o; Mood mood, end; int next, chosen, stage, tilting; float waits; const Move* move; int because, stands; float up, along; } Figure;     /* because: the weapon he swings with, or one of the above with 0x100 */
+typedef struct Figure { AnimPdata* a; MkObj* o; Mood mood, end; int next, chosen, stage, tilting; float waits; const Move* move; int because, stands, lost; float up, along; } Figure;     /* because: the weapon he swings with, or one of the above with 0x100 */
 static struct { AnimScript** clip; const Paces* pace; const Move* moves; Figure of[MOTOR_KARTS]; uint32_t seed; int over; } d;
 
 /* left and right for the figure's sixteen bones, for what is played mirrored */
@@ -79,12 +79,19 @@ static void fires(Figure* f, int which, float side, int because) {
 static int still(const Race* r, int i, int because) {       /* what he swings for goes on */
     const Kart* k = &r->kart[i];
     if (because == (0x100 | MOVE_WADES)) return k->does == DOES_WADE;
-    if (because == (0x100 | MOVE_FROZEN)) return k->spin_b;
+    if (because == (0x100 | MOVE_FROZEN)) return k->spin_b || k->does == DOES_SPLAT;
     if (because == (0x100 | MOVE_FALLS)) return k->does == DOES_FALL || k->does == DOES_SINK;
     for (int j = 0; j < r->shots; j++) if (r->shot[j].number == because && r->shot[j].owner == i) return 1;
     return 0;
 }
 static void back(Figure* f) { mirror(f, 0); if (f->o) obj_hide_material_by_id(f->o, 1); change(f, AT_WHEEL, LOOPS, d.pace->wheel, 0, DRIVES); }
+
+/* What there is left of him on a wall: without what hangs on three of his bones. Of two drivers nothing does. */
+static void loses(Figure* f, int kind, int on) {
+    static const int gone[3] = { 3, 4, 8 }; if (!f->o || kind == 7 || kind == 9 || f->lost == on) return;
+    f->lost = on; float size = on ? 0.001f : 1;
+    for (int i = 0; i < 3; i++) { MkBone* b = get_bone_with_tag(f->o, gone[i]); if (b) { b->scale = (Vec){ size, size, size }; b->flags.scale_controlled = (unsigned)on; } }
+}
 
 static void hears(const MotorWorld* w, const Race* r, const MotorSaid* m) {
     int i = m->kart, k = m->other & 15; Figure* f = &d.of[i]; if (f->a == 0) return;
@@ -104,7 +111,9 @@ static void hears(const MotorWorld* w, const Race* r, const MotorSaid* m) {
     case SAY_SCREAM: if (w->track->id != 43 && w->track->id != 45 && w->track->id != 48) break;        /* down a deep hole, with open mouth */
         fires(f, MOVE_FALLS, 0, 0x100 | MOVE_FALLS); if (f->o) obj_unhide_material_by_id(f->o, 1); break;
     case SAY_LAVA: if (m->how == 1) carried(f, LAVA, LAVA_ON, d.pace->die); break;
-    case SAY_AGAIN: f->mood = f->mood > CARRIED ? f->mood : DRIVES; if (f->o) obj_hide_material_by_id(f->o, 1); at_wheel(f); break;
+    case SAY_FLAT: carried(f, SLAM, -1, d.pace->jolt); if (w->track->id == TRACK_DESERT && f->o) obj_unhide_material_by_id(f->o, 1); break;
+    case SAY_SPLAT: fires(f, MOVE_FROZEN, 0, 0x100 | MOVE_FROZEN); if (f->o) obj_unhide_material_by_id(f->o, 1); loses(f, r->kart[i].kind, 1); break;
+    case SAY_AGAIN: loses(f, r->kart[i].kind, 0); f->mood = f->mood > CARRIED ? f->mood : DRIVES; if (f->o) obj_hide_material_by_id(f->o, 1); at_wheel(f); break;
     case SAY_BESIDE: {
         int left = m->other & 0x80; float side = left ? -1 : 1;
         if (m->other & 0x40) { hit(w, r, i, left ? JOLT_RIGHT : JOLT_LEFT, side, m->how); hit(w, r, k, left ? JOLT_LEFT : JOLT_RIGHT, -side, -m->how); }
@@ -126,7 +135,7 @@ static void goes_on(const Race* r, int i, Figure* f) {
         if (!f->move->swings ? a->frame > f->move->high : !still(r, i, f->because)) back(f);
         else if (f->move->swings) { if (a->step > 0 ? a->frame >= f->move->high : a->frame <= f->move->low) a->step = a->step > 0 ? -f->move->pace : f->move->pace; }
         break;
-    case CARRIED: if (a->frame > a->high_frame - 10) change(f, f->next, LOOPS, a->step, 0, DRIVES); break;
+    case CARRIED: if (f->next >= 0 && a->frame > a->high_frame - 10) change(f, f->next, LOOPS, a->step, 0, DRIVES); break;
     case WAITS:
         if (f->waits > 0 && (a->frame <= a->high_frame || --f->waits > 0)) break;
         f->stage = 0; f->chosen = (f->end == CHEERS ? VICTORY : LOSER) + 3 * (int)chance(f->end == CHEERS ? 4 : 2);

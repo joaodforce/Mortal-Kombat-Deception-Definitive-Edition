@@ -6,13 +6,12 @@ static float up_to(Race* r, float most_of) { return most_of * (float)dice(r) / 6
 static int one_of(Race* r, int n) { return (int)(dice(r) * (uint32_t)n >> 16); }
 static uint32_t in(const Race* r, float ticks) { return r->tick + (uint32_t)(int)ticks; }
 static void tell(Race* r, int what, int which, float how) { if (r->said_count < 64) r->said[r->said_count++] = (MotorSaid){ 0, (uint8_t)what, (uint8_t)which, how }; }
-static void killed(Race* r, const Kart* k) { if (r->said_count < 64) r->said[r->said_count++] = (MotorSaid){ (uint8_t)k->index, SAY_HIT, 0xFF, 0 }; }
 
 /* ---- As flat as the road ---- */
 static void flatten(const MotorWorld* w, Race* r, Kart* k) {
     k->flattened = 1; motor_boost_ends(w, r, k); k->does = DOES_FLAT; k->does_until = in(r, w->rules->u15C); k->speed = 0; k->squeal = 0;
     if (w->track->id == TRACK_DESERT) { k->driver.pos.x += 3; k->driver.pos.y = 0.1f + k->shadow_pos.y; k->driver.size = (V3){ 2, 2, 2 }; }      /* he lies beside it */
-    motor_shake(r, k, 3, 3, 0.02f); say(r, k, SAY_FLAT, 1); killed(r, k);
+    motor_shake(r, k, 3, 3, 0.02f); say(r, k, SAY_FLAT, 1); say(r, k, SAY_DIES, 1);
 }
 static void lower(float* y, float to) { if (!(*y <= to)) *y = most(*y - 0.1f, to); }
 static MotorEye* eye_of(Race* r, const Kart* k) { for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) return &r->eye[i]; return 0; }
@@ -27,17 +26,16 @@ void motor_flat(const MotorWorld* w, Race* r, Kart* k) {
 }
 
 /* ---- The jungle: four heavy things go up and down, now over this, now over that spot ---- */
-enum { UP, SHAKES, DROPS, POUNDS, LIES, RISES, IS_UP };
 static float floor_of(const MotorWorld* w) { return w->track->post[POSTS_HEAVY][0].at.y; }
 static float top_of(const MotorWorld* w) { return OWN(0x18) + floor_of(w); }
 static void under_heavy(const MotorWorld* w, Race* r, Kart* k) {
     for (int i = 0; i < MOTOR_HEAVY; i++) {
-        MotorHeavy* h = &r->heavy[i]; if (h->state == UP) continue;
+        MotorHeavy* h = &r->heavy[i]; if (h->state == HEAVY_UP) continue;
         float far = dist2(k->body.pos, w->track->post[POSTS_HEAVY][h->spot].at);
-        if (h->state == LIES && far < OWN(0x28)) { k->blocked = 1; return; }
-        if (h->state < DROPS || !(far <= OWN(0x28))) continue;
+        if (h->state == HEAVY_LIES && far < OWN(0x28)) { k->blocked = 1; return; }
+        if (h->state < HEAVY_DROPS || !(far <= OWN(0x28))) continue;
         if (h->high < floor_of(w) + OWN(0x40)) { k->blocked = 1; return; }
-        if (h->state != DROPS) continue;
+        if (h->state != HEAVY_DROPS) continue;
         if (k->fans) k->blocked = 1; else flatten(w, r, k);
         return;
     }
@@ -48,23 +46,22 @@ static void heavy(const MotorWorld* w, Race* r) {
     for (int i = 0; i < MOTOR_HEAVY; i++) {
         MotorHeavy* h = &r->heavy[i];
         switch (h->state) {
-        case UP:
+        case HEAVY_UP:
             h->wait += 1; if (h->wait < 0 || r->over) break;
-            h->wait = -60 * OWN(0x48); h->spot = r->next_heavy; h->high = top; h->state = SHAKES; tell(r, SAY_WARNS, i, 0);
+            h->wait = -60 * OWN(0x48); h->spot = r->next_heavy; h->high = top; h->state = HEAVY_SHAKES; tell(r, SAY_WARNS, i, 0);
             int step; memcpy(&step, &OWN(0x50), 4); r->next_heavy += step; if (r->next_heavy >= spots) r->next_heavy -= spots;
             break;
-        case SHAKES: h->wait += 1; if (!(h->wait < 0)) h->state = DROPS; h->high -= OWN(0x30); break;
-        case DROPS: h->high -= OWN(0x34); if (h->high < low) { h->high = low; h->state = POUNDS; } break;
-        case POUNDS: h->state = LIES; h->until = in(r, OWN(0x3C)); tell(r, SAY_POUNDS, i, 0); break;
-        case LIES: if (h->until < r->tick) h->state = RISES; break;
-        case RISES: h->high += OWN(0x38); if (!(h->high <= top)) { h->high = top; h->state = IS_UP; } break;
-        default: h->wait = -up_to(r, 60 * OWN(0x4C)); h->state = UP; h->high = top; break;
+        case HEAVY_SHAKES: h->wait += 1; if (!(h->wait < 0)) h->state = HEAVY_DROPS; h->high -= OWN(0x30); break;
+        case HEAVY_DROPS: h->high -= OWN(0x34); if (h->high < low) { h->high = low; h->state = HEAVY_POUNDS; } break;
+        case HEAVY_POUNDS: h->state = HEAVY_LIES; h->until = in(r, OWN(0x3C)); tell(r, SAY_POUNDS, i, 0); break;
+        case HEAVY_LIES: if (h->until < r->tick) h->state = HEAVY_RISES; break;
+        case HEAVY_RISES: h->high += OWN(0x38); if (!(h->high <= top)) { h->high = top; h->state = HEAVY_IS_UP; } break;
+        default: h->wait = -up_to(r, 60 * OWN(0x4C)); h->state = HEAVY_UP; h->high = top; break;
         }
     }
 }
 
 /* ---- The desert: a round stone comes down one of three ways ---- */
-enum { RESTS = -1, ROLLS, TUMBLES, ROLLS_ON, IS_GONE };
 static int runs_into(const MotorWorld* w, Race* r, Kart* k, V3 at) {      /* 1: it is under it */
     float x = k->body.pos.x, z = k->body.pos.z, wide = OWN(0x20), half = OWN(0x18);
     if (x < at.x - half || !(x <= at.x + half) || k->shielded || k->does == DOES_FLAT || z < at.z - wide || !(z <= at.z + wide) || !(k->body.pos.y <= at.y + OWN(0x14))) return 0;
@@ -84,21 +81,21 @@ static void roller(const MotorWorld* w, Race* r) {
     s->turned -= s->turns;
     int again = 0;
     switch (was) {
-    case RESTS:
+    case STONE_RESTS:
         s->at = way->at;
-        if (s->wanted) { if (!r->over) { s->state = ROLLS; s->turns = OWN(0); s->speed = OWN(0xC) + OWN(0); } }
+        if (s->wanted) { if (!r->over) { s->state = STONE_IN; s->turns = OWN(0); s->speed = OWN(0xC) + OWN(0); } }
         else again = s->until < r->tick;
         break;
-    case ROLLS:
+    case STONE_IN:
         s->at.x += s->speed * OWN(8);
-        if (s->at.x <= way[1].at.x) s->at.y = way[1].at.y + (way[1].at.x - s->at.x) * ((way->at.y - way[1].at.y) / (way[1].at.x - way->at.x)); else s->state = TUMBLES;
+        if (s->at.x <= way[1].at.x) s->at.y = way[1].at.y + (way[1].at.x - s->at.x) * ((way->at.y - way[1].at.y) / (way[1].at.x - way->at.x)); else s->state = STONE_FALLS;
         break;
-    case TUMBLES: s->at.x += s->speed; s->at.y -= OWN(0x10); if (s->at.y < way[2].at.y) { s->at.y = way[2].at.y; s->state = ROLLS_ON; tell(r, SAY_POUNDS, 0, 0); } break;
-    case ROLLS_ON: s->at.x += s->speed; if (!(s->at.x <= way[3].at.x)) s->state = IS_GONE; break;
+    case STONE_FALLS: s->at.x += s->speed; s->at.y -= OWN(0x10); if (s->at.y < way[2].at.y) { s->at.y = way[2].at.y; s->state = STONE_ON; tell(r, SAY_POUNDS, 0, 0); } break;
+    case STONE_ON: s->at.x += s->speed; if (!(s->at.x <= way[3].at.x)) s->state = STONE_GONE; break;
     default: s->at.x += s->speed; s->at.y -= OWN(0x10); again = s->at.y < way[4].at.y && (!near || r->tick >= s->until); break;
     }
-    if (again) { s->until = in(r, OWN(0x1C)); s->at.y = way[was == RESTS ? 0 : 4].at.y; s->state = RESTS; s->path = one_of(r, 3); s->wanted = 0; }
-    if (was == ROLLS_ON && !r->over) for (int i = 0; i < r->count; i++) if (runs_into(w, r, &r->kart[i], s->at)) flatten(w, r, &r->kart[i]);
+    if (again) { s->until = in(r, OWN(0x1C)); s->at.y = way[was == STONE_RESTS ? 0 : 4].at.y; s->state = STONE_RESTS; s->path = one_of(r, 3); s->wanted = 0; }
+    if (was == STONE_ON && !r->over) for (int i = 0; i < r->count; i++) if (runs_into(w, r, &r->kart[i], s->at)) flatten(w, r, &r->kart[i]);
 }
 
 /* ---- The brewery: two strips of the floor carry a kart along ---- */
@@ -148,14 +145,14 @@ static void icicles(const MotorWorld* w, Race* r) {
             c->state = 2; c->until = r->tick + 10; tell(r, SAY_SHATTERS, i, 0);
         }
         if (c->until < r->tick) { c->state = 0; continue; }
-        for (int j = 0; j < r->count; j++) { Kart* k = &r->kart[j]; if (k->does || k->shielded || k->fans || !(dist2(k->body.pos, c->at) <= OWN(8))) continue; motor_blown(w, r, k); killed(r, k); }
+        for (int j = 0; j < r->count; j++) { Kart* k = &r->kart[j]; if (k->does || k->shielded || k->fans || !(dist2(k->body.pos, c->at) <= OWN(8))) continue; motor_blown(w, r, k); say(r, k, SAY_DIES, 1); }
     }
 }
 
 void motor_dangers_start(const MotorWorld* w, Race* r) {
     memset(r->heavy, 0, sizeof r->heavy); memset(r->icicle, 0, sizeof r->icicle); r->next_heavy = r->gong = 0; r->broken = 0; r->birds_at = 0;
     if (w->track->id == TRACK_JUNGLE) for (int i = 0; i < MOTOR_HEAVY; i++) { r->heavy[i].high = top_of(w); r->heavy[i].wait = -up_to(r, 60 * OWN(0x44)); }
-    r->roller = (MotorRoller){ .state = RESTS }; if (w->track->id == TRACK_DESERT) r->roller.at = w->track->post[POSTS_ROLLER][0].at;
+    r->roller = (MotorRoller){ .state = STONE_RESTS }; if (w->track->id == TRACK_DESERT) r->roller.at = w->track->post[POSTS_ROLLER][0].at;
 }
 void motor_dangers(const MotorWorld* w, Race* r) {
     switch (w->track->id) {

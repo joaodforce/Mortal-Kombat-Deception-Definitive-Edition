@@ -26,7 +26,7 @@ typedef struct MotorFall { float weight, jump, bounce; } MotorFall;
 typedef struct MotorDanger { int surfaces[4], kind, more; } MotorDanger;
 /* What the track tells whoever comes to a gate, by the numbers of the original's script functions. The first of what is said is mostly which driver it is for, -1 for all. */
 enum { MOTOR_PITS = 10 };
-enum { POSTS_PILLARS, POSTS_TEMPLE, POSTS_HEAVY, POSTS_BACK, POSTS_BACK_TOO, POSTS_ROLLER, POSTS_RAILS, POSTS_ICICLES, POSTS_CLUSTERS, POSTS_GONG, POSTS_SWINGS, MOTOR_POSTS };     /* gate pillars, sand pillars and statues; what comes down; where a kart gets back on; a way of the roller is five; a swing of the gong is a direction, a speed and an angle */
+enum { POSTS_PILLARS, POSTS_TEMPLE, POSTS_HEAVY, POSTS_BACK, POSTS_BACK_TOO, POSTS_ROLLER, POSTS_RAILS, POSTS_ICICLES, POSTS_CLUSTERS, POSTS_GONG, POSTS_SWINGS, POSTS_SAND, MOTOR_POSTS };     /* gate pillars, sand pillars and statues; what comes down; where a kart gets back on; a way of the roller is five; a swing of the gong is a direction, a speed and an angle */
 enum { MOTOR_WAYS = 3, TELL_FIRE = 0x0E, TELL_FIRE_LAST = 0x1D, TELL_SLOW = 0x1E, TELL_RIGHT, TELL_LEFT, TELL_WAY = 0x21, TELL_OTHER_WAY = 0x22, TELL_SWERVE, TELL_STRAIGHT, TELL_BESIDE, TELL_CAMERA = 0x28 };
 typedef struct MotorTell { int way, gate, what; union { int i; float f; } a[5]; } MotorTell;
 /* What lies about to be taken: a speed up, the driver's own weapon, or koins. */
@@ -261,7 +261,7 @@ typedef struct MotorEye { MotorFilm film; int kart, was_back; float own[6], foll
 
 enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE, SAY_WALL,
     SAY_PICK, SAY_FIRE, SAY_HIT, SAY_BURST, SAY_BOUNCE, SAY_LANDS, SAY_RETURNS, SAY_ENDS, SAY_WARNS, SAY_ERUPTS, SAY_RUMBLE,
-    SAY_LEAPS, SAY_FENCE, SAY_SPLAT, SAY_GONG, SAY_ICICLES, SAY_SHATTERS, SAY_FLAT, SAY_POUNDS, SAY_ROLLER, SAY_SWINGS, SAY_BIRDS };
+    SAY_LEAPS, SAY_FENCE, SAY_SPLAT, SAY_GONG, SAY_ICICLES, SAY_SHATTERS, SAY_FLAT, SAY_POUNDS, SAY_ROLLER, SAY_SWINGS, SAY_BIRDS, SAY_DIES /* how: which of the track's texts tells of it */ };
 typedef struct MotorSaid { uint8_t kart, what, other; float how; } MotorSaid;
 
 /* Something that is under way: a thing that flies, one that does harm where it is, a shield or a speed up. They stand in the order they were made in. */
@@ -281,8 +281,10 @@ typedef struct MotorPuddle { V3 at, to; float size, most; } MotorPuddle;        
 typedef struct MotorColumn { int spot; float timer, high; } MotorColumn;        /* spot -1: none now */
 
 enum { MOTOR_HEAVY = 4, MOTOR_ICICLES = 24 };
-typedef struct MotorHeavy { int state, spot; float high, wait; uint32_t until; } MotorHeavy;      /* state 0: it is up and waits */
-typedef struct MotorRoller { int state, path, wanted; V3 at; float speed, turns, turned; uint32_t until; } MotorRoller;        /* state -1: it waits */
+enum { HEAVY_UP, HEAVY_SHAKES, HEAVY_DROPS, HEAVY_POUNDS, HEAVY_LIES, HEAVY_RISES, HEAVY_IS_UP };
+enum { STONE_RESTS = -1, STONE_IN, STONE_FALLS, STONE_ON, STONE_GONE };
+typedef struct MotorHeavy { int state, spot; float high, wait; uint32_t until; } MotorHeavy;
+typedef struct MotorRoller { int state, path, wanted; V3 at; float speed, turns, turned; uint32_t until; } MotorRoller;
 typedef struct MotorSwing { int step; float at, pace; } MotorSwing;
 typedef struct MotorIcicle { int state; uint32_t until; V3 at; float fall; } MotorIcicle;       /* 1 falls, 2 lies in pieces */
 

@@ -66,8 +66,35 @@ static unsigned int begin(const char* name, V3 to, V3 ang) {
 }
 static void end(unsigned int* handle) { if (*handle) fx_reset_emit(*handle); *handle = 0; }
 unsigned int motorfx_begin(const char* name, V3 to, V3 ang) { return begin(name, to, ang); }
+extern void fx_set(unsigned int handle, int field, float value), fx_set_param_v3(unsigned int handle, int parameter, float x, float y, float z);
+/* What the disc's effect wants to know: which way its pieces fly, and where the ground is that they come to lie on. */
+void motorfx_knows(const char* name, V3 way, float ground) { unsigned int all = fx_by_owner(name, 4); if (!all) return; fx_set(all, 0x204, ground); fx_set_param_v3(all, 0x201, way.x, way.y, way.z); }
 void motorfx_move(unsigned int handle, V3 to, V3 ang) { if (handle) move(handle, to, ang); }
 void motorfx_end(unsigned int* handle) { end(handle); }
+
+/* One that is always there, seen at many places. */
+void motorfx_stands(const char* name, const MotorSpot* at, int count) {
+    static RwMatrix place[8]; unsigned int handle = effect(name, 0); MkPfx* p = handle ? pfx_from_handle(handle) : 0; if (!p) return;
+    fx_reset(handle); fx_resume_emit(handle);
+    for (int i = 0; i < count && i < 8; i++) {
+        PfxClone* c = pfx_create_clone(p); if (!c) break;
+        Vec none = { 0, 0, 0 }; memset(&place[i], 0, sizeof place[i]); YXZ_angles_to_MKMATRIX(&none, &place[i]); place[i].pos.x = at[i].at.x; place[i].pos.y = at[i].at.y; place[i].pos.z = at[i].at.z; c->matrix_copy = &place[i];
+    }
+}
+
+/* The weather of a cold track: flakes round the eye wherever it is, and nearer ones that turn with it. */
+extern void pfx_bind_emitter_to_obj(MkPfx* pfx, MkObj* obj, int flag);
+static MkPfx* weather; static unsigned int flakes[2]; static int indoors;
+void motorfx_snows(MkObj* eye) {
+    unsigned int far = effect("snow", 0), near = effect("snow_overlay", 0); MkPfx *a = far ? pfx_from_handle(far) : 0, *b = near ? pfx_from_handle(near) : 0; if (!a || !b || !eye) return;
+    pfx_bind_emitter_to_obj(a, eye, 0); fx_restart_emit(far); weather = a; flakes[0] = far; flakes[1] = near; indoors = 0;
+    pfx_bind_render_to_obj(b, eye, 0); fx_restart_emit(near);
+}
+void motorfx_weather(V3 eye, int roofed) {
+    if (!weather) return;
+    if (roofed != indoors) { indoors = roofed; for (int i = 0; i < 2; i++) if (roofed) fx_reset_emit(flakes[i]); else fx_resume_emit(flakes[i]); }
+    PfxMatrix* m = &weather->vm.matrix; for (int i = 0; i < 16; i++) m->elements[i / 4][i % 4] = i % 5 == 0; m->elements[3][0] = eye.x; m->elements[3][1] = eye.y; m->elements[3][2] = eye.z;
+}
 
 /* At a place in the space of m, which may itself lie in the space of the car; turned as ang says. */
 static void put(RwMatrix* to, const RwMatrix* m, const MotorBody* car, V3 at, V3 ang) {
@@ -80,7 +107,7 @@ static void put(RwMatrix* to, const RwMatrix* m, const MotorBody* car, V3 at, V3
 
 void motorfx_load(void) {
     int size = 0;
-    memset(&e, 0, sizeof e);
+    memset(&e, 0, sizeof e); weather = 0;
     e.noises = arena_block("MOTOR_NOISES", &size); for (int i = 0; e.noises && i * 12 < size && e.noises[i * 3] != -1; i++) e.roads++;
     if ((e.dust = arena_block("MOTOR_DUST", &size))) e.dusts = size / (12 * 2 * MOTOR_KARTS);
 }
@@ -135,7 +162,7 @@ void motorfx_show(int i, const MotorWorld* w, const Race* r, const MotorKind* ki
         if (m->what == SAY_PICK && m->other < 3) again(&e.kart[i].took[m->other]);
         if (m->what == SAY_HIT && m->other != 0xFF && (m->how == WEAPON_BLADE || m->how == WEAPON_BLADE_BACK)) again(struck);
         if (m->what == SAY_HIT && m->other != 0xFF && m->how == WEAPON_ICE) { begin("kihit", k->car.pos, none); if (!e.kart[i].mist) e.kart[i].mist = begin("kimist", k->car.pos, none); }
-        if (m->what == SAY_LAVA && m->how == 1) splash(w->track->id, k->car.pos, 0.2f + k->body.pos.y);
+        if (m->what == SAY_LAVA && (m->how == 1 || m->how == 3)) splash(w->track->id, m->how == 3 ? k->driver.pos : k->car.pos, 0.2f + k->body.ground);
     }
     if (e.kart[i].mist) { if (k->spin_b) move(e.kart[i].mist, k->car.pos, k->car.ang); else end(&e.kart[i].mist); }
     if (motorwreck_black(k)) { if (!e.kart[i].trail) e.kart[i].trail = begin("lbtrail", k->body.pos, k->body.ang); move(e.kart[i].trail, k->body.pos, k->body.ang); } else end(&e.kart[i].trail);

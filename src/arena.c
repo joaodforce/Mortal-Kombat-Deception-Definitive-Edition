@@ -250,7 +250,7 @@ static RpAtomic* add_atomic(RpAtomic* atomic, void* none) {
 
 static int racing;             /* it is one of Motor Kombat's tracks: their painted colours have 255 as full strength */
 /* Boned models with their light painted on them, such as Deadly Alliance's tornado and what lies on Motor Kombat's tracks, are drawn like the scenery around them. */
-static int painted_thing(const MkObj* o) { return o->oid == 0x3039 || (racing && o->oid >= 0x7340 && o->oid < 0x7400); }
+static int painted_thing(const MkObj* o) { return o->oid == 0x3039 || (racing && o->oid >= 0x7340 && o->oid < 0x7480); }
 static void pose_painted(SceneModel* m) {
     NativeMesh* mesh = m->mesh;
     if (mesh->rest == 0) { mesh->rest = malloc(mesh->vertex_count * sizeof *mesh->rest); memcpy(mesh->rest, mesh->vertices, mesh->vertex_count * sizeof *mesh->rest); }
@@ -1064,9 +1064,9 @@ void arena_update(const float eye[4][4]) {
             for (int k = 0; k < 4; k++) m->bones[0][k][k] = 1;
         }
         if (!m->scenery || owners[i]->light_flags & 0x800) m->lights = own_lights(owners[i], (owners[i]->light_flags & 5) == 4 ? 0 : m->usual_lights);
-        if (!m->scenery && owners[i]->light_flags == 0x400 && painted_thing(owners[i])) {       /* what is left of a burnt kart: the same light from everywhere */
+        if (owners[i]->light_flags == 0x400 && painted_thing(owners[i])) {       /* what is left of a burnt kart and what moves on the tracks: the same light from everywhere, on top of what is painted */
             static SceneLights even;
-            memset(&even, 0, sizeof even); even.ambient[0] = even.ambient[1] = 0.6f; even.ambient[2] = 0.8f;
+            memset(&even, 0, sizeof even); even.ambient[0] = even.ambient[1] = 0.6f; even.ambient[2] = 0.8f; memcpy(even.scenery_ambient, even.ambient, sizeof even.ambient);
             memcpy(even.fog, scene_lights->fog, sizeof even.fog); even.fog_from = scene_lights->fog_from; even.fog_to = scene_lights->fog_to; m->lights = &even;
         }
         if (in_might && owners[i]->light_flags == 8) {
@@ -1106,8 +1106,9 @@ void arena_update(const float eye[4][4]) {
                 m->materials[k].color[1] = material->color.green / 255.0f * full;
                 m->materials[k].color[2] = material->color.blue / 255.0f * full;
                 /* painted colours: the PS2 counts 128 as full strength on the ground (part numbers with 0x800) and on what gets no light
-                   (portals, koins, the beam), and 255 on houses, trees and moving pictures such as water, flames and the Nexus's sky */
-                m->materials[k].full_at_255 = racing ? !m->sky && !(MK_MATERIAL_PLUGIN(material)->flags & 0x10000000) : in_konquest && (MK_MATERIAL_PLUGIN(material)->flags & 0x10000000 || (!m->sky && atomic->geometry->flags & 0x20 && !(plug->flags & 0x800)));
+                   (portals, koins, the beam), and 255 on houses, trees and moving pictures such as water, flames and the Nexus's sky.
+                   In Motor Kombat only the road itself (0x7301) counts 255 */
+                m->materials[k].full_at_255 = racing ? owners[i]->oid == 0x7301 : in_konquest && (MK_MATERIAL_PLUGIN(material)->flags & 0x10000000 || (!m->sky && atomic->geometry->flags & 0x20 && !(plug->flags & 0x800)));
                 m->materials[k].unlit = !(atomic->geometry->flags & 0x20) && !m->sky ? in_konquest ? 1 : deadly ? 2 : 0 : 0;
             } else if (m->blend_from == 2 && is_trail(material->texture)) {      /* the PS2's models of trails take no light and no colour: at full strength from the first moment to the last, whatever the script fades */
                 m->materials[k].color[0] = m->materials[k].color[1] = m->materials[k].color[2] = 1;

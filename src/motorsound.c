@@ -13,27 +13,31 @@ typedef struct Response { void (*callback)(void*); int status; void* result; } R
 extern void mslBankLoadAsync(void* system, unsigned int flags, char* file, void* r);
 extern unsigned int mslBankPlayVolPanPitch(void* bank, int id, int track, int priority, float volume, float pan, float pitch, unsigned int flags);
 extern int mslSoundIsValid(unsigned int handle);
-extern void mslSoundStop(unsigned int handle), mslSoundSetVol(unsigned int handle, float volume), mslSoundSetPitch(unsigned int handle, float pitch), sound_of_setting(int which, float share);
+extern void mslSoundStop(unsigned int handle), mslSoundSetVol(unsigned int handle, float volume), mslSoundSetPitch(unsigned int handle, float pitch), mslSoundSetPan(unsigned int handle, float pan), sound_of_setting(int which, float share);
 extern void* arena_block(const char* name, int* size);
 
 enum { HOVERS = 2 };                /* of a kind's flags: no tyres */
 enum { START_DRY = 0xF92427, START = 0xF92428, HOVER_START = 0xF92417, HOVER_SKID = 0xF92418, BUMP = 0xF92419, CRASH = 0xF9241E, SKID = 0xF92429, SLIDE = 0xF9243A, COUNT = 0xF92431, GO = 0xF92432,
-       FIRST = 0xF9243B, AHEAD = 0xF9243C, RAM = 0xF9243E, RACE_OVER = 0xF9243F, LAST_LAP = 0x800AB, SPLASH = 0xFF2485, RUMBLE = 0xFF2486, LAVA_WARNS = 0xFF2487, LAVA_STANDS = 0xFF2488, LAVA_ERUPTS = 0xFF2489,
+       FIRST = 0xF9243B, AHEAD = 0xF9243C, RAM = 0xF9243E, RACE_OVER = 0xF9243F, LAST_LAP = 0x800AB, RUMBLE = 0xFF2486, LAVA_WARNS = 0xFF2487, LAVA_STANDS = 0xFF2488, LAVA_ERUPTS = 0xFF2489,
        KOINS = 0x2510, READY = 0xF92436, BOOST = 0xF92439, BOOST_HOVER = 0xFA2456, FANS_TURN = 0xFA2473, GOO_LANDS = 0xFA246F, GOO_WALL = 0xFA2470, BOMB_LANDS = 0xFA2475, SPEAR_BACK = 0xFA2469, SPEAR_HITS = 0xFA2468, SPEAR_DRAGS = 0xFA2466,
-       FROZEN = 0xFA2453, STRUCK = 0xFA2472, SHOCKED = 0xFA246C, THROWN_UP_ON = 0xFA245F, TUMBLES = 0xF9241A, TUMBLES_ON = 0xF9241D, FATALITY = 0x80017 };
+       FROZEN = 0xFA2453, STRUCK = 0xFA2472, SHOCKED = 0xFA246C, THROWN_UP_ON = 0xFA245F, TUMBLES = 0xF9241A, TUMBLES_ON = 0xF9241D, FATALITY = 0x80017, KILLED = 0xF9243D,
+       POUNDER_MOVES = 0x1012491, POUNDER_LANDS = 0x1012492, STONE_LANDS = 0x100249D, STONE_ROLLS = 0x100249F, STONE_COMES = 0x10024A0, GONG_RINGS = 0xFE247C, FENCE_BREAKS = 0xFE2481 };
 enum { VOICE_LUNGE = 0, VOICE_HIT = 5, VOICE_FALLS = 7, VOICE_DIES = 10, VOICE_SHOCK = 12 };      /* counted from the driver's first */
 /* One of several, by chance. */
 static const int scratches[] = {0xF92419, 0xF9241A}, knocks[] = {0xF9241B, 0xF9241C, 0xF9241D}, nudges[] = {0xF9241F, 0xF92420, 0xF92421}, landings[] = {0xF9242E, 0xF9242F}, hard_landings[] = {0xF9242B, 0xF9242C, 0xF9242D},
-    bones[] = {0xF92449, 0xF9244A, 0xF9244B}, bubbles[] = {0xF9244C, 0xF9244D}, pieces[] = {0xF92444, 0xF92445, 0xF92446, 0xF92447}, thunder[] = {0xFF248A, 0xFF248B, 0xFF248C, 0xFF248D};
+    bones[] = {0xF92449, 0xF9244A, 0xF9244B}, bubbles[] = {0xF9244C, 0xF9244D}, pieces[] = {0xF92444, 0xF92445, 0xF92446, 0xF92447}, thunder[] = {0xFF248A, 0xFF248B, 0xFF248C, 0xFF248D},
+    birds[] = {0x1012495, 0x1012496, 0x1012497, 0x1012498, 0x1012499}, shatters[] = {0xFE247D, 0xFE247E};
 #define ANY(list) (list)[chance(sizeof(list) / sizeof *(list))]
 
 typedef struct Row { int32_t id, bank, number; float volume; uint32_t setting; } Row;
+/* What sounds from where it is: how far away it is still heard, how near it is at its loudest (both squared), and the least of it in between. */
+typedef struct Place { int on, id; V3 at; float far, near, least; int sides; } Place;
 typedef struct Loop { unsigned int handle; int id; } Loop;
 static struct {
     const Row* row; int rows; const int32_t* noises; int roads; const int32_t* tunes;       /* the race's, its last lap's, the winner's, the loser's */
     void* bank[2];
     struct { Loop engine, road, skid, wall; unsigned int voice; uint32_t first_again, ahead_again; int place; } view[MOTOR_VIEWS];
-    Loop rumble, warns, stands; uint32_t next_thunder, seed; int over;
+    Loop rumble, warns, stands, heavy, place; const Place* at; uint32_t next_thunder, seed; int over;
     struct { uint32_t at; int id; float volume; } later[8]; unsigned int fans[MOTOR_KARTS]; int hums;
 } s;
 
@@ -47,7 +51,21 @@ static unsigned int play(int id, float volume, float pitch) {
     sound_of_setting((int)w->setting, volume);
     return mslBankPlayVolPanPitch(s.bank[w->bank], w->number, music ? 0 : -1, 0x40, volume * game_settings.volume[w->setting], 0, within(pitch, 0.5f, 3), 0);
 }
+static void aside(unsigned int handle, float side) { if (handle) mslSoundSetPan(handle, within(side, -1, 1)); }
 static unsigned int say(int id) { return play(id, 1, 1); }
+static float near_one(const Race* r, V3 at, float far, float near, float least, float* side) {       /* for whichever player it is loudest */
+    float loud = 0; if (side) *side = 0;
+    for (int v = 0; v < r->views; v++) {
+        const MotorBody* b = &r->kart[r->eye[v].kart].driver; float x = at.x - b->pos.x, z = at.z - b->pos.z, d = x * x + z * z; if (!(d <= far)) continue;
+        float here = d < near ? 1 : fmaxf(1 - (d - near) / (far - near), least); if (here <= loud) continue;
+        loud = here; if (side && d > 0) *side = (z * b->ahead[0] - x * b->ahead[2]) / sqrtf(d);
+    }
+    return loud;
+}
+static float near_heavy(const Race* r, V3 at, float far, float more, float least, float most) {
+    float loud = 0; for (int v = 0; v < r->views; v++) { V3 p = r->kart[r->eye[v].kart].body.pos; float x = p.x - at.x, z = p.z - at.z, d = x * x + z * z; if (d <= far) loud = fmaxf(loud, within(1 - d / far + more, least, most)); }
+    return loud;
+}
 static void quiet(Loop* l) { if (l->handle) mslSoundStop(l->handle); l->handle = 0; l->id = -1; }
 static void keep(Loop* l, int id, float volume, float pitch) {      /* it sounds on, as loud as this */
     if (l->id != id) quiet(l);
@@ -62,7 +80,7 @@ void motorsound_load(const char* track) {
     static Response response; char file[32]; int size = 0;
     memset(&s, 0, sizeof s); s.seed = 0x4D4B4441;
     s.row = arena_block("MOTOR_SOUNDS", &size); s.rows = s.row ? size / (int)sizeof(Row) : 0;
-    s.tunes = arena_block("MOTOR_TUNES", &size); s.noises = arena_block("MOTOR_NOISES", &size);
+    s.tunes = arena_block("MOTOR_TUNES", &size); s.at = arena_block("MOTOR_PLACES", 0); s.noises = arena_block("MOTOR_NOISES", &size);
     for (int i = 0; s.noises && i * 12 < size && s.noises[i * 3] != -1; i++) s.roads++;
     response.callback = bank_here;
     for (int i = 0; i < 2; i++) { snprintf(file, sizeof file, i ? "motor_%s.msb" : "motor.msb", track); mslBankLoadAsync(0, 0, file, &response); s.bank[i] = response.result; }
@@ -101,6 +119,9 @@ static void struck(const MotorWorld* w, const Race* r, const MotorSaid* m, int v
     else if (does == HIT_VOMIT) say(THROWN_UP_ON);
     else if (does == HIT_SHOCK) { motorsound_voice(w, r, m->kart, VOICE_SHOCK); say(SHOCKED); }
 }
+static int splash_of(int track) { return track == TRACK_VOLCANO ? 0xFF2485 : track == TRACK_JUNGLE ? 0x1012493 : track == TRACK_LINKUEI ? 0xFE247A : 0; }
+static float pounder(const MotorWorld* w, const Race* r, int i) { const float* o = w->track->own; return near_heavy(r, w->track->post[POSTS_HEAVY][r->heavy[i].spot].at, o[0x64 / 4], o[0x68 / 4], o[0x60 / 4], o[0x5C / 4]); }
+static float stone(const MotorWorld* w, const Race* r) { const float* o = w->track->own; return near_heavy(r, r->roller.at, o[0x54 / 4], o[0x58 / 4], o[0x50 / 4], o[0x4C / 4]); }
 static void hear(const MotorWorld* w, const Race* r, const MotorSaid* m) {
     const Kart* k = &r->kart[m->kart]; int v = view_of(r, m->kart), hover = w->kinds[m->kart]->flags & HOVERS;
     if (m->what == SAY_LAST_LAP) { motorsound_tune(1); return; }
@@ -108,6 +129,15 @@ static void hear(const MotorWorld* w, const Race* r, const MotorSaid* m) {
     if (m->what == SAY_RAM && m->how == 0) { say(RAM); return; }
     if (m->what == SAY_FIRE) { fired(w, r, m, v); return; }
     if (m->what == SAY_HIT) { struck(w, r, m, v); return; }
+    if (m->what == SAY_GONG || m->what == SAY_FENCE) {
+        int gong = m->what == SAY_GONG; const MotorSpot* at = &w->track->post[gong ? POSTS_GONG : POSTS_RAILS][gong ? 0 : (int)m->how]; float side = 0; int n = (gong ? 0x84 : 0x90) / 4;
+        float loud = v >= 0 ? 1 : near_one(r, at->at, w->track->own[n], w->track->own[n + 1], w->track->own[n + 2], &side); if (loud > 0) aside(play(gong ? GONG_RINGS : FENCE_BREAKS, loud, 1), gong ? 0 : side);
+        return;
+    }
+    if (m->what == SAY_SHATTERS) { const float* o = w->track->own; float loud = near_one(r, r->icicle[m->other].at, o[0x78 / 4], o[0x7C / 4], o[0x80 / 4], 0); if (loud > 0) play(ANY(shatters), loud, 1); return; }
+    if (m->what == SAY_BIRDS) { say(ANY(birds)); return; }
+    if (m->what == SAY_WARNS) { if (w->track->id == TRACK_DESERT) say(STONE_COMES); return; }
+    if (m->what == SAY_POUNDS) { float loud = w->track->id == TRACK_DESERT ? stone(w, r) : pounder(w, r, m->other); if (loud > 0) play(w->track->id == TRACK_DESERT ? STONE_LANDS : POUNDER_LANDS, loud, 1); return; }
     if (m->what == SAY_BOUNCE && m->how > 0) { play(m->other == WEAPON_GOO ? GOO_LANDS : BOMB_LANDS, m->how, 1); return; }
     if (v < 0) return;
     switch (m->what) {
@@ -120,15 +150,19 @@ static void hear(const MotorWorld* w, const Race* r, const MotorSaid* m) {
     case SAY_START: say(hover ? HOVER_START : surface_row(k, 1) == SKID ? START_DRY : START); break;
     case SAY_SCREAM: motorsound_voice(w, r, m->kart, VOICE_FALLS); break;
     case SAY_LAVA:
-        if (m->how == 1) { motorsound_voice(w, r, m->kart, VOICE_DIES + (int)chance(2)); say(SPLASH); }
-        else if (m->how == 2) { say(ANY(bones)); say(ANY(bubbles)); afterwards(r->tick + 40, FATALITY, 1); }
+        if (m->how == 1) motorsound_voice(w, r, m->kart, w->track->id == TRACK_VOLCANO ? VOICE_DIES + (int)chance(2) : -1);
+        if (m->how == 1 || m->how == 3) { int in = splash_of(w->track->id); if (in) say(in); }
+        if (m->how == 2) { say(ANY(bones)); say(ANY(bubbles)); afterwards(r->tick + 40, FATALITY, 1); }
         break;
+    case SAY_FLAT: motorsound_voice(w, r, m->kart, VOICE_FALLS);       /* and */
+    case SAY_SPLAT: if (w->track->id == TRACK_MOTORTOWN) break;       /* as if it burst */
     case SAY_BURST: say(ANY(bones)); say(ANY(bubbles)); afterwards(r->tick + 40, FATALITY, 1); break;
     case SAY_LANDS: say(m->how == 1 ? TUMBLES : TUMBLES_ON); break;
     case SAY_PICK: if (m->other == 1) say(READY); else if (m->other == 2) say(KOINS); break;
     case SAY_BOUNCE: if (m->other == WEAPON_GOO) say(GOO_WALL); break;
     case SAY_RETURNS: say(SPEAR_BACK); break;
     case SAY_ENDS: if (m->other == WEAPON_FANS && s.fans[m->kart]) { mslSoundStop(s.fans[m->kart]); s.fans[m->kart] = 0; } break;
+    case SAY_DIES: if (w->track->id == TRACK_LINKUEI && m->how == 1) say(KILLED); break;        /* an icicle has */
     case SAY_LAP: if (k->here && k->lap == r->laps - 1) say(LAST_LAP); break;
     }
 }
@@ -137,7 +171,7 @@ static void follow(const MotorWorld* w, const Race* r, int v) {
     const Kart* k = &r->kart[r->eye[v].kart]; const MotorKind* d = w->kinds[r->eye[v].kart]; int hover = d->flags & HOVERS, does = k->does;
     if (does == DOES_FALL || does == DOES_SINK || does == DOES_WADE) keep(&s.view[v].engine, d->engine_sound, 0.2f, w->rules->rev_idle);
     else if (does == DOES_SHOCK || does == DOES_BURN || does == DOES_TUMBLE) keep(&s.view[v].engine, d->engine_sound, 0.2f, k->rev);
-    else if (does == DOES_FENCE || does == DOES_SPLAT) keep(&s.view[v].engine, d->engine_sound, 0.2f, w->rules->rev_idle);
+    else if (does == DOES_FENCE || does == DOES_SPLAT || does == DOES_FLAT) keep(&s.view[v].engine, d->engine_sound, 0.2f, w->rules->rev_idle);
     else keep(&s.view[v].engine, d->engine_sound, k->loud, k->rev);
     if (!k->here) { quiet(&s.view[v].road); quiet(&s.view[v].skid); quiet(&s.view[v].wall); return; }
     if (!hover && does != DOES_FALL && does != DOES_SINK && k->rolling > 0) keep(&s.view[v].road, surface_row(k, 0), k->rolling, 1); else if (k->air <= 0 || does) quiet(&s.view[v].road);
@@ -166,6 +200,16 @@ void motorsound_step(const MotorWorld* w, const Race* r) {
     }
     if (r->over && s.over++ == 0) { say(RACE_OVER); motorsound_tune(view_of(r, r->winner) >= 0 ? 2 : 3); }
     if (s.over == 121) say(w->kinds[r->winner]->name_sound);      /* the announcer calls the winner */
+    if (w->track->id == TRACK_JUNGLE) {
+        float loud = 0; for (int i = 0; i < MOTOR_HEAVY; i++) if (r->heavy[i].state == HEAVY_DROPS || r->heavy[i].state == HEAVY_RISES) loud = fmaxf(loud, pounder(w, r, i));
+        keep(&s.heavy, POUNDER_MOVES, loud, 1);
+    }
+    if (w->track->id == TRACK_DESERT) {
+        float loud = r->roller.state == STONE_IN || r->roller.state == STONE_ON ? stone(w, r) : 0, most = w->track->own[0x4C / 4], least = w->track->own[0x50 / 4];
+        if (loud > 0 && r->roller.state == STONE_IN) loud = within(loud * w->track->own[0x5C / 4], least, most);       /* still behind the wall */
+        keep(&s.heavy, STONE_ROLLS, loud, 1);
+    }
+    if (s.at && s.at->on >= 0) { float side, loud = near_one(r, s.at->at, s.at->far, s.at->near, s.at->least, &side); keep(&s.place, s.at->id, loud, 1); aside(s.place.handle, s.at->sides ? side : 0); }      /* a waterfall, or what brews */
     if (w->track->id == TRACK_VOLCANO) {        /* the mountain rumbles behind the caves, and thunder far away */
         float loud = 0;
         for (int v = 0; v < r->views; v++) {
