@@ -7,8 +7,8 @@ Nothing else in the game needs that disc."""
 import hashlib, os, struct, sys
 from deadly_alliance import Iso, R, Script, section
 INDEX = '558b9af6168f591f740ddea07c07fcab691bf365'      # of the list of files on it
-TRACKS = ['volcano']            # and desert, jungle, linkuei, motortown, once the game can drive on them
-TELLS = (*range(0x0E, 0x1F), 0x21, 0x22, 0x28)      # fire at somebody or lunge at him, slow down, take that way, take another way, film the end of the race so
+TRACKS = ['volcano', 'desert', 'jungle', 'linkuei', 'motortown']
+TELLS = (*range(0x0E, 0x26), 0x28)      # fire at somebody or lunge at him, slow down, steer hard to the left or right, swerve, aim beside the way, take that way, take another way, film the end of the race so
 def stop(text): sys.exit('Armageddon: ' + text)
 
 def members(b):                                     # -> their kind, name and content
@@ -16,6 +16,7 @@ def members(b):                                     # -> their kind, name and co
     count, text = struct.unpack_from('<2I', b, 16); names = 28 + 16 * count
     return struct.unpack_from('<I', b, 12)[0], [(kind & 0x3FFFFFFF, b[names + n:b.index(b'\0', names + n)].decode() if n < text else '', b[at:at + size])
                                                 for kind, at, size, n in (struct.unpack_from('<4I', b, 28 + 16 * i) for i in range(count))]
+OWN = {'desert': (51, {0: 11, 3: 12, 4: 14, 5: 15}), 'jungle': (44, {0: 10, 1: 11, 2: 12}), 'motortown': (30, {0: 11, 2: 12}), 'linkuei': (50, {6: 12, 7: 13, 8: 14, 9: 15, 10: 51})}      # which table has a track's own numbers, and which the places: POSTS_ in src/motor.h
 class Tables:                                       # a script's tables by name
     def __init__(self, b):
         places, code, names, text, kinds, _, tables, cells = struct.unpack_from('<8I', b); at = 32
@@ -30,15 +31,17 @@ class Tables:                                       # a script's tables by name
         self.number = {self.names[r[0] - 1:self.names.index(b'\0', r[0] - 1)].decode(): i for i, (r, _) in enumerate(self.all)}
     def told(self):                                 # what is said at each gate: which of the three ways, the gate from 0, the function's number, and up to five numbers
         out = []
-        for (name, first, size, _, _), _ in self.does:
-            name = self.names[name - 1:self.names.index(b'\0', name - 1)].decode()
-            if not name.startswith('node_'): continue
-            at, end = 4 * first, 4 * first + size; way, gate = int(name[5:-3]) - 1, int(name[-3:]) - 1
+        def says(which, *of):
+            (_, first, size, _, _), _ = self.does[which]; at, end = 4 * first, 4 * first + size
             while at < end:
                 does, count = struct.unpack_from('<2I', self.code, at); count &= 0xFFFF
                 if not does: break
-                if does >> 24 == 8 and does & 0xFF in TELLS: out.append([way, gate, does & 0xFF] + (list(struct.unpack_from('<%dI' % count, self.code, at + 8)) + [0] * 5)[:5])
+                if does == 0x13: says(struct.unpack_from('<I', self.code, at + 8)[0] - 1, *of)      # what several gates have in common
+                if does >> 24 == 8 and does & 0xFF in TELLS: out.append([*of, does & 0xFF] + (list(struct.unpack_from('<%dI' % count, self.code, at + 8)) + [0] * 5)[:5])
                 at += 8 + 4 * count
+        for i, ((name, *_), _) in enumerate(self.does):
+            name = self.names[name - 1:self.names.index(b'\0', name - 1)].decode()
+            if name.startswith('node_'): says(i, int(name[5:-3]) - 1, int(name[-3:]) - 1)
         return out
     def texts(self, which):                         # a table of nothing but texts, one after the other; empty where there is none
         (_, _, first, rows, _), leads = self.all[which]; out = []
@@ -98,8 +101,8 @@ def art(items, names=None):                         # models and pictures: four 
         if kind in (2, 3, 4, 5, 6, 7): out.append((6 if kind == 7 else kind, name or 'TEXTURE_%d' % len(out), x))
     return out
 
-CALLS = {0x01: 1626, 0x08: 1613, 0x09: 1614, 0x0F: 1620, 0x16: 1629, 0x17: 1630, 0x18: 1631, 0x1C: 1635, 0x1D: 1636, 0x1F: 1638, 0x22: 1636, 0x23: 1641, 0x28: 1646, 0x40: 1667, 0x41: 1668, 0x43: 1669, 0x45: 1671,
-         0x46: 1672, 0x47: 1673, 0x48: 1674, 0x49: 1671, 0x4C: 1676, 0x4D: 1677, 0x4E: 1678, 0x50: 1680, 0x51: 1681, 0x57: 1686, 0x5A: 1689, 0x5D: 1692, 0x66: 1699}      # what an effect's script may ask for, and its number in Deception's list; 0x49 is Armageddon's own, but only used where nothing moves
+CALLS = {0x01: 1626, 0x08: 1613, 0x09: 1614, 0x0F: 1620, 0x16: 1629, 0x17: 1630, 0x18: 1631, 0x1C: 1635, 0x1D: 1636, 0x1F: 1638, 0x22: 1636, 0x23: 1641, 0x28: 1646, 0x40: 1667, 0x41: 1668, 0x43: 1669, 0x44: 1670, 0x45: 1671,
+         0x46: 1672, 0x47: 1673, 0x48: 1674, 0x49: 1671, 0x4C: 1676, 0x4D: 1677, 0x4E: 1678, 0x50: 1680, 0x51: 1681, 0x57: 1686, 0x5A: 1689, 0x5C: 1691, 0x5D: 1692, 0x4B: 1675, 0x5F: 1622, 0x66: 1699, 0x0C: 1617, 0x1A: 1633, 0x1B: 1634, 0x26: 1644, 0x3F: 1666, 0x4F: 1679}      # what an effect's script may ask for, and its number in Deception's list; 0x49 is Armageddon's own, but only used where nothing moves
 def tumble(x):                                      # how far a car goes with each frame of a clip: how many, and a step for each
     n, at = struct.unpack_from('<I', x, 24)[0] - 1, struct.unpack_from('<I', x, 68)[0]
     rows = [struct.unpack_from('<4h', x, at + 8 * i) for i in range(n + 1)]
@@ -122,16 +125,18 @@ def effects(x):                                     # a file of effects, sparks 
         while at < end:
             f, count = struct.unpack_from('<2I', t.code, at); count &= 0xFFFF; args = struct.unpack_from('<%dI' % count, t.code, at + 8); at += 8 + 4 * count
             if not f: break
-            if f in (0x12, 1): continue             # table and name of what comes next, which are known here
+            if f in (0x12, 1, 4, 5): continue       # table and name of what comes next, which are known here, and its number kept and fetched again
             does_what = f & 0xFF
             if does_what in (8, 9):
                 made = (leads[args[0] & 0x7FFFFFFF] & 0x7FFFFFFF); (_, _, row, _, _), its = t.all[made - 1]; title = its[struct.unpack_from('<I', t.cells, 4 * row)[0] - 1] + 1
                 code += call(0x01000012, 0, made) + call(0x01000001, 0, 2) + call(CALLS[does_what], 0, title, *args[2:])
             elif does_what == 1: code += call(CALLS[1], title)
             elif does_what == 0x66: code += call(0x01000001, 0, 2) + call(CALLS[0x66], *args)
+            elif does_what in (0x0C, 0x4F):          # these take a table, as their last word
+                code += call(0x01000012, 0, leads[args[-1] & 0x7FFFFFFF] & 0x7FFFFFFF) + call(0x01000001, 0, 1 + len(args)) + call(CALLS[does_what], *args[:-1], 0)
             elif does_what == 0x22: code += call(CALLS[0x22], *args, 0, 0, 0)       # from one spot
             elif does_what in CALLS: code += call(CALLS[does_what], *args)
-            else: stop('an effect is not as expected')
+            else: stop('an effect asks for %x, which is not expected' % f)
         code += bytes(4)
     fill = lambda b: b + bytes(-len(b) % 4)
     kinds = t.kinds + bytes(-(len(t.names) + len(t.text) + len(t.kinds)) % 4)
@@ -142,7 +147,7 @@ def effects(x):                                     # a file of effects, sparks 
 # ---- sounds: the disc numbers them by the bank and by a list in the program, which says how loud each is and what setting of the options it goes by ----
 SOUND_LIST, SOUND_GROUPS, SOUND_BANKS = 0x5C0D20, 0x5E2940, 0x59BC30
 SHARED_SOUNDS = [(0xF9, 0x2417, 0x2450), (0xFA, 0x2451, 0x2475), (0xFC, 0x240D, 0x2416), (0xFD, 0x238B, 0x240C), (8, 0x17, 0x17), (8, 0xAB, 0xAB), (0, 0x2510, 0x2510)]     # the race's, the engines, the drivers' voices, the announcer, the koins
-TRACK_SOUNDS = {'volcano': (0xFF, 0x2482, 0x248D)}
+TRACK_SOUNDS = {'volcano': (0xFF, 0x2482, 0x248D), 'desert': (0x100, 0x249B, 0x24A0), 'jungle': (0x101, 0x248E, 0x249A), 'linkuei': (0xFE, 0x2476, 0x2481), 'motortown': (0x102, 0x24A1, 0x24A4)}
 class Sounds:
     def __init__(self, iso):
         self.iso = iso; self.elf = iso.read(*iso.find('SLUS_214.10')); e = self.elf; at, = struct.unpack_from('<I', e, 28); n, = struct.unpack_from('<H', e, 44)
@@ -208,6 +213,12 @@ def track(name, parts, shared, sounds):             # -> the two sections of a t
     first, last = TRACK_SOUNDS[name][1:]; tunes = [place[i] for i in (18, 19, 21, 22)]         # the race's, its last lap's, the winner's and the loser's
     things = until(old.rows(find('_powerup_box')), 4); more.append((6, 'MOTOR_PICKUPS', words(*things)))
     if (n := next((n for n in old.number if n.endswith('_lava_tweaker_data')), None)): more += [(6, 'MOTOR_LAVA', words(*old.rows(n))), (6, 'MOTOR_SPOTS', words(*until(old.rows(find('_lava_fissures_node_locators')))))]
+    if about[17] is not None: more.append((6, 'MOTOR_LEAPS', words([about[9]], *until(old.rows(about[17])))))       # the most speed over a chasm, and the chasms
+    for i in (0, 1):                                # where the camera leans with the car, on a whole screen and on a shared one
+        if about[13 + i] is not None: more.append((6, 'MOTOR_VIEWS_%d' % i, words(*until(old.rows(about[13 + i])), [0xFFFFFFFF, 0])))
+    if name in OWN:                                 # its own numbers, and what stands about in it
+        more.append((6, 'MOTOR_OWN', words([x or 0 for x in old.rows(OWN[name][0])[0]])))
+        more += [(6, 'MOTOR_POSTS_%d' % kind, words(*(([x or 0 for x in r] + [0] * 5)[:5] for r in (until(old.rows(at)) if kind != 10 else old.rows(at))))) for kind, at in OWN[name][1].items()]
     if about[19] is not None: more.append((6, 'MOTOR_DEATHS', words(old.rows(about[19])[0] if len(old.rows(about[19])) == 1 else [x for r in old.rows(about[19]) for x in r])))     # which text tells how somebody died here
     if about[25] is not None: more.append((6, 'MOTOR_BURSTS', words(*(r[:21] for r in old.rows(about[25])))))     # how a car bursts, and how it does that in what it has fallen into
     if about[26] is not None:                       # where the camera goes by to look at who falls: the points on a way, the ground, two times and what they share, and where its points begin among all

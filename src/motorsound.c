@@ -137,6 +137,7 @@ static void follow(const MotorWorld* w, const Race* r, int v) {
     const Kart* k = &r->kart[r->eye[v].kart]; const MotorKind* d = w->kinds[r->eye[v].kart]; int hover = d->flags & HOVERS, does = k->does;
     if (does == DOES_FALL || does == DOES_SINK || does == DOES_WADE) keep(&s.view[v].engine, d->engine_sound, 0.2f, w->rules->rev_idle);
     else if (does == DOES_SHOCK || does == DOES_BURN || does == DOES_TUMBLE) keep(&s.view[v].engine, d->engine_sound, 0.2f, k->rev);
+    else if (does == DOES_FENCE || does == DOES_SPLAT) keep(&s.view[v].engine, d->engine_sound, 0.2f, w->rules->rev_idle);
     else keep(&s.view[v].engine, d->engine_sound, k->loud, k->rev);
     if (!k->here) { quiet(&s.view[v].road); quiet(&s.view[v].skid); quiet(&s.view[v].wall); return; }
     if (!hover && does != DOES_FALL && does != DOES_SINK && k->rolling > 0) keep(&s.view[v].road, surface_row(k, 0), k->rolling, 1); else if (k->air <= 0 || does) quiet(&s.view[v].road);

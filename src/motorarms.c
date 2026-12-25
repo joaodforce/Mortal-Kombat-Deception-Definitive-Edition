@@ -2,7 +2,6 @@
 #include "motorown.h"
 
 /* The game's own numbers, by where they lie in its table. */
-#define RULE(o) (w->rules->u218[((o) - 0x218) / 4])
 static int as_int(float bits) { int n; memcpy(&n, &bits, 4); return n; }
 static uint32_t in(const Race* r, float ticks) { return r->tick + (uint32_t)(int)ticks; }
 static float up_to(Race* r, float most) { return most * (float)dice(r) / 65535.0f; }
@@ -80,21 +79,22 @@ static int side_from(const MotorBody* b, V3 victim) { return flat(b->right, way_
 static int else_now(const MotorWorld* w, Kart* k, MotorDoes was) {
     if (k->does == DOES_DRIVE) k->does = was;
     if (k->does == was) return 0;
-    MotorDoes does = k->does; motor_settle(w, k); k->does = does; return 1;
+    MotorDoes does = k->does; motor_settle(w, k); k->does = does; if (does == DOES_LEAP) k->spin_on = 1; return 1;
 }
 static void put_down(const MotorWorld* w, Kart* k, V3 at) { motor_axes(&k->body); motor_put(w, k, at, k->air <= 5 ? 0.02f + k->body.ground : -1000); }
 
 /* Spinning about, or frozen. */
-static void spin(const MotorWorld* w, Race* r, Kart* k) {
+void motor_spin(const MotorWorld* w, Race* r, Kart* k) {
     const MotorRules* u = w->rules; const MotorKind* d = w->kinds[k->index];
     if (k->spin_until < r->tick && k->air < 10) { motor_settle(w, k); k->tilt = 0; k->spin_a = k->spin_b = 0; k->half_shield = 1; motor_fire(w, r, k, WEAPON_SHIELD); return; }
     if (k->slide_free < r->tick) {
         k->push_side = near_zero(k->push_side * u->push_keeps_spun); k->push = near_zero(k->push * u->push_keeps_spun);
         if (!k->sunk && !k->blown_up) { k->speed = near_zero(k->speed * (k->spin_b ? u->u16C : u->push_keeps_spun)); if (k->spin_b && k->speed == 0) k->speed = 0.1f; }
+        if (k->off_rails) k->speed = 1.2f;
     }
     if (!k->spin_b) motor_wheels(w, k, k->here ? r->pad[k->index].steer : 0);
     motor_move(w, r, k, 0); if (k->does == DOES_DRIVE) k->does = DOES_SPIN;
-    if (k->does != DOES_SPIN) { if (!k->blown_up) else_now(w, k, DOES_SPIN); return; }
+    if (k->does != DOES_SPIN) { if (!k->blown_up) { if (k->does == DOES_LEAP) k->spin_on = 1; else else_now(w, k, DOES_SPIN); } return; }
     if (k->held_until < r->tick && (k->spin_a || k->spin_b)) { float by = k->spin_a ? d->spin : d->spin * RULE(0x340); k->turned += k->spins_left ? by : -by; }
     put_down(w, k, k->body.pos);
 }
@@ -176,7 +176,7 @@ static void burn(const MotorWorld* w, Race* r, Kart* k) {
 
 int motor_suffers(const MotorWorld* w, Race* r, Kart* k) {
     switch (k->does) {
-    case DOES_SPIN: spin(w, r, k); return 1;
+    case DOES_SPIN: motor_spin(w, r, k); return 1;
     case DOES_WADE: wade(w, r, k); return 1;
     case DOES_TUMBLE: in_the_air(w, r, k, DOES_TUMBLE); return 1;
     case DOES_SHOCK: shocked(w, r, k); return 1;
@@ -372,7 +372,7 @@ static void fly(const MotorWorld* w, Race* r, MotorShot* s) {
     if (spear && !(dist2(k->car.pos, to) <= RULE(0x314))) { s->returning = 1; tell(r, s->owner, SAY_RETURNS, s->number, 1); }
     if (s->spent) goto there;
     s->part_next = motor_part(t, to, s->part); if (s->part_next < 0) { end(w, r, s); return; }
-    const MotorFace* wall = motor_wall(t, s->part, s->part_next, &s->wall_list, &s->wall_at, to, s->pace != 0 ? s->pace : 1, 0, MOTOR_WALLS - 1);
+    const MotorFace* wall = motor_wall(t, s->part, s->part_next, &s->wall_list, &s->wall_at, to, s->pace != 0 ? s->pace : 1, (MotorSearch){ .lists = MOTOR_WALLS - 1 });
     if (wall && !(reach_to(wall, to) <= 0)) {
         V3 n = wall->plane.n;
         if (s->number == WEAPON_GOO || s->number == WEAPON_BOMB) {

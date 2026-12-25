@@ -74,7 +74,12 @@ int motor_there(void) {
 }
 int motor_on(void) { return g.on; }
 
-static OUTLIVES int chosen, driver = 8, next_driver;
+static const char* const TRACKS[] = {"volcano", "desert", "jungle", "linkuei", "motortown"};
+static OUTLIVES int chosen, driver = 8, next_driver, track;
+static const char* track_file(void) {
+    static char name[64]; if (getenv("MKD_TRACK")) for (int i = 0; i < 5; i++) if (!strcmp(getenv("MKD_TRACK"), TRACKS[i])) track = i;
+    snprintf(name, sizeof name, "data/motor_%s.ssf", TRACKS[track]); return name;
+}
 void motor_begin(void) { chosen = 1; }
 MainProcEntryFn motor_instead(MainProcEntryFn next) {
     extern float p_attract_mode(void);
@@ -96,6 +101,9 @@ static int read_track(MotorTrack* t) {
     int bytes = 0; const uint32_t* tells = arena_block("MOTOR_TELLS", &bytes); t->tell = (const MotorTell*)tells; t->tells = tells ? bytes / (int)sizeof *t->tell : 0;
     const int* rails = arena_block("MOTOR_RAILS", 0); t->pickup = arena_block("MOTOR_PICKUPS", &bytes); t->pickups = t->pickup ? bytes / (int)sizeof *t->pickup : 0;
     t->lava = arena_block("MOTOR_LAVA", 0); t->spot = arena_block("MOTOR_SPOTS", &bytes); t->spots = t->spot ? bytes / (int)sizeof *t->spot : 0;
+    const float* leaps = arena_block("MOTOR_LEAPS", &bytes); if (leaps) { t->hurry = leaps[0]; t->leap = (const MotorLeap*)(leaps + 1); t->leaps = (bytes - 4) / (int)sizeof *t->leap; }
+    t->own = arena_block("MOTOR_OWN", 0); t->view[0] = arena_block("MOTOR_VIEWS_0", 0); t->view[1] = arena_block("MOTOR_VIEWS_1", 0);
+    for (int i = 0; i < MOTOR_POSTS; i++) { char n[24]; snprintf(n, sizeof n, "MOTOR_POSTS_%d", i); t->post[i] = arena_block(n, &bytes); t->posts[i] = t->post[i] ? bytes / (int)sizeof **t->post : 0; }
     if (rails) { t->rails = rails[0]; t->rail = (const MotorRail*)(rails + 1); t->rail_at = (const V3*)(t->rail + t->rails); }
     t->id = about[0]; t->laps = about[1]; t->dangers = about[2]; memcpy(t->fall, about + 3, sizeof t->fall); t->danger = (const MotorDanger*)(about + 15);
     t->gates = gates[0]; t->gate = (const MotorGate*)(gates + 4);
@@ -121,6 +129,7 @@ static int read_track(MotorTrack* t) {
         else if (id & 0x2000 && d >= 0x1F4 && d <= 0x226) t->specials[d - 0x1F4] = here;
         else if (part >= 0 && part < MOTOR_PARTS && id & 0x2000 && digit >= 1 && digit <= 5) t->roads[part][digit - 1] = here;
         else if (part >= 0 && part < MOTOR_PARTS && !(id & 0x2000) && digit >= 6) t->walls[part][digit - 6] = here;
+        else if (!(id & 0x2000) && t->pits < MOTOR_PITS) t->pit[t->pits++] = here;
         at = (const uint32_t*)(from + n * each);
     }
     for (int i = 0; i < t->pickups; i++) {      /* those lie on the ground */
@@ -335,7 +344,7 @@ float p_motor_mode(void) {
     set_process_as_scriptable(aproc);
     set_game_switch_maps();
     preload_screen_data(get_pause_menu_name(), get_pause_menu_ssh());
-    if (!arena_load("data/motor_volcano.ssf", stage_lights()) || !read_track(&g.track) || !read_world()) { chosen = 0; gamelogic_jump(6, p_main_menu); return -1; }
+    if (!arena_load(track_file(), stage_lights()) || !read_track(&g.track) || !read_world()) { chosen = 0; gamelogic_jump(6, p_main_menu); return -1; }
     static const char* const more[] = {"ROAD", "DANGERSTRIPS", "LAVA"};
     for (int i = 0; i < 3; i++) { MkObj* o = load_arena_model(more[i], TRACK_PARTS + i); if (o) o->light_flags = g_game_info.bgnd_obj->light_flags; }
 
@@ -343,7 +352,7 @@ float p_motor_mode(void) {
     const MotorKind* kinds = block("KINDS");
     motorfx_load(); motordriver_load(g.clip, block("DRIVERS"), block("DRIVER_FIRES"));
     snd_stop_all(); setup_sound_banks(2); wait_for_sound_banks_to_load();       /* the pause menu's sounds */
-    motorsound_load("volcano");
+    motorsound_load(TRACKS[track]);
     int alone = getenv("MKD_MOTOR_ALONE") != 0, taken = 0;       /* for tests: nobody else on the track */
     r->count = alone ? 1 : MOTOR_KARTS; r->views = 1; r->laps = g.track.laps && getenv("MKD_LAPS") ? atoi(getenv("MKD_LAPS")) : g.track.laps; r->reach = 1.2f; r->level = 2; r->seed = the_dice();
     for (int i = 0; i < 10; i++) if (kinds[i].top > r->mean_top) r->mean_top = kinds[i].top;
