@@ -249,7 +249,7 @@ static MotorShot* fire_at(const MotorWorld* w, Race* r, Kart* k, int number, con
         break;
     case WEAPON_LEAP:
         if (k->carried) return 0;
-        k->air_until = r->tick + 120; k->held_down = 0; k->fall = FALL_LEAP; k->rise = w->leap[1]; k->body.pos.y += w->leap[1]; k->carried = 1; { MotorEye* e = eye_of(r, k); if (e) e->follows = 0; }
+        k->air_until = r->tick + 120; k->held_down = 0; k->fall = FALL_LEAP; k->rise = k->glide = w->leap[1]; k->body.pos.y += w->leap[1]; k->carried = 1; { MotorEye* e = eye_of(r, k); if (e) e->follows = 0; }
         break;
     case WEAPON_FANS: case WEAPON_LIGHTNING: case WEAPON_BLAST: case WEAPON_QUAKE: case WEAPON_PUDDLE:
         if (k->strikes) end_others(w, r, k, s, number);
