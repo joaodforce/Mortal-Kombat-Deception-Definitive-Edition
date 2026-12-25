@@ -903,7 +903,7 @@ static void bump(const MotorWorld* w, Race* r, Kart* k, Kart* o, const V3* corne
     if (!k->here && !o->here) return;
     float idle = u->rev_idle, range = u->rev_top - idle;
     if (first) {
-        motor_shake(r, o, 3, 3, 0.02f); motor_shake(r, k, 3, 3, 0.02f); say(r, k, SAY_RAM, 0); if (k->here) k->no_bump_until = r->tick + 55;
+        motor_shake(r, o, 3, 3, 0.02f); motor_shake(r, k, 3, 3, 0.02f); say(r, k, SAY_RAM, 0); if (r->said_count) r->said[r->said_count - 1].other = (uint8_t)o->index; if (k->here) k->no_bump_until = r->tick + 55;
         k->rev = least(k->rev, idle + 0.3f * range);
     } else {
         k->rev = least(k->rev, idle + 0.5f * range); if (k->no_scrape_until < r->tick) { say(r, k, SAY_KNOCK, k->push); k->no_scrape_until = r->tick + 50; }

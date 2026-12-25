@@ -257,7 +257,7 @@ def main():
     if len(sections) != len(kinds): stop(f'{len(sections)} karts found, not {len(kinds)}')
     # what stands on the screen: signs, digits, the dial and the lettering; those for a screen shared by several start with SS
     things = members(karts[5][2]); things = section(things[0], [m for m in art(things[1]) if not m[1].endswith("SS")], 256)     # what lies about, flies, and is left
-    number, items = members(karts[0][2]); shown = section(number, [m for m in art(items) if m[0] in (2, 6)], 256)
+    number, items = members(karts[0][2]); shown = section(number, [(2, *m[1:]) if m[0] == 3 else m for m in art(items) if m[0] in (2, 6) or m[1].startswith('KART_RAIDEN_BOLT')], 256)
     number, items = members(karts[45][2]); clips = [(5, n, x) for kind, n, x in items if x]
     rules = [(6, 'RULES', words(old.rows('kart_tweaker_data', True)[0], most=256)), (6, 'KINDS', b''.join(words(old.rows(n, True)[0], most=117) for n in kinds)),
              (6, 'DRIVER_FIRES', words(*old.rows('kart_ani_fire_weapon_data'))), (6, 'DRIVERS', words(old.rows('kart_ani_tweaker_data', True)[0][19:31])), (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'TEXTS', b''.join(t + b'\0' for t in Tables(karts[40][2]).texts(0))), (6, 'WEAPONS', words(*old.rows('kart_weapon_data_table', True), most=28 * 26)), (6, 'LEAP', words(*old.rows('kart_jax_groundpound_grav'))), (6, 'TUMBLES', struct.pack('<3f', *(v / 1024 for v in struct.unpack_from('<3h', clips[53][2], struct.unpack_from('<I', clips[53][2], 68)[0] + 2))) + b''.join(tumble(x) for _, _, x in clips[53:56])), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]

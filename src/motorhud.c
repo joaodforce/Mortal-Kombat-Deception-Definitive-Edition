@@ -37,7 +37,7 @@ static struct {
     uint32_t first_again, laps_seen;
     int ended;                  /* ticks since the race was over */
     const char* texts; int texts_size; const int* deaths; int death_ways;
-    ScreenObj *weapon, *box, *skull, *fatal[2]; Line message, boost; int message_for, flashes; float flash; uint32_t message_again, fatal_at;
+    ScreenObj *weapon, *box, *skull, *fatal[2]; Line message, boost; int message_for, flashes, rests; float flash; uint32_t message_again, fatal_at;
     ScreenObj *flag, *ring, *medal, *board, *head[8]; Line won, wins_word, mine, row[8];
 } h;
 
@@ -226,10 +226,10 @@ static void hit(const MotorWorld* w, const Race* r, int victim, int by, int weap
     char number[8], who[24], text[80]; snprintf(number, sizeof number, "%d", (mine ? victim : by) + 1); fill(who, sizeof who, told(7) ? told(7) : "%d", number, 0);
     fill(text, sizeof text, form, mine ? what : who, mine ? who : what); message(text, weapon ? m->kill_time : 120, 0, 1, r->tick);
 }
-static void flash_boost(void) {         /* three times */
-    if (h.boost.o == 0) return;
+static void flash_boost(void) {         /* three times, and the last stays a second */
+    if (h.boost.o == 0 || --h.rests > 0) return;
     h.flash += h.flashes & 1 ? -50 / 255.0f : 50 / 255.0f;
-    if (h.flash >= 1 || h.flash <= 0) { h.flash = h.flash >= 1; h.flashes++; }
+    if (h.flash >= 1 || h.flash <= 0) { h.flash = h.flash >= 1; h.flashes++; h.rests = h.flash == 0 ? 3 : h.flashes < 5 ? 5 : 60; }
     if (h.flashes > 5) { pull_string_obj(h.boost.o); destroy_string_obj(h.boost.o); h.boost.o = 0; return; }
     paint(&h.boost, 32, 192, 32, h.flash);
 }
@@ -248,9 +248,10 @@ static void tell(const MotorWorld* w, const Race* r, int me) {
         const MotorSaid* m = &r->said[i];
         if (m->what == SAY_LAVA && m->how == 1) died(r, m->kart, 0);
         if (m->what == SAY_HIT) { if (m->other == 0xFF) died(r, m->kart, 3); else hit(w, r, m->kart, m->other, (int)m->how); }
+        if (m->what == SAY_RAM && m->how == 0) hit(w, r, m->other, m->kart, 0);
         if (m->kart != me) continue;
         if (m->what == SAY_PICK && m->other == 1) { const MotorWeapon* g = &w->weapons[w->kinds[me]->u04]; if (told(g->text)) { snprintf(text, sizeof text, "%s", told(g->text)); message(text, g->text_time, 0, 0, r->tick); } }
-        if (m->what == SAY_PICK && m->other == 0) { if (h.boost.o == 0) write_line(&h.boost, WINS, told(16) ? told(16) : "BOOST", 320, 405, 1, 1, MIDDLE, 57); h.flash = 0; h.flashes = 0; paint(&h.boost, 32, 192, 32, 0); }
+        if (m->what == SAY_PICK && m->other == 0) { if (h.boost.o == 0) write_line(&h.boost, WINS, told(16) ? told(16) : "BOOST", 320, 405, 1, 1, MIDDLE, 57); h.flash = 0; h.flashes = h.rests = 0; paint(&h.boost, 32, 192, 32, 0); }
         if (m->what == SAY_BURST || (m->what == SAY_LAVA && m->how == 2)) h.fatal_at = r->tick + 40;
         if (m->what == SAY_AGAIN) { h.fatal_at = 0; away(&h.fatal[0]); away(&h.fatal[1]); }
     }

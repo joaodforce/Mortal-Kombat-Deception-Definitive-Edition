@@ -502,6 +502,9 @@ int adjust_point_light_associated_with_obj_radius(MkObj* object, float by) {
     return 1;
 }
 
+/* As bright as this: a light that flickers. */
+void arena_glow_shines(MkObj* object, float bright) { for (int i = 0; i < 16; i++) if (own[i].object == object && own[i].type == 2 && alive(&own[i])) own[i].color[0] = own[i].color[1] = own[i].color[2] = bright; }
+
 static void show_glows(void) {
     int n = 0;
     memset(scene_lights->point_at, 0, sizeof scene_lights->point_at);

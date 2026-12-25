@@ -3,6 +3,7 @@
 #include "math/mk_math.h"
 #include "rw/rphanim.h"
 #include "rw/rpskin.h"
+#include "runtime/light.h"
 #include "runtime/mk_obj.h"
 #include "motor.h"
 #include "motorgame.h"
@@ -28,6 +29,7 @@ static struct {
     Shown shot[SHOWN]; int shots;
     struct { Shown shadows; float apart; } kart[MOTOR_KARTS];
     uint32_t dice;
+    RwTexture* bolt[8]; MkObj* glow; int glows, flickers;
 } s;
 
 static unsigned int chance(unsigned int of) { s.dice = s.dice * 1103515245u + 12345u; return (s.dice >> 16) % of; }
@@ -77,7 +79,7 @@ void motorthings_load(unsigned char* file, const MotorWorld* w, const Race* r) {
     for (int i = 0; i < 3; i++) { s.pickup[i] = thing(lies[i], id++, 0, BY_PAINT); poses(&s.pickup[i]); }
     for (size_t m = 0; m < sizeof models / sizeof *models; m++) for (int i = 0; i < r->count; i++) if (r->kart[i].kind == whose[m] || (tried && i == 0)) for (int n = 0; n < models[m].most && s.shots < SHOWN; n++) {
         Shown* q = &s.shot[s.shots++]; q->t = thing(models[m].name, id++, 0, models[m].number == WEAPON_PUDDLE || models[m].number == WEAPON_VOMIT ? BY_KARTS : BY_TRACK); q->number = models[m].number; q->part = models[m].part; show(q->t.o, 0);
-        int over = models[m].number; if (over == WEAPON_BLADE || over == WEAPON_BLADE_BACK || over == WEAPON_FANS || over == WEAPON_LIGHTNING) for (MkPtr* p = first_mkptr(&q->t.o->sobj_list); p; p = next_mkptr(p)) sobj_set_priority((MkSobj*)p->hdr, 0x2D);      /* these are drawn over flames and smoke */
+        int over = models[m].number; if (over == WEAPON_BLADE || over == WEAPON_BLADE_BACK || over == WEAPON_FANS || over == WEAPON_LIGHTNING) for (MkPtr* p = first_mkptr(&q->t.o->sobj_list); p; p = next_mkptr(p)) { sobj_set_priority((MkSobj*)p->hdr, 0x2D); if (over == WEAPON_LIGHTNING) ((MkSobj*)p->hdr)->flags.bit09_7 = 1; }      /* these are drawn over flames and smoke */
         if (models[m].number == WEAPON_VOMIT) {      /* of the karts' lamps the strongest does not reach it in the original: what the two others and the ambient light leave, 0.29 of each colour */
             poses(&q->t);
             for (MkPtr* p = first_mkptr(&q->t.o->sobj_list); p; p = next_mkptr(p)) { RpGeometry* g = ((MkSobj*)p->hdr)->atomic->geometry; for (int i = 0; i < g->matList.numMaterials; i++) { RwRGBA* c = &g->matList.materials[i]->color; c->red = 91; c->green = 96; c->blue = 112; } }
@@ -132,6 +134,28 @@ static void show_shots(const MotorWorld* w, const Race* r) {
     for (int i = 0; i < s.shots; i++) if (!s.shot[i].serial) show(s.shot[i].t.o, 0);
 }
 
+/* Raiden's dome is made of lightning: eight pictures that each of its six parts goes through from another one on. For who plays alone it also lights up what is around him, on and off. */
+extern MkPtr* point_light_list;
+extern RwTexture* motorhud_picture(const char* name);
+extern void arena_glow_shines(MkObj* object, float bright);
+static void show_lightning(const MotorWorld* w, const Race* r) {
+    int lit = 0;
+    for (int j = 0; j < r->shots; j++) {
+        const MotorShot* m = &r->shot[j]; if (m->number != WEAPON_LIGHTNING) continue;
+        Shown* q = shown_for(m, 0); if (!q || !q->t.o) continue;
+        if (!s.bolt[0]) for (int i = 0; i < 8; i++) { char name[24]; snprintf(name, sizeof name, "KART_RAIDEN_BOLT_%03d", i); s.bolt[i] = motorhud_picture(name); }
+        for (MkPtr* p = first_mkptr(&q->t.o->sobj_list); p; p = next_mkptr(p)) {
+            MkSobj* b = (MkSobj*)p->hdr; RpGeometry* g = b->atomic->geometry; int part = b->id_flags & 0xFFF; if (part < 1 || part > 6) continue;
+            RwTexture* t = s.bolt[((int)((float)(r->tick % 8000) * RULE(0x2F8)) + part * 5 % 3) & 7]; if (t) for (int i = 0; i < g->matList.numMaterials; i++) g->matList.materials[i]->texture = t;
+        }
+        const Kart* k = &r->kart[m->owner]; if (!k->here || r->views > 1) continue;
+        if (!s.glow) { struct LightDefPoint lamp = { {2, 0, 3, {1, 1, 1, 1}}, RULE(0x300), {0, 0, 0} }; s.glow = load_light((LightDef*)&lamp.def, &point_light_list, 0); s.flickers = 0; if (!s.glow) continue; }
+        const MotorBody* c = &k->car; V3 to = { c->pos.x - c->ahead[0], c->pos.y - c->ahead[1] + 1, c->pos.z - c->ahead[2] }; memcpy(&s.glow->pos.value, &to, 12); update_mkobj(s.glow); lit = 1;
+        if (s.flickers-- <= 0) { s.flickers = 2 + (int)chance(5); s.glows = !s.glows; arena_glow_shines(s.glow, (float)s.glows); }
+    }
+    if (s.glow && !lit) { s.glow->hdr.typed_vtbl->destroy(&s.glow->hdr); s.glow = 0; }
+}
+
 /* Mileena's shadow karts come out of her own, one behind the other, and go back into it. */
 static void show_shadows(const MotorWorld* w, const Race* r, int i) {
     const Kart* k = &r->kart[i]; Shown* q = &s.kart[i].shadows; Thing* t = &q->t; float* apart = &s.kart[i].apart; if (!t->o) return;
@@ -148,6 +172,6 @@ static void show_lava(const MotorWorld* w, const Race* r) {
 }
 
 void motorthings_step(const MotorWorld* w, const Race* r) {
-    show_pickups(w, r); show_shots(w, r); show_lava(w, r);
+    show_pickups(w, r); show_shots(w, r); show_lightning(w, r); show_lava(w, r);
     for (int i = 0; i < r->count; i++) show_shadows(w, r, i);
 }
