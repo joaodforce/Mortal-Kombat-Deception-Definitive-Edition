@@ -73,6 +73,7 @@ static void suffer(const MotorWorld* w, Race* r, Kart* k, int what, const Kart* 
 static void strike(const MotorWorld* w, Race* r, Kart* k, Kart* by, const MotorWeapon* m, int side) {
     tell(r, k->index, SAY_HIT, by->index, (float)m->number); suffer(w, r, k, m->does, by, side);
 }
+void motor_struck(const MotorWorld* w, Race* r, Kart* k, int number) { strike(w, r, k, &r->kart[(k->index + 1) % r->count], &w->weapons[number], 0); }      /* for tests */
 static int side_from(const MotorBody* b, V3 victim) { return flat(b->right, way_to(victim, b->pos)) < 0; }
 
 /* Did a step along the track lead into something else? Then that goes on, and what was is over. */

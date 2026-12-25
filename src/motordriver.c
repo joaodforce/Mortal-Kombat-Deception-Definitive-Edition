@@ -11,15 +11,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define RULE(o) (w->rules->u218[((o) - 0x218) / 4])
+extern void obj_hide_material_by_id(MkObj* object, int id), obj_unhide_material_by_id(MkObj* object, int id);       /* material 1 is the open mouth */
 extern void motorsound_voice(const MotorWorld* w, const Race* r, int kart, int which), motorsound_dropped(void);
 
-enum { AT_WHEEL = 0, RIGHT, LEFT, LOOK, VICTORY = 9, LOSER = 21, TAUNT = 30, JOLT_LEFT = 40, JOLT_RIGHT, LAVA, LAVA_ON, SPIN, SPIN_ON, SPIN_END, SLAM = 52 };      /* the clips, in the disc's order */
+enum { AT_WHEEL = 0, RIGHT, LEFT, LOOK, VICTORY = 9, LOSER = 21, TAUNT = 30, JOLT_LEFT = 40, JOLT_RIGHT, LAVA, LAVA_ON, SPIN, SPIN_ON, SPIN_END, SPEARED = 38, SLAM = 52 };      /* the clips, in the disc's order */
 enum { FADE = 1, LOOPS = 1, SWINGS = 2, ONCE = 3 };        /* the engine's ways to play one */
 enum { VOICE_HIT = 5 };
-typedef enum { DRIVES, STEERS, REACTS, CARRIED, WAITS, CHEERS, MOURNS } Mood;       /* the later ones do not give way to the earlier ones */
+typedef enum { DRIVES, STEERS, REACTS, FIRES, CARRIED, WAITS, CHEERS, MOURNS } Mood;       /* the later ones do not give way to the earlier ones */
 typedef struct Paces { float wheel, steer, steer_slow, taunt, jolt, die, look, cheer, rest, swing_high, swing_low, look_turn; } Paces;       /* as the disc has them */
-typedef struct Figure { AnimPdata* a; MkObj* o; Mood mood, end; int next, chosen, stage, tilting; float waits; } Figure;
-static struct { AnimScript** clip; const Paces* pace; Figure of[MOTOR_KARTS]; uint32_t seed; int over; } d;
+typedef struct Move { int clip; float pace, high, low; int swings; } Move;        /* what he does while he fires: once, or to and fro until it is over */
+enum { MOVE_WADES = 11, MOVE_FROZEN = 12, MOVE_NONE = 14 };       /* the weapons' own come before these */
+typedef struct Figure { AnimPdata* a; MkObj* o; Mood mood, end; int next, chosen, stage, tilting; float waits; const Move* move; int because, stands; float up, along; } Figure;     /* because: the weapon he swings with, or one of the above with 0x100 */
+static struct { AnimScript** clip; const Paces* pace; const Move* moves; Figure of[MOTOR_KARTS]; uint32_t seed; int over; } d;
 
 /* left and right for the figure's sixteen bones, for what is played mirrored */
 static int other_side[16] = {0, 2, 1, 3, 5, 4, 6, 8, 7, 10, 9, 13, 12, 11, 15, 14};
@@ -32,9 +36,9 @@ static void change(Figure* f, int clip, int how, float pace, float from, Mood mo
     transition_to_anim_script_frame(f->a, d.clip[clip], how, 0.1f, from); f->a->step = pace; f->mood = mood;
 }
 
-void motordriver_load(AnimScript** clips, const void* paces) { memset(&d, 0, sizeof d); d.clip = clips; d.pace = paces; d.seed = 0x4D4B4442; }
+void motordriver_load(AnimScript** clips, const void* paces, const void* moves) { memset(&d, 0, sizeof d); d.clip = clips; d.pace = paces; d.moves = moves; d.seed = 0x4D4B4442; }
 void motordriver_kart(int i, MkObj* figure, AnimPdata* a) {
-    d.of[i] = (Figure){a, figure}; if (figure) figure->flipped_bone_map = &mirrored;
+    d.of[i] = (Figure){a, figure}; if (figure) figure->flipped_bone_map = &mirrored; if (figure) obj_hide_material_by_id(figure, 1);
     if (a) a->step = d.pace->wheel;
 }
 
@@ -66,9 +70,34 @@ static void hit(const MotorWorld* w, const Race* r, int i, int jolt, float side,
 }
 static void carried(Figure* f, int clip, int next, float pace) { change(f, clip, ONCE, pace, 0, CARRIED); f->next = next; }
 
+/* The weapon's own move. Nothing he is doing keeps him from it. */
+static void fires(Figure* f, int which, float side, int because) {
+    if (which >= MOVE_NONE || !d.moves) return;
+    const Move* m = &d.moves[which < 2 ? which * 2 + (side < 0) : which + 2];
+    change(f, m->clip, ONCE, m->pace, 0, FIRES); f->move = m; f->because = because; if (which >= MOVE_FROZEN) f->a->frame = m->low;
+}
+static int still(const Race* r, int i, int because) {       /* what he swings for goes on */
+    const Kart* k = &r->kart[i];
+    if (because == (0x100 | MOVE_WADES)) return k->does == DOES_WADE;
+    if (because == (0x100 | MOVE_FROZEN)) return k->spin_b;
+    for (int j = 0; j < r->shots; j++) if (r->shot[j].number == because && r->shot[j].owner == i) return 1;
+    return 0;
+}
+static void back(Figure* f) { mirror(f, 0); if (f->o) obj_hide_material_by_id(f->o, 1); change(f, AT_WHEEL, LOOPS, d.pace->wheel, 0, DRIVES); }
+
 static void hears(const MotorWorld* w, const Race* r, const MotorSaid* m) {
     int i = m->kart, k = m->other & 15; Figure* f = &d.of[i]; if (f->a == 0) return;
     switch (m->what) {
+    case SAY_FIRE: fires(f, w->weapons[m->other].clip, r->kart[i].turned, m->other); 
+        if (m->other == WEAPON_VOMIT && f->o) { obj_unhide_material_by_id(f->o, 1); f->stands = 1; f->up = RULE(0x258); f->along = RULE(0x25C); }        /* he gets up for it */
+        break;
+    case SAY_HIT: {
+        int by = m->other == 0xFF ? HIT_SHOCK : w->weapons[(int)m->how].does;
+        if (by == HIT_ICE) fires(f, MOVE_FROZEN, 0, 0x100 | MOVE_FROZEN);
+        else if (r->kart[i].does == DOES_WADE) fires(f, MOVE_WADES, 0, 0x100 | MOVE_WADES);
+        else if (r->kart[i].does == DOES_SHOCK || r->kart[i].does == DOES_BURN || r->kart[i].does == DOES_TUMBLE) { change(f, LAVA_ON, LOOPS, d.pace->jolt, 0, DRIVES); f->mood = FIRES; f->move = 0; }
+        else if (by == HIT_SPEAR) change(f, SPEARED, ONCE, d.pace->look, 0, REACTS);
+        break; }
     case SAY_WALL: change(f, SPIN_END, ONCE, d.pace->look, 0, REACTS); break;
     case SAY_PUSHED: carried(f, SPIN, SPIN_ON, d.pace->jolt); mirror(f, m->how != 0); break;
     case SAY_SCREAM: change(f, SLAM, ONCE, d.pace->jolt, 0, DRIVES); break;
@@ -83,13 +112,18 @@ static void hears(const MotorWorld* w, const Race* r, const MotorSaid* m) {
 }
 
 /* What he is doing goes on. */
-static void goes_on(Figure* f) {
+static void goes_on(const Race* r, int i, Figure* f) {
     AnimPdata* a = f->a; const Paces* p = d.pace;
     switch (f->mood) {
     case STEERS:        /* he leans in and then sways a little */
         if (a->step > 0 ? a->frame >= p->swing_high : a->frame <= p->swing_low) a->step = a->step > 0 ? -p->steer : p->steer;
         break;
     case REACTS: if (a->frame > a->high_frame - 10) { mirror(f, 0); change(f, AT_WHEEL, LOOPS, p->wheel, 0, DRIVES); } break;
+    case FIRES:
+        if (!f->move) { MotorDoes now = r->kart[i].does; if (now != DOES_SHOCK && now != DOES_BURN && now != DOES_TUMBLE) back(f); break; }       /* shaken for as long as it lasts */
+        if (!f->move->swings ? a->frame > f->move->high : !still(r, i, f->because)) back(f);
+        else if (f->move->swings) { if (a->step > 0 ? a->frame >= f->move->high : a->frame <= f->move->low) a->step = a->step > 0 ? -f->move->pace : f->move->pace; }
+        break;
     case CARRIED: if (a->frame > a->high_frame - 10) change(f, f->next, LOOPS, a->step, 0, DRIVES); break;
     case WAITS:
         if (f->waits > 0 && (a->frame <= a->high_frame || --f->waits > 0)) break;
@@ -101,6 +135,14 @@ static void goes_on(Figure* f) {
         change(f, AT_WHEEL, LOOPS, p->rest, 0, WAITS); f->waits = 1; break;
     default: break;
     }
+}
+
+/* Where he is while he stands up: up and ahead of his seat. */
+V3 motordriver_stands(const MotorWorld* w, const Race* r, int i) {
+    const Figure* f = &d.of[i]; const MotorKind* kind = w->kinds[i]; const MotorBody* b = &r->kart[i].body; V3 at = { 0, 0, 0 };
+    if (!f->stands) return at;
+    float up = f->up - kind->seat_up, along = f->along - kind->seat_along;
+    at.x = (b->ahead[0] + b->up[0]) * along; at.z = (b->ahead[2] + b->up[2]) * along; at.y = (b->ahead[1] + b->up[1]) * up; return at;
 }
 
 /* After every step of the race. */
@@ -119,7 +161,11 @@ void motordriver_step(const MotorWorld* w, const Race* r) {
             if (x * x + z * z > w->rules->near || k->car.ahead[0] * x + k->car.ahead[2] * z >= 0 || chance(10)) continue;
             looks_back(f, k->car.right[0] * x + k->car.right[2] * z); break;
         }
-        goes_on(f);
+        goes_on(r, i, f);
+        if (f->stands && f->mood != FIRES) {        /* and down again */
+            const MotorKind* kind = w->kinds[i]; f->up = fmaxf(f->up - RULE(0x260), kind->seat_up); f->along = fmaxf(f->along - RULE(0x260), kind->seat_along);
+            f->stands = f->up > kind->seat_up || f->along > kind->seat_along;
+        }
     }
     if (r->over && !d.over) {       /* only a player who has won has something to cheer */
         d.over = 1; int won = -1; for (int v = 0; v < r->views; v++) if (r->eye[v].kart == r->winner) won = r->winner;

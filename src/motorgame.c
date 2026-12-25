@@ -44,7 +44,8 @@ extern const MkFileEntry gameart_file_table[];
 extern RwCamera* Camera;
 
 extern void preload_screen_data(const char* name, int slot), fade_from_black(int frames, int flag), fade_to_black(int frames, int flag);
-extern void motordriver_load(AnimScript** clips, const void* paces), motordriver_kart(int i, MkObj* figure, AnimPdata* a), motordriver_step(const MotorWorld* w, const Race* r);
+extern void motordriver_load(AnimScript** clips, const void* paces, const void* moves), motordriver_kart(int i, MkObj* figure, AnimPdata* a), motordriver_step(const MotorWorld* w, const Race* r);
+extern V3 motordriver_stands(const MotorWorld* w, const Race* r, int i);
 extern void motorsound_load(const char* track), motorsound_step(const MotorWorld* w, const Race* r), motorsound_tune(int which), snd_stop_all(void), setup_sound_banks(int mode), wait_for_sound_banks_to_load(void);
 extern int motorwreck_black(const Kart* k), motorwreck_flies(int kart);
 extern void motorwreck_load(const MotorWorld* w, const Race* r, AnimScript** clips), motorwreck_kart(int i, MkObj* car, const RwMatrix* car_pose, MkObj* driver, AnimPdata* his, const int* his_bones), motorwreck_step(const MotorWorld* w, const Race* r);
@@ -204,7 +205,8 @@ static void stand(MkObj* o, const MotorBody* b) {
 /* The original turns these bones by hand too. The shell and what is steered on it are placed in the car's own space, the wheels hang on their axles. */
 static void show_kart(int i) {
     Drawn* d = &g.kart[i]; const Kart* k = &g.race.kart[i]; const MotorKind* kind = g.world.kinds[i];
-    stand(d->driver, motorwreck_flies(i) ? &k->car : &k->driver); stand(d->car, &k->car);
+    MotorBody him = motorwreck_flies(i) ? k->car : k->driver; if (!motorwreck_flies(i)) { V3 up = motordriver_stands(&g.world, &g.race, i); him.pos.x += up.x; him.pos.y += up.y; him.pos.z += up.z; }
+    stand(d->driver, &him); stand(d->car, &k->car);
     int hidden = k->hidden || motorwreck_black(k); if (d->driver) { if (hidden) hide_obj(d->driver); else unhide_obj(d->driver); } if (d->car) { if (hidden) hide_obj(d->car); else unhide_obj(d->car); }       /* it blinks */
     if (d->shadow) {
         MotorBody b; memset(&b, 0, sizeof b); b.pos = k->shadow_pos; b.ang = k->shadow_ang;
@@ -281,10 +283,14 @@ static MotorPad drives_itself(const Kart* k) {
     return (MotorPad){fmaxf(-1, fminf(1, -off * 2.5f)), PAD_GAS | (fabsf(off) > 0.5f ? PAD_SLIDE : 0)};
 }
 
+/* For tests: MKD_MOTOR_HURT=60:0:26,200:3:14 has a kart hit by a weapon, as if by the next kart. */
+extern void motor_struck(const MotorWorld* w, Race* r, Kart* k, int number);
 /* For tests: MKD_MOTOR_FIRE=60:0:25,200:3:14 fires a kart's own weapon, or any other by its number, at that moment. */
 static void fires_itself(Race* r) {
     const char* all = getenv("MKD_MOTOR_FIRE"); int when, who, what, n;
     for (; all && sscanf(all, "%d:%d:%d%n", &when, &who, &what, &n) == 3; all += n + (all[n] == ',')) if (when == (int)r->tick && who < r->count) motor_fire(&g.world, r, &r->kart[who], what);
+    all = getenv("MKD_MOTOR_HURT");
+    for (; all && sscanf(all, "%d:%d:%d%n", &when, &who, &what, &n) == 3; all += n + (all[n] == ',')) if (when == (int)r->tick && who < r->count) motor_struck(&g.world, r, &r->kart[who], what);
 }
 
 static uint32_t the_dice(void) { return getenv("MKD_SEED") ? (uint32_t)atoi(getenv("MKD_SEED")) : (uint32_t)time(0) * 2654435761u; }
@@ -313,7 +319,7 @@ float p_motor_mode(void) {
 
     Race* r = &g.race;
     const MotorKind* kinds = block("KINDS");
-    motorfx_load(); motordriver_load(g.clip, block("DRIVERS"));
+    motorfx_load(); motordriver_load(g.clip, block("DRIVERS"), block("DRIVER_FIRES"));
     snd_stop_all(); setup_sound_banks(2); wait_for_sound_banks_to_load();       /* the pause menu's sounds */
     motorsound_load("volcano");
     int alone = getenv("MKD_MOTOR_ALONE") != 0, taken = 0;       /* for tests: nobody else on the track */
@@ -360,8 +366,9 @@ float p_motor_mode(void) {
         rest();
         for (int i = 0; i < r->count; i++) r->pad[i] = getenv("MKD_MOTOR_DRIVE") ? drives_itself(&r->kart[i]) : i < r->views && g.plyr[i] ? read_pad(&g_game_info.pads[g.plyr[i]->pad_index]) : (MotorPad){0, 0};
         if (!r->going && --wait == 0 && !motorhud_count(r->tick)) motor_go(&g.world, r);
-        fires_itself(r);
+        int fired = r->said_count = 0; static MotorSaid kept[8]; fires_itself(r); fired = r->said_count < 8 ? r->said_count : 8; memcpy(kept, r->said, sizeof kept);
         motor_step(&g.world, r);
+        for (int i = 0; i < fired && r->said_count < (int)(sizeof r->said / sizeof *r->said); i++) r->said[r->said_count++] = kept[i];      /* a test's shots are heard too */
         motorsound_step(&g.world, r); motordriver_step(&g.world, r);
         MotorSays says = motorhud_step(&g.world, r, shown, heads);
         if (says == HUD_GO) motor_go(&g.world, r);
