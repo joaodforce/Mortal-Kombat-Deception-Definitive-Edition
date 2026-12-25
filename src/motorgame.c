@@ -43,6 +43,7 @@ extern int arena_load(const char* path, SceneLights* lights);
 extern const MkFileEntry gameart_file_table[];
 extern RwCamera* Camera;
 
+extern void preload_screen_data(const char* name, int slot), fade_from_black(int frames, int flag), fade_to_black(int frames, int flag);
 extern void motordriver_load(AnimScript** clips, const void* paces), motordriver_kart(int i, MkObj* figure, AnimPdata* a), motordriver_step(const MotorWorld* w, const Race* r);
 extern void motorsound_load(const char* track), motorsound_step(const MotorWorld* w, const Race* r), motorsound_tune(int which), snd_stop_all(void), setup_sound_banks(int mode), wait_for_sound_banks_to_load(void);
 extern void motorfx_kart(int i, const MotorKind* kind, int which, MkObj* car, const V3 wheels[2]), motorfx_show(int i, const Race* r, const MotorKind* kind, const RwMatrix* shell);
@@ -149,6 +150,9 @@ static void build_kart(int i, int kind) {
     snprintf(name, sizeof name, "KART_KAR_%s_BIG", names[kind]); d->car = arena_model_from(g.file, name, CAR + i, 1);
     snprintf(name, sizeof name, "KART_DRV_%s_BIG", names[kind]); d->driver = arena_model_from(g.file, name, DRIVER + i, 1);
     snprintf(name, sizeof name, "KART_SHADOW_%s", names[kind]); d->shadow = arena_model_from(g.file, name, SHADOW + i, 0);
+    if (d->shadow) {        /* where the ground is a grate it is drawn after the shadow, and must not be held off by it */
+        obj_create_sobjs(d->shadow); for (int id = 0; id < 4; id++) { MkSobj* flat = obj_find_sobj_by_id(d->shadow, id); if (flat) sobj_no_zwrite(flat); }
+    }
     if (d->driver) {
         obj_create_sobjs(d->driver);
         MkSobj* other = obj_find_sobj_by_id(d->driver, 1); if (other) hide_sobj(other);
