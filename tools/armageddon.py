@@ -4,7 +4,7 @@
 Writes data/motor_*.ssf, a file for each track in the shape of Deception's arenas, and data/motor.ssf with the karts, their drivers and
 the numbers they drive by. Armageddon keeps its models and pictures as Deception does; its scripts are a version newer.
 Nothing else in the game needs that disc."""
-import hashlib, struct, sys
+import hashlib, os, struct, sys
 from deadly_alliance import Iso, R, Script, section
 INDEX = '558b9af6168f591f740ddea07c07fcab691bf365'      # of the list of files on it
 TRACKS = ['volcano']            # and desert, jungle, linkuei, motortown, once the game can drive on them
@@ -134,7 +134,49 @@ def effects(x):                                     # a file of effects, sparks 
     return (struct.pack('<8I', len(does), len(code), len(t.names), len(t.text), len(kinds), len(defs), len(defs), len(cells)) + b''.join(struct.pack('<3I', *f) for f in does)
             + b''.join(struct.pack('<4I', *d) for d in defs) + t.names + t.text + kinds + bytes(cells) + code), looks
 
-def track(name, parts, shared):                     # -> the two sections of a track's file; shared: the karts' effects, and the pictures there are for them
+# ---- sounds: the disc numbers them by the bank and by a list in the program, which says how loud each is and what setting of the options it goes by ----
+SOUND_LIST, SOUND_GROUPS, SOUND_BANKS = 0x5C0D20, 0x5E2940, 0x59BC30
+SHARED_SOUNDS = [(0xF9, 0x2417, 0x2450), (0xFA, 0x2451, 0x2475), (0xFC, 0x240D, 0x2416), (0xFD, 0x238B, 0x240C), (8, 0x17, 0x17), (8, 0xAB, 0xAB)]     # the race's, the engines, the drivers' voices, the announcer
+TRACK_SOUNDS = {'volcano': (0xFF, 0x2482, 0x248D)}
+class Sounds:
+    def __init__(self, iso):
+        self.iso = iso; self.elf = iso.read(*iso.find('SLUS_214.10')); e = self.elf; at, = struct.unpack_from('<I', e, 28); n, = struct.unpack_from('<H', e, 44)
+        self.parts = [struct.unpack_from('<8I', e, at + 32 * i) for i in range(n)]
+        self.at, _ = iso.find('SNDSPS2/MSLASSET.MS2'); self.music, _ = iso.find('SNDSPS2/MSLASSET.MS4'); n, end = struct.unpack_from('<2I', iso.read(self.at, 12), 4)
+        head = iso.read(self.at, end + 12); lists = [struct.unpack_from('<3I', head, 24 + 12 * i) for i in range(n)]; self.waves = {t[0]: t for t in lists if t[0] >> 28 == 2}
+        files = [x.decode('latin1')[:-4] for x in head[head.rfind(b'announcr.mst'):].split(b'\0') if x.endswith(b'.mst')]; self.banks = dict(zip(files, [t for t in lists if t[0] >> 28 == 0]))
+    def place(self, a): return next(a - p[2] + p[1] for p in self.parts if p[0] == 1 and p[2] <= a < p[2] + p[4])
+    def bank(self, number):
+        e = self.elf; at = self.place(struct.unpack_from('<I', e, self.place(SOUND_BANKS) + 40 * number + 12)[0]); t = self.banks[e[at:e.index(b'\0', at)].decode()]; d = self.iso.read(self.at + t[1], t[2])
+        version, _, waves, sounds, ids, _ = struct.unpack_from('<2I4H', d); p = struct.unpack_from('<5I', d, 16); assert version == 11
+        many = [struct.unpack_from('<4I', d, p[2] + 16 * i)[2] for i in range(sounds)]; all = [struct.unpack_from('<iibBh5ihhi', d, p[3] + 40 * i) for i in range(sum(many))]
+        return {w[2]: w for w in (struct.unpack_from('<9I', d, p[0] + 36 * i) for i in range(waves))}, [all[sum(many[:i]):sum(many[:i + 1])] for i in range(sounds)], struct.unpack_from('<%dH' % ids, d, p[4])
+    def write(self, name, wanted, which):           # one bank with these sounds, numbered as they come -> what each is: the disc's number, this bank, its number there, how loud, by which setting
+        data, W, S, C, rows, number, banks = [], [], [], [], [], {}, {}; size = 0
+        for sound in wanted:
+            if sound >> 16 not in banks: banks[sound >> 16] = self.bank(sound >> 16)
+            waves, sounds, ids = banks[sound >> 16]
+            word, = struct.unpack_from('<I', self.elf, self.place(SOUND_LIST) + 4 * (sound & 0xFFFF)); group, by = struct.unpack_from('<fB', self.elf, self.place(SOUND_GROUPS) + 8 * (word >> 25))
+            which_one = ids[word & 0x3FF]; assert which_one; does = sounds[which_one - 1]
+            S.append(struct.pack('<2I', len(C), len(does)))
+            for c in does:
+                key = c[0] & 0xFFFFFFFF
+                if c[2] == 1 and key not in number:
+                    w = waves[key]; number[key] = len(W); rate = w[3]
+                    if w[6]:                        # music: left and right in turns, blocks of 32 KB of which only part is used
+                        s = self.iso.read(self.music + w[4], w[5]); blocks = w[5] // 0x8000; used = [w[6]] * (blocks - 1) + [w[7] or w[6]]
+                        body = b''.join(s[0x8000 * k + side * u:0x8000 * k + side * u + u] for side in (0, 1) for k, u in enumerate(used)); channels = 2; length = sum(used)
+                    else:
+                        _, o, _ = self.waves[key]; _, _, channels, rate, length = struct.unpack('<5I', self.iso.read(self.at + o, 20)); body = self.iso.read(self.at + o + 20, channels * length)
+                        if channels == 2: body = b''.join(body[k:k + 16] for side in (0, 16) for k in range(side, len(body), 32))
+                    W.append(struct.pack('<4I', rate, channels, size, length)); data.append(body); size += len(body)
+                C.append(struct.pack('<8i2hi', number[key] if c[2] == 1 else c[0], c[2], c[3], c[4], c[5], c[6], c[8], c[9], *c[10:]))
+            rows.append(struct.pack('<3IfI', sound, which, len(S), (word >> 13 & 127) / 100 * group, by))
+        ids = [0, *range(1, len(S) + 1)]; os.makedirs(R + 'data/sound', exist_ok=True)
+        open(R + 'data/sound/%s.bank' % name, 'wb').write(struct.pack('<4s4I', b'BANK', len(W), len(S), len(C), len(ids)) + b''.join(W + S + C) + struct.pack('<%dH' % len(ids), *ids) + bytes(2 * len(ids) & 2) + b''.join(data))
+        return rows
+
+def track(name, parts, shared, sounds):             # -> the two sections of a track's file; shared: the karts' effects, and the pictures there are for them; sounds: the disc's, and what the shared ones are
     number, items = members(parts[0][2]); old = Tables(parts[1][2]); find = lambda end: next(n for n in old.number if n.endswith(end))
     about = old.rows(find('_bgnd_data'))[0]; place = old.rows(find('_bgnd_tbl_data'))[0]; levels = old.rows(find('_levels'))[0]
     s = Script(); RAW, TEXT, REF = s.RAW, s.TEXT, s.TABLE
@@ -158,6 +200,9 @@ def track(name, parts, shared):                     # -> the two sections of a t
         dangers.append(([v[0] for v in until(old.rows(row[1]))] + [0] * 4)[:4] + [row[2], row[5]])
     more = [(6, 'MOTOR_TRACK', words([about[0], about[29] if about[16] == 1 else 0, len(dangers)], *falls[:4], *dangers)), (6, 'MOTOR_TELLS', words(*old.told())), *((6, n, x) for n, (x, _) in banks),
             (6, 'MOTOR_NOISES', words(*old.rows(find('_road_snd_set')), *old.rows(find('_wall_snd_set'))))]
+    first, last = TRACK_SOUNDS[name][1:]; tunes = [place[i] for i in (18, 19, 21, 22)]         # the race's, its last lap's, the winner's and the loser's
+    own = sounds[0].write('motor_' + name, [TRACK_SOUNDS[name][0] << 16 | i for i in range(first, last + 1)] + list(dict.fromkeys(tunes)), 1)
+    more += [(6, 'MOTOR_SOUNDS', b''.join(sounds[1] + own)), (6, 'MOTOR_TUNES', words(tunes))]
     if about[22] is not None: more.append((6, 'MOTOR_DUST', b''.join(n.ljust(12, b'\0') for n in old.texts(about[22]))))     # the lava track has none
     seen = [flight(x) for part in parts[1:] if part[2][:4] == b' CES' for kind, n, x in members(part[2])[1] if n.endswith('_NIS_NSB')]
     if seen and seen[0]: more.append((6, 'MOTOR_FLIGHT', seen[0]))
@@ -184,8 +229,10 @@ def main():
     # the karts: each driver's own section has him, his car and their pictures, and another one the shadow
     karts = file('kart.ssf'); old = Tables(karts[36][2]); sections = []
     shared = karts[37][2], karts[38][2], members(karts[0][2])[1]
-    for name in TRACKS: write('motor_%s.ssf' % name, *track(name, file('kart_track_%s.ssf' % name), shared))
     kinds = [n for n in old.number if n.startswith('kart_char_data__') and n != 'kart_char_data__test']
+    sounds = Sounds(iso); called = [old.rows(n, True)[0][4] for n in kinds]     # and what the announcer calls each driver
+    sounds = sounds, sounds.write('motor', [bank << 16 | i for bank, first, last in SHARED_SOUNDS for i in range(first, last + 1)] + called, 0)
+    for name in TRACKS: write('motor_%s.ssf' % name, *track(name, file('kart_track_%s.ssf' % name), shared, sounds))
     inside = [members(x) for _, _, x in karts if x[:4] == b' CES']
     for name in kinds:
         end = name.split('__')[1].upper(); has = lambda items, *what: any(kind == 4 and n in what for kind, n, _ in items)
@@ -200,7 +247,7 @@ def main():
     number, items = members(karts[0][2]); shown = section(number, [m for m in art(items) if m[0] in (2, 6)], 256)
     number, items = members(karts[45][2]); clips = [(5, n, x) for kind, n, x in items if x]
     rules = [(6, 'RULES', words(old.rows('kart_tweaker_data', True)[0], most=256)), (6, 'KINDS', b''.join(words(old.rows(n, True)[0], most=117) for n in kinds)),
-             (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]
+             (6, 'DRIVERS', words(old.rows('kart_ani_tweaker_data', True)[0][19:31])), (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]
     write('motor.ssf', (1, section(1, rules, 256)), (3, section(number, clips, 16)), (1, shown), *sections)
     print('Armageddon: Motor Kombat is in')
 

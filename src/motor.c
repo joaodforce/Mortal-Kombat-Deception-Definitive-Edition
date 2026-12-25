@@ -244,7 +244,7 @@ static float quiet_tyres(Kart* k, float out) { if (k->squeal > 0) { k->skid -= 0
 
 /* From the stick to how far the kart turns in this step. The body turns further than the way it goes, which is what makes a slide. */
 static float steer(const MotorWorld* w, Race* r, Kart* k, int coasting, float stick) {
-    const MotorKind* d = w->kinds[k->index]; const MotorRules* u = w->rules; float step = d->turn_step, most_turn = d->turn_most;
+    const MotorKind* d = w->kinds[k->index]; const MotorRules* u = w->rules; float step = d->turn_step, most_turn = d->turn_most; k->stick = stick;
     if (k->speed == 0) {
         k->sliding = 0; k->steer = 0; k->skid = 0; k->squeal = 0;
         if (k->turned == 0) return 0;
@@ -386,6 +386,7 @@ going:;
             if (k->speed < 0) { if (k->rise < 0.4f * go) k->rise += 0.4f * go; hit.y = to.y + k->rise; }
             uint32_t* until = hard ? &k->no_crash_until : &k->no_bump_until;
             if (k->here && r->tick >= *until) { say(r, k, hard ? SAY_CRASH : SAY_BUMP, go); *until = r->tick + (hard ? 90 : 55); }
+            say(r, k, SAY_WALL, go);
         }
         go *= 0.5f; k->speed *= 0.75f;
         if (!k->here) {                 /* one of the computer's that has been against walls for a while may have lost its way */

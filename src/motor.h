@@ -46,7 +46,7 @@ typedef struct MotorRules {
 } MotorRules;
 typedef struct MotorRev { float to, step; } MotorRev;
 typedef struct MotorKind {      /* one of the ten drivers with his kart */
-    uint32_t flags, u04; int engine_sound, voice; uint32_t u10, u14;
+    uint32_t flags, u04; int engine_sound, voice, name_sound; uint32_t u14;
     float seat_up, seat_along; V3 seat_ang; float u2C[13], height, swing, half_width, back, front, shake_high, shake_step, shake_high_fast, shake_step_fast, shake_side, shake_side_step, shake_side_fast, shake_side_step_fast, u94[3], bounce,
         wheel_turn, steer_step, uAC, squash, front_wheel, body_roll, rock_ahead, rock_back, rock_step, uC8, lean_step, uD0, head_step; V3 smoke[2], uF0, flame, spark[2], hit[2], u138;
     float top, top_back, gain, brake, wait, coast, wall_push, u160, u164, dip_step, steer, u170, steer_fast, u178, turn_most, u180, turn_step, slide_most, slide_step, slide_less, ram, ram_out, ram_in, ram_cost, ram_near, ram_time,
@@ -180,6 +180,7 @@ typedef struct Kart {
     float squeal;
     float rolling;
     float scrape;
+    float stick;                /* what its driver does with it */
     float turn;                 /* what the last step turned */
     float tilts; int tilting;   /* 1 up, 2 down again */
     int blinks; uint32_t blink_until; uint8_t hidden;       /* as long as it is shielded */
@@ -191,7 +192,7 @@ typedef struct Kart {
 
 typedef struct MotorEye { int kart, was_back; V3 pos, ang; float right[3], up[3], ahead[3], seen_x, seen_y; int shake_on, shake_now, shake_left, shake_every, shake_wait; V3 shake; } MotorEye;
 
-enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE };
+enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE, SAY_WALL };
 typedef struct MotorSaid { uint8_t kart, what, other; float how; } MotorSaid;
 
 typedef struct Race {

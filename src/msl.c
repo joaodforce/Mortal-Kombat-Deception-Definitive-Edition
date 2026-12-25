@@ -391,6 +391,7 @@ unsigned int mslBankPlayVol(Bank* b, int id, int track, int priority, float volu
 int mslSoundIsValid(unsigned int handle) { int is; if (by_ticks) return counted(handle) >= 0; enter(); is = find(handle) != 0; leave(); return is; }
 void mslSoundStop(unsigned int handle) { Playing* p; int i; enter(); if (by_ticks && (i = counted(handle)) >= 0) account.sound[i].handle = 0; if ((p = find(handle))) stop(p); leave(); }
 void mslSoundSetVol(unsigned int handle, float volume) { Playing* p; enter(); if ((p = find(handle))) p->level.volume = volume; leave(); }
+void mslSoundSetPitch(unsigned int handle, float pitch) { Playing* p; enter(); if ((p = find(handle))) p->level.pitch = pitch; leave(); }
 void mslSoundSetPan(unsigned int handle, float pan) { Playing* p; enter(); if ((p = find(handle))) p->level.pan = pan; leave(); }
 void mslStopAll(void* system) {
     enter();

@@ -43,6 +43,8 @@ extern int arena_load(const char* path, SceneLights* lights);
 extern const MkFileEntry gameart_file_table[];
 extern RwCamera* Camera;
 
+extern void motordriver_load(AnimScript** clips, const void* paces), motordriver_kart(int i, MkObj* figure, AnimPdata* a), motordriver_step(const MotorWorld* w, const Race* r);
+extern void motorsound_load(const char* track), motorsound_step(const MotorWorld* w, const Race* r), motorsound_tune(int which), snd_stop_all(void), setup_sound_banks(int mode), wait_for_sound_banks_to_load(void);
 extern void motorfx_kart(int i, const MotorKind* kind, int which, MkObj* car, const V3 wheels[2]), motorfx_show(int i, const Race* r, const MotorKind* kind, const RwMatrix* shell);
 
 enum { TRACK_PARTS = 0x7301, CAR = 0x7310, DRIVER = 0x7320, BONES = 24, SHADOW = 0x7330 };
@@ -55,7 +57,7 @@ static struct {
     MotorTrack track; MotorRules rules; MotorWorld world; Race race;
     V3 grid[MOTOR_KARTS];
     Drawn kart[MOTOR_KARTS];
-    AnimScript* clip[32];
+    AnimScript* clip[64];
     PlyrInfo* plyr[MOTOR_VIEWS];
 } g;
 
@@ -127,13 +129,13 @@ static int read_world(void) {
     if ((g.file = read_file("data/motor.ssf", &size)) == 0) return 0;
     const MotorRules* rules = block("RULES");
     g.world.rev_up = block("REV_UP"); g.world.rev_down = block("REV_DOWN"); g.world.camera = block("CAMERAS");
-    if (!rules || !block("KINDS") || !g.world.rev_up || !g.world.rev_down || !g.world.camera) return 0;
+    if (!rules || !block("KINDS") || !block("DRIVERS") || !g.world.rev_up || !g.world.rev_down || !g.world.camera) return 0;
     g.rules = *rules; g.rules.flags = 0x10001;      /* the program sets these as a race begins */
     g.world.rules = &g.rules; g.world.track = &g.track;
     unsigned char* keep = asset_file; Member* m; unsigned int bytes, n;
     asset_file = g.file;
     unsigned char* clips = asset_section(1, &bytes, &m, &n);
-    if (clips) load_scripts(clips, m, n, "KART_ANI", g.clip, 32);
+    if (clips) load_scripts(clips, m, n, "KART_ANI", g.clip, 64);
     asset_file = keep;
     return clips != 0;
 }
@@ -151,6 +153,7 @@ static void build_kart(int i, int kind) {
         obj_create_sobjs(d->driver);
         MkSobj* other = obj_find_sobj_by_id(d->driver, 1); if (other) hide_sobj(other);
         d->clip = animate_obj(d->driver, g.clip[0], figure_bones, 0, 0, 0.5f, 0);
+        motordriver_kart(i, d->driver, d->clip);
         d->driver->light_flags = 0x1004;
     }
     if (d->car) {
@@ -285,7 +288,9 @@ float p_motor_mode(void) {
 
     Race* r = &g.race;
     const MotorKind* kinds = block("KINDS");
-    motorfx_load();
+    motorfx_load(); motordriver_load(g.clip, block("DRIVERS"));
+    snd_stop_all(); setup_sound_banks(2); wait_for_sound_banks_to_load();       /* the pause menu's sounds */
+    motorsound_load("volcano");
     int alone = getenv("MKD_MOTOR_ALONE") != 0, taken = 0;       /* for tests: nobody else on the track */
     r->count = alone ? 1 : MOTOR_KARTS; r->views = 1; r->laps = g.track.laps && getenv("MKD_LAPS") ? atoi(getenv("MKD_LAPS")) : g.track.laps; r->reach = 1.2f; r->level = 2; r->seed = the_dice();
     for (int i = 0; i < 10; i++) if (kinds[i].top > r->mean_top) r->mean_top = kinds[i].top;
@@ -321,6 +326,7 @@ float p_motor_mode(void) {
     static const char* const faces[10] = {"HDBAR", "HDBRC", "HDCAG", "HDCYX", "HDJAX", "HDKIT", "HDMIL", "HDRDN", "HDSCR", "HDSUB"};
     const char* heads[MOTOR_KARTS]; for (int i = 0; i < r->count; i++) heads[i] = faces[r->kart[i].kind];
     motorhud_load(g.file);
+    motorsound_tune(0);
     if (!getenv("MKD_MOTOR_AT") && !getenv("MKD_MOTOR_WAIT")) fly();
     CameraSize(Camera, 0, 10.35f / g.world.camera[8], 640 / 448.0f);      /* the console made a picture of so many dots, and the television made it 4:3 */
     show_eye();
@@ -330,12 +336,13 @@ float p_motor_mode(void) {
         for (int i = 0; i < r->count; i++) r->pad[i] = getenv("MKD_MOTOR_DRIVE") ? drives_itself(&r->kart[i]) : i < r->views && g.plyr[i] ? read_pad(&g_game_info.pads[g.plyr[i]->pad_index]) : (MotorPad){0, 0};
         if (!r->going && --wait == 0 && !motorhud_count(r->tick)) motor_go(&g.world, r);
         motor_step(&g.world, r);
+        motorsound_step(&g.world, r); motordriver_step(&g.world, r);
         MotorSays says = motorhud_step(&g.world, r, shown, heads);
         if (says == HUD_GO) motor_go(&g.world, r);
         if (says == HUD_END) break;
         for (int i = 0; i < r->count; i++) show_kart(i);
         show_eye();
-        if (getenv("MKD_MOTOR")) for (int i = 0; i < r->said_count; i++) if (r->said[i].what != SAY_SCRAPE) printf("motor %u: %s %d %.2f\n", r->tick, names[r->kart[r->said[i].kart].kind], r->said[i].what, r->said[i].how);
+        if (getenv("MKD_MOTOR")) for (int i = 0; i < r->said_count; i++) if (r->said[i].what != SAY_SCRAPE && r->said[i].what != SAY_BESIDE) printf("motor %u: %s %d %.2f\n", r->tick, names[r->kart[r->said[i].kart].kind], r->said[i].what, r->said[i].how);
         if (getenv("MKD_MOTOR") && r->tick % 60 == 0) {
             const Kart* k = &r->kart[0];
             printf("motor %u: at %.2f %.2f %.2f heading %.2f speed %.2f gate %d lap %d place %d does %d\n", r->tick, k->body.pos.x, k->body.pos.y, k->body.pos.z, k->heading, k->speed, k->gate, k->lap, k->place, k->does);
@@ -343,6 +350,7 @@ float p_motor_mode(void) {
     }
     fade_to_black(20, 0);
     for (int i = 0; i < 20; i++) rest();
+    snd_stop_all();
     g.on = 0; chosen = 0;
     gamelogic_jump(6, p_main_menu);
     return -1;

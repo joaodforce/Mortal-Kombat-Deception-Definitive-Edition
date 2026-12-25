@@ -68,6 +68,7 @@ static void write_line(Line* l, int font, const char* text, float x, float y, fl
 
 /* ---- Signs in the middle, which swell and shrink: how much with every tick, and for how long ---- */
 static const struct { float by; int ticks; } swells[4][4] = {{{1.01f, 18}, {0.96f, 36}}, {{1.01f, 18}, {1, 120}}, {{1.15f, 9}, {0.9f, 9}}, {{1.1f, 10}, {1, -1}, {0.9f, 10}}};
+extern void motorsound_sign(int which);
 enum { SIGN_GO = 4, SIGN_FIRST = 7, SIGN_BACK = 14 };
 static const struct { const char* name; int swells; float x, y, size; int priority; } signs[] = {
     [1] = {"COUNTDOWN3", 0, 0, 0, 1, 54}, {"COUNTDOWN2", 0, 0, 0, 1, 54}, {"COUNTDOWN1", 0, 0, 0, 1, 54}, {"COUNTDOWNGO", 0, 0, 0, 1, 54},
@@ -78,6 +79,7 @@ static void centre(Sign* s) {
     o->x = (int)(320 + over(which == SIGN_FIRST ? LEFT : MIDDLE) + signs[which].x - (int)(o->pfx2d->tex_w / 2 * sx)); o->y = (int)((HIGH / 2 + signs[which].y - (int)(o->pfx2d->tex_h / 2 * sx)) * TALLER);
 }
 static void sign(int which, uint32_t tick) {
+    motorsound_sign(which);
     for (int i = 0; i < 4; i++) if (h.sign[i].o == 0) {
         Sign* s = &h.sign[i]; RwTexture* t = picture(signs[which].name); if (t) s->o = load_2d_pfxobj_with_texture(OID, t, 0, signs[which].priority);
         if (s->o == 0) return;
