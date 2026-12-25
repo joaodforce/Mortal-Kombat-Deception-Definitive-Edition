@@ -165,7 +165,7 @@ typedef struct Kart {
     float rolling;
     float scrape;
     float turn;                 /* what the last step turned */
-    MotorBody body, car, man;   /* where the kart is; the body of the car; and the frame with wheels and driver, which everything hangs on */
+    MotorBody body, driver, car;     /* where the kart is; the figure on it; and the car with its wheels */
     V3 shadow_pos, shadow_ang, shadow_size;
 } Kart;
 

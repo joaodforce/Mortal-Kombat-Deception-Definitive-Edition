@@ -152,7 +152,7 @@ static Kart* rival_near(Race* r, const Kart* k, int ramming, float within) {
     Kart* found = 0; if (ramming) within = FLT_MAX;
     for (int i = 0; i < r->count; i++) {
         Kart* o = &r->kart[i]; if (i == k->index) continue;
-        float z = o->man.pos.z - k->body.pos.z, x = o->man.pos.x - k->body.pos.x, d = z * z + x * x; if (!(d <= within)) continue;
+        float z = o->car.pos.z - k->body.pos.z, x = o->car.pos.x - k->body.pos.x, d = z * z + x * x; if (!(d <= within)) continue;
         float f = 1 / sqrtf(d); V3 way = { x * f, 0, z * f };
         if (ramming && (flat(k->body.right, way) < 0 ? k->ram > 0 : k->ram < 0)) continue;
         if (flat(k->body.ahead, way) > 0) { within = d; found = o; }
@@ -160,23 +160,23 @@ static Kart* rival_near(Race* r, const Kart* k, int ramming, float within) {
     return found;
 }
 
-/* The car and the frame with wheels and driver, put where the kart is. */
+/* The car and its driver, put where the kart is. */
 static void place(const MotorWorld* w, Kart* k, V3 at, float shadow) {
     const MotorKind* d = w->kinds[k->index]; const float *ahead = k->body.ahead, *up = k->body.up; float x = ahead[0] + up[0], z = ahead[2] + up[2];
-    k->car.pos = k->man.pos = at;
-    k->car.pos.x += x * d->seat_along; k->car.pos.z += z * d->seat_along; k->man.pos.x += x * k->ram_kick; k->man.pos.z += z * k->ram_kick;
-    k->car.pos.x += k->shake_x; k->car.pos.z += k->shake_z; k->man.pos.x += k->shake_x; k->man.pos.z += k->shake_z;
-    k->car.pos.y += k->shake_y + k->body_up + (ahead[1] + up[1]) * d->seat_up; k->man.pos.y += d->height;
-    if (k->dip != 0) { k->car.pos.y += -0.3f * k->dip; k->man.pos.y += -0.3f * k->dip; }
+    k->driver.pos = k->car.pos = at;
+    k->driver.pos.x += x * d->seat_along; k->driver.pos.z += z * d->seat_along; k->car.pos.x += x * k->ram_kick; k->car.pos.z += z * k->ram_kick;
+    k->driver.pos.x += k->shake_x; k->driver.pos.z += k->shake_z; k->car.pos.x += k->shake_x; k->car.pos.z += k->shake_z;
+    k->driver.pos.y += k->shake_y + k->body_up + (ahead[1] + up[1]) * d->seat_up; k->car.pos.y += d->height;
+    if (k->dip != 0) { k->driver.pos.y += -0.3f * k->dip; k->car.pos.y += -0.3f * k->dip; }
     V3 lean = { k->lean_x + k->dip, k->lean_y + k->turned, k->lean_z };
-    k->man.ang = (V3){ k->ang_x + lean.x, k->heading + lean.y, k->ang_z + lean.z + k->tilt };
-    k->car.ang = (V3){ k->rock + (k->man.ang.x + d->seat_ang.x), k->man.ang.y + d->seat_ang.y, k->roll + (k->man.ang.z + d->seat_ang.z) };
+    k->car.ang = (V3){ k->ang_x + lean.x, k->heading + lean.y, k->ang_z + lean.z + k->tilt };
+    k->driver.ang = (V3){ k->rock + (k->car.ang.x + d->seat_ang.x), k->car.ang.y + d->seat_ang.y, k->roll + (k->car.ang.z + d->seat_ang.z) };
     if (!is_hit(k) && k->here) {        /* it turns about its front rather than its middle */
-        float s = d->swing * (w->rules->flags & 0x10000 ? k->speed : 1), sx = s * (motor_sin(k->man.ang.y) - ahead[0]), sz = s * (motor_cos(k->man.ang.y) - ahead[2]);
-        k->car.pos.x += sx; k->car.pos.z += sz; k->man.pos.x += sx; k->man.pos.z += sz;
+        float s = d->swing * (w->rules->flags & 0x10000 ? k->speed : 1), sx = s * (motor_sin(k->car.ang.y) - ahead[0]), sz = s * (motor_cos(k->car.ang.y) - ahead[2]);
+        k->driver.pos.x += sx; k->driver.pos.z += sz; k->car.pos.x += sx; k->car.pos.z += sz;
     }
-    motor_axes(&k->car); motor_axes(&k->man);
-    k->shadow_pos = (V3){ k->man.pos.x, d->flags & 1 ? -100000.0f : shadow, k->man.pos.z };
+    motor_axes(&k->driver); motor_axes(&k->car);
+    k->shadow_pos = (V3){ k->car.pos.x, d->flags & 1 ? -100000.0f : shadow, k->car.pos.z };
     k->shadow_ang = (V3){ k->ang_x + lean.x - k->dip, k->heading + lean.y, k->ang_z + lean.z };
     k->shadow_size = (V3){ 1 + 0.5f * k->tilt, 1, 1 + 0.5f * k->dip };
 }
@@ -213,8 +213,8 @@ static void wheels_and_body(const MotorWorld* w, Race* r, Kart* k, float stick) 
         if (k->look_until < r->tick) { Kart* o = rival_near(r, k, 0, 2500); k->looks_at = o ? o->index : -1; k->look_until = r->tick + 5; }
         float to = -k->wheels_steer;
         if (k->looks_at >= 0) {
-            V3 a = k->man.pos, b = r->kart[k->looks_at].man.pos; float x = b.x - a.x, z = b.z - a.z, f = 1 / sqrtf(z * z + x * x);
-            to = motor_atan(x * f, z * f) - motor_atan(k->man.ahead[0], k->man.ahead[2]); while (to > PI) to -= TURN; while (to < -PI) to += TURN;
+            V3 a = k->car.pos, b = r->kart[k->looks_at].car.pos; float x = b.x - a.x, z = b.z - a.z, f = 1 / sqrtf(z * z + x * x);
+            to = motor_atan(x * f, z * f) - motor_atan(k->car.ahead[0], k->car.ahead[2]); while (to > PI) to -= TURN; while (to < -PI) to += TURN;
         }
         if (k->head < to && !(to < 0)) k->head += d->head_step; else if (k->head > to && to < 0) k->head -= d->head_step;
         if (to < 0 ? k->head <= to : k->head >= to) k->head = toward(k->head, to, d->head_step);
@@ -315,7 +315,7 @@ static void roll_on(const MotorWorld* w, Race* r, Kart* k, float turn) {
         goto done;
     }
     /* The four corners. With a lunge under way they are those of what is seen, unless a wall is on that side. */
-    const float *ahead = k->man.ahead, *side = k->man.right; V3 o = k->man.pos; int shoved = 0;
+    const float *ahead = k->car.ahead, *side = k->car.right; V3 o = k->car.pos; int shoved = 0;
     if (k->ramming && t->walls[k->part][k->wall_list].at) {
         V3 n = t->walls[k->part][k->wall_list].at[k->wall_at].plane.n; float s = k->ram > 0 ? 1.0f : -1.0f;
         if (!(side[2] * s * n.z + side[0] * s * n.x < 0)) { o = k->body.pos; shoved = 1; }
@@ -369,7 +369,7 @@ static void roll_on(const MotorWorld* w, Race* r, Kart* k, float turn) {
         float slope = flat(side, n);
         if (depth <= -0.4f) { if (depth < reach) { k->stuck_until = 0; k->scraped = 0; goto moved; } }
         else {
-            k->along_wall = slope; if (flat(k->man.ahead, n) < 0) grazes = 1;
+            k->along_wall = slope; if (flat(k->car.ahead, n) < 0) grazes = 1;
             float away = turn == 0 ? slope * u->wall_turn : turn;
             if (depth > 0) to = (V3){ hit.x + n.x * depth, hit.y + n.y * depth, hit.z + n.z * depth };
             if (go > 0.75f && k->here && !k->scraped && k->no_scrape_until < r->tick) { k->scraped = 1; say(r, k, SAY_SCRAPE, go); k->no_scrape_until = r->tick + 50; k->skid = 1; }
@@ -424,7 +424,7 @@ static void fall_in(const MotorWorld* w, Race* r, Kart* k, float ground, int mor
 /* What is under the kart: rolling over it, falling to it, bouncing off it, leaning with it. */
 static void stand(const MotorWorld* w, Race* r, Kart* k) {
     const MotorTrack* t = w->track; const MotorRules* u = w->rules; const MotorKind* d = w->kinds[k->index]; float range = u->rev_top - u->rev_idle, y; int way = 0, lands = 0;
-    Ground g = ground_under(t, k, k->part, k->part_next, k->road_list, k->road_at, k->ram == 0 ? k->body.pos : k->man.pos); k->road_list = g.list; k->road_at = g.at;
+    Ground g = ground_under(t, k, k->part, k->part_next, k->road_list, k->road_at, k->ram == 0 ? k->body.pos : k->car.pos); k->road_list = g.list; k->road_at = g.at;
     V3 p = k->body.pos, hit = { p.x, k->body.ground, p.z }; k->no_ground = !g.face;
     if (g.face) {
         hit.y = p.y - reach_along(g.face, p, down);
@@ -470,7 +470,7 @@ static void stand(const MotorWorld* w, Race* r, Kart* k) {
             k->rise *= -(0.5f * bounce); y = hit.y = 2 + k->body.ground; k->squash = 3 * d->squash; k->rev = least(k->rev, u->rev_idle + 0.3f * range);
         }
     }
-    if (lands == 2) { k->push = 0.75f * flat(k->man.ahead, g.face->plane.n); k->push_side = 0.75f * flat(k->man.right, g.face->plane.n); }
+    if (lands == 2) { k->push = 0.75f * flat(k->car.ahead, g.face->plane.n); k->push_side = 0.75f * flat(k->car.right, g.face->plane.n); }
 stood:
     k->body.pos.y = y; k->over_last = k->over; k->over = y - hit.y;
     if (!g.face) { k->lean_x = k->lean_z = 0; return; }
@@ -494,7 +494,7 @@ static V3 seen_at(const MotorWorld* w, Race* r, Kart* k) {
     Ground g = ground_under(t, 0, k->part, k->part_next, k->road_list, k->road_at, p);
     if (g.face) { p.y += g.face->plane.n.y * reach_to(g.face, p); k->body.ground = p.y; } else p.y = k->body.pos.y;
     if (k->ram_at >= 0) {
-        V3 o = r->kart[k->ram_at].man.pos; float x = o.x - k->body.pos.x, z = o.z - k->body.pos.z, l = 1 / sqrtf(z * z + x * x); const float* a = k->body.ahead;
+        V3 o = r->kart[k->ram_at].car.pos; float x = o.x - k->body.pos.x, z = o.z - k->body.pos.z, l = 1 / sqrtf(z * z + x * x); const float* a = k->body.ahead;
         f = fabsf((z * l * a[2] + x * l * a[0]) * k->ram_part); p = (V3){ p.x + a[0] * f, p.y + a[1] * f, p.z + a[2] * f };
     }
     if (k->air != 0 || k->rise != 0) p.y = k->body.pos.y;
@@ -665,7 +665,7 @@ static void eye_settle(const MotorWorld* w, Race* r, Kart* k) {
     for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) { r->eye[i].seen_x = w->camera[3] + k->body.ang.x; r->eye[i].seen_y = w->camera[4] + k->body.ang.y; }
 }
 void motor_look(const MotorWorld* w, Race* r, MotorEye* e) {
-    const float* c = w->camera; Kart* k = &r->kart[e->kart]; const MotorBody* b = &k->body; float x = wrap(c[3]), y = c[4] + b->ang.y, lean = wrap(k->man.ang.x);
+    const float* c = w->camera; Kart* k = &r->kart[e->kart]; const MotorBody* b = &k->body; float x = wrap(c[3]), y = c[4] + b->ang.y, lean = wrap(k->car.ang.x);
     if (k->looks_back) y += PI;
     if (e->was_back != k->looks_back) e->was_back = k->looks_back;
     else if (lean > 0.36f || lean < -0.18f || e->seen_x != x) x = toward(e->seen_x, x, w->rules->camera_follow);
@@ -685,7 +685,7 @@ void motor_look(const MotorWorld* w, Race* r, MotorEye* e) {
 /* ---- The race ---- */
 void motor_place(const MotorWorld* w, Race* r, int i, V3 at, float heading) {
     Kart* k = &r->kart[i]; memset(k, 0, sizeof *k); const MotorKind* d = w->kinds[i];
-    k->index = i; k->body.pos = k->safe = at; k->body.ang.y = k->heading = heading; k->body.ground = at.y; k->body.size = k->car.size = k->man.size = (V3){ 1, 1, 1 };
+    k->index = i; k->body.pos = k->safe = at; k->body.ang.y = k->heading = heading; k->body.ground = at.y; k->body.size = k->driver.size = k->car.size = (V3){ 1, 1, 1 };
     k->part = k->part_next = part_at(w->track, at, -1); if (k->part < 0) k->part = k->part_next = 0;
     k->fall = -1; k->held_by = k->ram_at = k->looks_at = -1; k->lap = -1; k->gate = -1; k->held_down = 1; k->top = d->top; k->rev = w->rules->rev_idle; k->loud = 1; k->place = i;
     motor_axes(&k->body); place(w, k, at, 0.02f + at.y);
