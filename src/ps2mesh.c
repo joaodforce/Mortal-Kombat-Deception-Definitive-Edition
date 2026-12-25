@@ -89,9 +89,9 @@ static void flush(NativeMesh* m, Batch* b, Slot* slots) {
                 v->uv2[c] = f32(b->uv_pair.data + k * 16 + 8 + c * 4);
             }
         }
-        if (b->v28.count == n) {        /* a grey level and an alpha */
-            const unsigned char* c = b->v28.data + k * 2;
-            v->color[0] = v->color[1] = v->color[2] = c[0]; v->color[3] = c[1];
+        if (b->v28.count == n) {        /* blue and alpha; red and green are the lowest bytes of the place's x and y, where a skinned model has bone numbers */
+            const unsigned char *c = b->v28.data + k * 2, *at = b->pos.data + k * 12;
+            v->color[0] = w1 ? c[0] : at[0]; v->color[1] = w1 ? c[0] : at[4]; v->color[2] = c[0]; v->color[3] = c[1];
         }
         if (b->v48.count == n) {
             const unsigned char* c = b->v48.data + k * 4;

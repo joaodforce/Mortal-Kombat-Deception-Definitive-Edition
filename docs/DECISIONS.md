@@ -195,6 +195,8 @@ Two small changes from the original, in both shapes. The timer lies over the end
 
 Noob-Smoke is two fighters. The game loads and moves both, and hides the one who is away. The renderer draws up to four fighters, two players and their partners, each with a shadow. Noob or Smoke alone has no finishing moves. When the computer plays one of them and tries, the console writes to address 0 and nothing happens; here the game leaves that step out, as it used to crash.
 
+**Colours hidden in positions.** Some of the PS2's models store only the blue and the opacity of each corner's painted colour. The red and green are the lowest bytes of the corner's x and y, too small to move it. The port took the blue for a grey, which left the billets, trays and press of Hell's Foundry without their golden light. The same goes for rails in the Dark Prison, stones on the Falling Cliff and lamps on the Krypt's graves.
+
 ## Lamps that follow the camera
 
 In 16 of the 22 arenas, the lamps that light the fighters turn with the camera, so a fighter never shows only their dark side. The angle is the one in the arena's file plus the camera's own turn. We checked it against the original's memory.
