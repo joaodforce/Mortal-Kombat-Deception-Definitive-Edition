@@ -201,6 +201,7 @@ void motorhud_load(unsigned char* file) {
     }
     h.turned = -2.3561945f; h.place = -1;
 }
+RwTexture* motorhud_picture(const char* name) { return picture(name); }
 int motorhud_count(uint32_t tick) {         /* "3". -> 0: there is nothing to show */
     static const char letter[4][6] = {"BUMPB", "BUMPU", "BUMPM", "BUMPP"}; static const int at[4] = {525, 535, 551, 565}; char name[8];
     if (h.data == 0) return 0;

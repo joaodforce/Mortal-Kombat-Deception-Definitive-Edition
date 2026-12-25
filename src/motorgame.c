@@ -16,6 +16,7 @@
 #include "runtime/anim_pdata.h"
 #include "runtime/cam.h"
 #include "runtime/image.h"
+#include "runtime/light.h"
 #include "runtime/mk_fileinfo.h"
 #include "runtime/mk_obj.h"
 #include "runtime/mk_pdata.h"
@@ -55,7 +56,7 @@ extern void motorfx_kart(int i, const MotorKind* kind, int which, MkObj* car, co
 enum { TRACK_PARTS = 0x7301, CAR = 0x7310, DRIVER = 0x7320, BONES = 24, SHADOW = 0x7330 };
 static const char* const names[10] = {"BARAKA", "BORAICHO", "CAGE", "CYRAX", "JAX", "KITANA", "MILEENA", "RAIDEN", "SCORPION", "SUBZERO"};
 
-typedef struct Drawn { MkObj *driver, *car, *shadow; int bones, parent[BONES], tag[BONES]; V3 rest[BONES]; RwMatrix bone[BONES]; AnimPdata* clip; } Drawn;
+typedef struct Drawn { MkObj *driver, *car, *shadow; int bones, parent[BONES], tag[BONES]; V3 rest[BONES]; RwMatrix bone[BONES]; AnimPdata* clip; int icy; } Drawn;
 static struct {
     int on, over;
     unsigned char* file;
@@ -203,7 +204,28 @@ static void stand(MkObj* o, const MotorBody* b) {
 }
 
 /* The original turns these bones by hand too. The shell and what is steered on it are placed in the car's own space, the wheels hang on their axles. */
+extern RwTexture* motorhud_picture(const char* name);
+/* Whoever is frozen is all ice, car and driver, under two lamps of its own. */
+extern RpAtomic *swap_specular_texture_atomic_callback(RpAtomic* a, void* picture), *restore_specular_texture_atomic_callback(RpAtomic* a, void* data);
+extern MkPtr* freeze_light_list; extern int ice_is_added;
+static void ice_lamps(void) {
+    ice_is_added = 1;
+    struct LightDefDirectional lamp = { {3, 0, 0x20, {1, 1, 1, 1}}, {0, 0, 0} };
+    load_light(&lamp.def, &freeze_light_list, 0); MkObj* o = load_light(&lamp.def, &freeze_light_list, 0); if (o) o->ang.y += 3.1415927f;
+}
+static void freeze(Drawn* d, int on) {
+    if (on == d->icy) return;
+    RwTexture* ice = on ? motorhud_picture("FROZEN") : 0; if (on && !ice) return;
+    MkObj* both[2] = { d->car, d->driver };
+    for (int i = 0; i < 2; i++) if (both[i]) {
+        both[i]->flags.special_texture = on; both[i]->light_flags = on ? 0x20 : 0x1004;
+        RpClumpForAllAtomics(both[i]->clumps[0], on ? swap_specular_texture_atomic_callback : restore_specular_texture_atomic_callback, on ? ice : 0);
+    }
+    d->icy = on;
+}
+
 static void show_kart(int i) {
+    freeze(&g.kart[i], g.race.kart[i].spin_b);
     Drawn* d = &g.kart[i]; const Kart* k = &g.race.kart[i]; const MotorKind* kind = g.world.kinds[i];
     MotorBody him = motorwreck_flies(i) ? k->car : k->driver; if (!motorwreck_flies(i)) { V3 up = motordriver_stands(&g.world, &g.race, i); him.pos.x += up.x; him.pos.y += up.y; him.pos.z += up.z; }
     stand(d->driver, &him); stand(d->car, &k->car);
@@ -357,7 +379,7 @@ float p_motor_mode(void) {
     }
     static const char* const faces[10] = {"HDBAR", "HDBRC", "HDCAG", "HDCYX", "HDJAX", "HDKIT", "HDMIL", "HDRDN", "HDSCR", "HDSUB"};
     const char* heads[MOTOR_KARTS]; for (int i = 0; i < r->count; i++) heads[i] = faces[r->kart[i].kind];
-    motorhud_load(g.file);
+    motorhud_load(g.file); ice_lamps();
     motorsound_tune(0);
     if (!getenv("MKD_MOTOR_AT") && !getenv("MKD_MOTOR_WAIT")) fly();
     show_eye();

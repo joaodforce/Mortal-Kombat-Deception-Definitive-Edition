@@ -257,6 +257,8 @@ int engine_start(void) { return start_engine(); }
 
 /* The highlight, which the game's code can change at any time. */
 extern int mode_of_play;        /* 7 is Konquest, whose people have clothes under the same numbers */
+int ice_is_added;
+static const float ice_added[3] = {0.5f, 0.58f, 0.45f};       /* measured beside the PS2's */
 void refresh_material(SceneMaterial* s, RpMaterial* m) {
     MkmaterialPluginData* plug = MK_MATERIAL_PLUGIN(m);
     SpecularMaterialPluginData* extra = mk_get_specular_material_plugin(m);
@@ -270,6 +272,7 @@ void refresh_material(SceneMaterial* s, RpMaterial* m) {
     for (int c = 0; c < 3; c++) s->shine[c] = (tint[c] < 0x40 ? 0x40 : tint[c]) / 255.0f * shine;
     s->shine[3] = plug->field_04 >= 32.5f ? 40.0f : plug->field_04 >= 17.5f ? 25.0f : 10.0f;
     s->iced = saved != 0;
+    if (saved && ice_is_added) { s->iced = 2; for (int c = 0; c < 3; c++) s->shine[c] = tint[c] / 255.0f * ice_added[c]; s->shine_limit = 1; }      /* Motor Kombat's is laid over the colours, each part's in its own tint */
     /* set by the fighter's script. Measured: -0.05 raises the PS2's depth by 65.5 of 65535, and that depth is a quarter of 1 / distance */
     s->nearer = plug->z_bias * -0.08f;
     if (getenv("MKD_BIAS") && plug->z_bias != 0) printf("bias %s %08x %g\n", m->texture ? m->texture->name : "-", plug->flags, plug->z_bias);
