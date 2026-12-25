@@ -78,6 +78,12 @@ The PS2 disc does not have them. We compared every script that both discs have, 
 - The main menu shows a random fighter you can play. The PS2 has no large picture of these two, so theirs is the GameCube's.
 - Three finishing moves have another version for when Goro is the loser: one each of Dairou's, Kenshi's and Sub-Zero's. Those come from the GameCube. Its other small changes to scripts stay out, so the PS2's 24 fighters play as they do on the PS2.
 
+### Which copies work
+
+`tools/discs.py` knows a game by the files in it, not by a hash, so a changed or repacked copy works if it has the files the port reads. It opens disc images and folders with the files already taken out, also when the names are in small letters or the game is one folder further down. A missing or cut-off file is named.
+
+The main program is the exception. Its tables are read from fixed places, so it has to be laid out as in the USA version: the same parts, with the same addresses and sizes. Another region's program is refused.
+
 ## How setup works
 
 `setup.py` leaves you with four folders that Git ignores:

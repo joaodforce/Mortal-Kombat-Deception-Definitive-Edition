@@ -7,22 +7,23 @@ The GameCube disc is enough to play. With the PS2 disc too, models, pictures, so
 and only Goro and Shao Kahn, who are not on it, from the GameCube's. The PS2 disc of Mortal Kombat: Deadly Alliance adds
 its Test Your Might and Test Your Sight to the main menu, fifteen stages to the arena choice, and twelve outfits for six fighters.
 The PS2 disc of Mortal Kombat: Armageddon adds Motor Kombat, its kart racing.
-GAME is your own copy of the USA disc: a disc image (.iso, .gcm, .ciso, .rvz for the GameCube, .iso for the PS2) or an
-archive (.7z, .zip) with one inside. Nothing is changed in either file.
+GAME is your own copy of the USA disc: a disc image (.iso, .gcm, .ciso, .rvz for the GameCube, .iso for the PS2), an
+archive (.7z, .zip) with one inside, or a folder with the disc's files already taken out. Nothing is changed in any of them.
 
 It fetches the decompiled source at fixed versions, applies patches/, and reads the rest from your discs into
 game/, geninclude/ and data/. Git ignores those three folders: they hold parts of the game and must not be published."""
-import argparse, hashlib, os, re, shutil, struct, subprocess, sys, tempfile
+import argparse, hashlib, os, re, shutil, subprocess, sys, tempfile
 
 WINDOWS = sys.platform == 'win32'
 EXE = '.exe' if WINDOWS else ''
 ROOT = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(ROOT, 'tools'))
+import discs
+DTK = os.path.join(ROOT, 'game/build/tools/dtk' + EXE)
 SOURCES = [   # folder, address, version
     ('game', 'https://github.com/ShulkMaster/mk-deception.git', 'c35b04f'),
     ('game/extern/gameware', 'https://github.com/ShulkMaster/gameware.git', '3bf7a4b82719b139d93ee88b69859c6a95ac2f2b'),
     ('game/extern/sdk', 'https://github.com/PrimeDecomp/sdk.git', '47b4f664402c8fce520bacbc60d49ce682317307')]
-GC_DOL = 'ef001212c6cd4da3194c041d24956a61bc5e9fcd'
-PS2_ELF = '7657eff03bbfd816c541693812ab6bea076f0cf9'
 PS2_FILES = '''ashrah ashrah_alt attract baraka baraka_alt beetlelair bio_text bios boraicho boraicho_alt cassius
     cassius_alt courtyard dairou dairou_alt darkprison deadpool dka dragonking dragonmountain endings ermac
     ermac_alt fallingcliff fatalityanims fortress freak galleryart gameart hellsfoundry hotaru hotaru_alt jade
@@ -80,7 +81,18 @@ def say(text): print('==', text, flush=True)
 def stop(text): sys.exit('setup: ' + text)
 def run(*command, cwd=ROOT, **more): return subprocess.run([str(c) for c in command], cwd=cwd, check=True, **more)
 def path(*parts): return os.path.join(ROOT, *parts)
-def sha1(data): return hashlib.sha1(data).hexdigest()
+
+def needs(kind):
+    """What the port reads from a game: the files on the disc, and those inside its MKDA.PAK."""
+    if kind == 'gamecube':
+        return ['sys/main.dol'] + [f'files/art/{f}.ssf' for f in GAMECUBE_FILES] + [f'files/sndsgc/{f}.{end}' for f in GAMECUBE_SOUNDS for end in ('msg', 'mbg')] + [
+            'files/moviegc/' + f for f in GAMECUBE_MOVIES + [f'KRYPT/{n}.sfd' for n in KRYPT_MOVIES] + [n + '.sfd' for n in CARD_MOVIES]], []
+    banks = ['SNDSPS2/MSLASSET.MS2', 'SNDSPS2/MSLASSET.MS4']
+    if kind == 'ps2': return banks + [f'MOVIEPS2/{n}.SFD' for n in MOVIES + [f'KRYPT/{n}' for n in KRYPT_MOVIES] + CARD_MOVIES], [f + '.ssf' for f in PS2_FILES]
+    if kind == 'deadly-alliance':
+        import deadly_alliance
+        return banks[:1], ['tymight.ssf', 'tysight.ssf', 'gameart.ssf'] + [stage['from'] for stage in deadly_alliance.STAGES]
+    return banks, ['kart.ssf', 'screen_engine.ssf'] + [f'kart_track_{t}.ssf' for t in ('volcano', 'desert', 'jungle', 'linkuei', 'motortown')]
 
 def check_tools():
     if WINDOWS:
@@ -90,11 +102,11 @@ def check_tools():
     if missing: stop('missing: ' + ', '.join(missing) + ' (see README.md)')
     if subprocess.run(['pkg-config', '--exists', 'sdl3']).returncode: stop('SDL 3 is missing (see README.md)')
 
-def disc_image(file, endings, folder):
-    """The disc image itself, taken out of an archive first when there is one."""
-    file = os.path.abspath(os.path.expanduser(file))
+def disc_image(file, folder):
+    """The disc image or folder itself, taken out of an archive first when there is one."""
+    file = os.path.abspath(os.path.expanduser(file)); endings = discs.IMAGES
+    if os.path.isdir(file) or file.lower().endswith(endings): return file
     if not os.path.isfile(file): stop('no such file: ' + file)
-    if file.lower().endswith(endings): return file
     listed = subprocess.run(['bsdtar', '-tf', file], capture_output=True, text=True)
     inside = [n for n in listed.stdout.splitlines() if n.lower().endswith(endings)]
     if listed.returncode or len(inside) != 1: stop(f'expected one disc image ({", ".join(endings)}) in {file}')
@@ -102,6 +114,12 @@ def disc_image(file, endings, folder):
     image = os.path.join(folder, 'disc' + os.path.splitext(inside[0])[1].lower())
     with open(image, 'wb') as out: run('bsdtar', '-xOf', file, inside[0], stdout=out)
     return image
+
+def game(wanted, file, folder):
+    """The player's game, if it is the wanted one and has all that the port reads."""
+    kind, disc = discs.open_game(disc_image(file, folder), DTK)
+    if kind != wanted: stop(f'{disc.name} is {discs.TITLES[kind]}, and not {discs.TITLES[wanted]}')
+    disc.program = discs.check(kind, disc, *needs(kind)); say(f'found {discs.TITLES[kind]}'); return disc
 
 def fetch():
     for folder, address, version in SOURCES:
@@ -120,18 +138,22 @@ def fetch():
             run(*apply, patch, cwd=path(folder))
         shutil.copy(patch, used)
 
-def program_from_gamecube(image):
+def reader():
+    """decomp-toolkit, which takes the GameCube program apart and reads .rvz images."""
+    if os.path.exists(DTK): return
+    say('fetching decomp-toolkit')
+    run(sys.executable, 'tools/download_tool.py', 'dtk', 'build/tools/dtk' + EXE, '--tag', 'v1.8.3', cwd=path('game'))
+
+def program_from_gamecube(disc):
     """Tables that the decompiled source leaves out, from the program on the disc, by the decompilation's own tools."""
-    game = path('game'); dtk = path('game/build/tools/dtk' + EXE)
-    if not os.path.exists(dtk):
-        say('fetching decomp-toolkit')
-        run(sys.executable, 'tools/download_tool.py', 'dtk', 'build/tools/dtk' + EXE, '--tag', 'v1.8.3', cwd=game)
-    dol = path('game/orig/GQNE5D/sys/main.dol'); os.makedirs(os.path.dirname(dol), exist_ok=True)
-    run(dtk, 'vfs', 'cp', image + ':sys/main.dol', dol, cwd=game, stdout=subprocess.DEVNULL)
-    if sha1(open(dol, 'rb').read()) != GC_DOL: stop('that is not the USA GameCube disc (GQNE5D)')
+    game = path('game'); dol = path('game/orig/GQNE5D/sys/main.dol'); os.makedirs(os.path.dirname(dol), exist_ok=True)
+    with open(dol, 'wb') as f: f.write(disc.program)
+    config = open(path('game/config/GQNE5D/config.yml')).read()       # decomp-toolkit wants the program's hash: tell it this one's
+    os.makedirs(path('game/build'), exist_ok=True)
+    with open(path('game/build/config.yml'), 'w') as f: f.write(re.sub(r'(?m)^hash: \w+', 'hash: ' + hashlib.sha1(disc.program).hexdigest(), config))
     say('reading the GameCube program')
     build = path('game/build/GQNE5D'); out = path('geninclude')
-    run(dtk, '--log-level', 'warn', 'dol', 'split', 'config/GQNE5D/config.yml', 'build/GQNE5D', cwd=game)
+    run(DTK, '--log-level', 'warn', 'dol', 'split', 'build/config.yml', 'build/GQNE5D', cwd=game)
     run(sys.executable, 'tools/generate_gcdisplay_assets.py', build + '/obj/gcdisplay.o', out + '/platform', cwd=game)
     run(sys.executable, 'tools/generate_retail_includes.py', '--object-root', build + '/obj', '--output-root', out, cwd=game)
     run(sys.executable, 'tools/generate_asm_sequences.py', '--manifest', 'config/GQNE5D/asm_sequences.json',
@@ -147,21 +169,21 @@ def empty_data():
         for f in os.listdir(path(folder)):
             if f.endswith(('.ssf', '.bank', '.SFD')) or f == 'gamecube': os.remove(path(folder, f))
 
-def convert_from_gamecube(image, folder, files, sounds, to):
-    dtk = path('game/build/tools/dtk' + EXE); converter = os.path.join(folder, 'converter' + EXE); art = os.path.join(folder, 'art'); banks = os.path.join(folder, 'banks')
+def convert_from_gamecube(disc, folder, files, sounds, to):
+    converter = os.path.join(folder, 'converter' + EXE); art = os.path.join(folder, 'art'); banks = os.path.join(folder, 'banks')
     os.mkdir(art); os.mkdir(banks); os.makedirs(os.path.join(to, 'sound'), exist_ok=True)
     run('clang', '-O2', '-Wno-four-char-constants', 'tools/gamecube.c', '-o', converter)
-    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/art/{f}.ssf' for f in files), art)
+    disc.copy_all([f'files/art/{f}.ssf' for f in files], art)
     for f in files: run(converter, os.path.join(art, f + '.ssf'), os.path.join(to, f + '.ssf'))
-    run(dtk, 'vfs', 'cp', '-q', *(f'{image}:files/sndsgc/{f}.{end}' for f in sounds for end in ('msg', 'mbg')), banks)
+    disc.copy_all([f'files/sndsgc/{f}.{end}' for f in sounds for end in ('msg', 'mbg')], banks)
     run(sys.executable, 'tools/gamecube_sounds.py', banks, os.path.join(to, 'sound'))
 
-def files_from_gamecube(image, folder):
+def files_from_gamecube(disc, folder):
     say('reading models, textures, scripts, sounds and music from the GameCube disc')
-    empty_data(); convert_from_gamecube(image, folder, GAMECUBE_FILES, GAMECUBE_SOUNDS, path('data'))
+    empty_data(); convert_from_gamecube(disc, folder, GAMECUBE_FILES, GAMECUBE_SOUNDS, path('data'))
     say('reading videos from the GameCube disc')
     for f in GAMECUBE_MOVIES + [f'KRYPT/{n}.sfd' for n in KRYPT_MOVIES] + [n + '.sfd' for n in CARD_MOVIES]:
-        run(path('game/build/tools/dtk' + EXE), 'vfs', 'cp', '-q', f'{image}:files/moviegc/{f}', path('data/movies', os.path.basename(f).upper()))
+        disc.copy('files/moviegc/' + f, path('data/movies', os.path.basename(f).upper()))
     os.makedirs(path('geninclude/src/runtime'), exist_ok=True)      # the source has the disc's list of files; the port wants to go through it
     s = open(path('game/src/runtime/mk_fileinfo_data.inc')).read()
     tables = re.findall(r'^const MkFileEntry (\w+_file_table)\[', s, re.M)
@@ -179,47 +201,18 @@ def host_imports():
     s = s.replace('#include "gameware/imports_gxvert.h"\n#endif', '')
     os.makedirs(path('geninclude/host/gameware'), exist_ok=True); open(path('geninclude/host/gameware/imports.h'), 'w').write(s)
 
-class Iso:
-    """Just enough of ISO 9660 to find a file by its path."""
-    def __init__(self, file):
-        self.f = open(file, 'rb'); self.f.seek(16 * 2048); d = self.f.read(2048)
-        if d[1:6] != b'CD001': stop('the PS2 image is not a plain .iso')
-        self.root = struct.unpack_from('<I4xI', d, 156 + 2)
-    def find(self, name):
-        at = self.root
-        for part in name.split('/'):
-            self.f.seek(at[0] * 2048); d = self.f.read(at[1]); i = 0; at = None
-            while i < len(d):
-                if d[i] == 0: i = (i // 2048 + 1) * 2048; continue
-                if d[i + 33:i + 33 + d[i + 32]].split(b';')[0].decode('latin1') == part: at = struct.unpack_from('<I4xI', d, i + 2); break
-                i += d[i]
-            if at is None: stop(f'{name} is not on the PS2 disc')
-        return at[0] * 2048, at[1]
-    def read(self, start, size): self.f.seek(start); return self.f.read(size)
-    def copy(self, name, to):
-        start, left = self.find(name); self.f.seek(start)
-        with open(to, 'wb') as out:
-            while left: block = self.f.read(min(left, 1 << 24)); out.write(block); left -= len(block)
-
-def from_ps2(image, folder, bosses):
-    iso = Iso(image); elf = iso.read(*iso.find('SLUS_208.81'))
-    if sha1(elf) != PS2_ELF: stop('that is not the USA PS2 disc (SLUS-20881)')
+def from_ps2(disc, folder, bosses):
     say('reading models, textures and scripts from the PS2 disc')
-    pak, _ = iso.find('MKDA.PAK'); names = {}
-    count, at, text = struct.unpack_from('<3I', iso.read(pak, 20), 8)
-    index = iso.read(pak + at, 12 * count + text)
-    for i in range(count):
-        n, start, size = struct.unpack_from('<3I', index, 12 * i); n += 12 * count
-        names[index[n:index.index(b'\0', n)].decode().split('\\')[-1].lower()] = pak + start, size
+    names = discs.packed_files(disc)
     empty_data()
-    for name in PS2_FILES: open(path('data', name + '.ssf'), 'wb').write(iso.read(*names[name + '.ssf']))
+    for name in PS2_FILES: open(path('data', name + '.ssf'), 'wb').write(disc.read(*names[name + '.ssf']))
     say('reading videos from the PS2 disc')
     for name in MOVIES + [f'KRYPT/{n}' for n in KRYPT_MOVIES] + CARD_MOVIES:
-        iso.copy(f'MOVIEPS2/{name}.SFD', path('data/movies', os.path.basename(name) + '.SFD'))
+        disc.copy(f'MOVIEPS2/{name}.SFD', path('data/movies', os.path.basename(name) + '.SFD'))
     say('reading sounds and music from the PS2 disc')
     parts = []
     for name in ('SLUS_208.81', 'SNDSPS2/MSLASSET.MS2', 'SNDSPS2/MSLASSET.MS4'):
-        parts.append(os.path.join(folder, os.path.basename(name))); iso.copy(name, parts[-1])
+        parts.append(os.path.join(folder, os.path.basename(name))); disc.copy(name, parts[-1])
     os.makedirs(path('geninclude/src/runtime'), exist_ok=True)
     run(sys.executable, 'tools/file_tables.py', parts[0], 'game/include/runtime/mk_fileinfo.h',
         'geninclude/src/runtime/mk_fileinfo_data.inc', stdout=subprocess.DEVNULL)
@@ -231,27 +224,30 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--gamecube', required=True, metavar='GAME'); p.add_argument('--ps2', metavar='GAME'); p.add_argument('--deadly-alliance', metavar='GAME'); p.add_argument('--armageddon', metavar='GAME')
     a = p.parse_args(); check_tools()
-    with tempfile.TemporaryDirectory(prefix='.setup-', dir=ROOT) as folder:
+    with tempfile.TemporaryDirectory(prefix='.setup-', dir=ROOT, ignore_cleanup_errors=True) as folder:
         fetch()
-        image = disc_image(a.gamecube, ('.iso', '.gcm', '.ciso', '.rvz'), folder)
-        program_from_gamecube(image); host_imports()
-        if a.ps2:
-            say('reading Goro and Shao Kahn from the GameCube disc')
-            bosses = os.path.join(folder, 'bosses'); convert_from_gamecube(image, folder, BOSS_FILES, BOSS_SOUNDS, bosses)
-            if os.path.dirname(image) == folder: os.remove(image)       # a disc image is large; keep one at a time
-            from_ps2(disc_image(a.ps2, ('.iso',), folder), folder, bosses)
-        else: files_from_gamecube(image, folder)
-        for game, tool, what in ((a.deadly_alliance, 'deadly_alliance', 'Test Your Might, Test Your Sight and fifteen stages from the Deadly Alliance disc'),
-                                 (a.armageddon, 'armageddon', 'Motor Kombat from the Armageddon disc')):
-            if not game: continue
-            say('reading ' + what)
+        reader(); cube = game('gamecube', a.gamecube, folder)
+        program_from_gamecube(cube); host_imports()
+        def unpacked_away():        # a disc image is large; keep one at a time
             for f in os.listdir(folder):
                 if f.startswith('disc.'): os.remove(os.path.join(folder, f))
-            run(sys.executable, f'tools/{tool}.py', disc_image(game, ('.iso',), folder), stdout=subprocess.DEVNULL)
+        if a.ps2:
+            say('reading Goro and Shao Kahn from the GameCube disc')
+            bosses = os.path.join(folder, 'bosses'); convert_from_gamecube(cube, folder, BOSS_FILES, BOSS_SOUNDS, bosses)
+            cube.close(); unpacked_away()
+            from_ps2(game('ps2', a.ps2, folder), folder, bosses)
+        else: files_from_gamecube(cube, folder); cube.close()
+        for file, kind, what in ((a.deadly_alliance, 'deadly-alliance', 'Test Your Might, Test Your Sight and fifteen stages from the Deadly Alliance disc'),
+                                 (a.armageddon, 'armageddon', 'Motor Kombat from the Armageddon disc')):
+            if not file: continue
+            unpacked_away(); image = disc_image(file, folder); game(kind, image, folder).close()
+            say('reading ' + what)
+            run(sys.executable, f'tools/{kind.replace("-", "_")}.py', image, stdout=subprocess.DEVNULL)
     say('making the icons from the title screen'); run(sys.executable, 'tools/icon.py')
     say('ready: now run ./build.sh')
 
 if __name__ == '__main__':
     if WINDOWS and not sys.flags.utf8_mode:         # the source is in UTF-8, which Windows does not take for granted
         sys.exit(subprocess.run([sys.executable, *sys.argv], env=dict(os.environ, PYTHONUTF8='1')).returncode)
-    main()
+    try: main()
+    except discs.Problem as e: stop(str(e))

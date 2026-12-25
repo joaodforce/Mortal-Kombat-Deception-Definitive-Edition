@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Takes Motor Kombat, the kart racing, from your own Armageddon disc (USA, PlayStation 2).
-   armageddon.py <disc image, .iso>
+   armageddon.py <disc image, .iso, or a folder with its files>
 Writes data/motor_*.ssf, a file for each track in the shape of Deception's arenas, and data/motor.ssf with the karts, their drivers and
 the numbers they drive by. Armageddon keeps its models and pictures as Deception does; its scripts are a version newer.
 Nothing else in the game needs that disc."""
-import hashlib, math, os, struct, sys
-from deadly_alliance import Iso, R, Script, section
-INDEX = '558b9af6168f591f740ddea07c07fcab691bf365'      # of the list of files on it
+import math, os, struct, sys
+import discs
+from deadly_alliance import R, Script, section
 TRACKS = ['volcano', 'desert', 'jungle', 'linkuei', 'motortown']
 TELLS = (*range(0x0E, 0x26), 0x28)      # fire at somebody or lunge at him, slow down, steer hard to the left or right, swerve, aim beside the way, take that way, take another way, film the end of the race so
 def stop(text): sys.exit('Armageddon: ' + text)
@@ -237,13 +237,9 @@ def track(name, parts, shared, sounds):             # -> the two sections of a t
 
 def main():
     if len(sys.argv) != 2: sys.exit(__doc__)
-    iso = Iso(sys.argv[1])
-    pak, _ = iso.find('MKDA.PAK'); count, at, text = struct.unpack_from('<3I', iso.read(pak, 20), 8)
-    index = iso.read(pak + at, 12 * count + text); names = {}
-    if hashlib.sha1(index).hexdigest() != INDEX: stop('that is not the USA PS2 disc (SLUS-21410)')
-    for i in range(count):
-        n, start, size = struct.unpack_from('<3I', index, 12 * i); n += 12 * count
-        names[index[n:index.index(b'\0', n)].decode().split('\\')[-1].lower()] = pak + start, size
+    kind, iso = discs.open_game(sys.argv[1])
+    if kind != 'armageddon': stop(f'{iso.name} is {discs.TITLES[kind]}')
+    discs.program(kind, iso); names = discs.packed_files(iso)
     file = lambda name: members(iso.read(*names[name]))[1]
     def write(name, *inside):
         at, places, body = 2048, b'', b''
@@ -288,4 +284,6 @@ def main():
     write('motor.ssf', (1, section(1, rules, 256)), (3, section(number, clips, 16)), (1, shown), (1, things), *sections)
     print('Armageddon: Motor Kombat is in')
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    try: main()
+    except discs.Problem as e: stop(str(e))

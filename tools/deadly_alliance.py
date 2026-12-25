@@ -1,33 +1,15 @@
 #!/usr/bin/env python3
 """Takes Test Your Might, Test Your Sight and fifteen stages from your own Deadly Alliance disc (USA, PlayStation 2), for the main menu's
 minigames and the arena choice; and two outfits each for Raiden, Scorpion, Sub-Zero, Li Mei, Kenshi and Bo' Rai Cho.
-   deadly_alliance.py <disc image, .iso>
+   deadly_alliance.py <disc image, .iso, or a folder with its files>
 Writes data/tymight.ssf and data/tysight.ssf (the rooms, what stands in them, the crowd's and the fighters' animations) and
 data/sound/tymight.bank and tysight.bank; and for each stage data/da_*.ssf and data/sound/da_*.bank. Deadly Alliance keeps its files as Deception does, a version earlier; this brings them up to date.
 Nothing else in the game needs that disc."""
-import hashlib, math, os, struct, sys
-import deadly_outfits
+import math, os, struct, sys
+import deadly_outfits, discs
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + '/'
-ELF = '4c8dbcf6523d4f8ab6f0c169c174143b91866e7d'
 OLD, NEW = 0x0800FFFF, 0x1803FFFF                   # RenderWare's version stamps
 def stop(text): sys.exit('Deadly Alliance: ' + text)
-
-class Iso:
-    def __init__(self, file):
-        self.f = open(file, 'rb'); self.f.seek(16 * 2048); d = self.f.read(2048)
-        if d[1:6] != b'CD001': stop('the image is not a plain .iso')
-        self.root = struct.unpack_from('<I4xI', d, 156 + 2)
-    def find(self, name):
-        at = self.root
-        for part in name.split('/'):
-            d = self.read(at[0] * 2048, at[1]); i = 0; at = None
-            while i < len(d):
-                if d[i] == 0: i = (i // 2048 + 1) * 2048; continue
-                if d[i + 33:i + 33 + d[i + 32]].split(b';')[0].decode('latin1') == part: at = struct.unpack_from('<I4xI', d, i + 2); break
-                i += d[i]
-            if at is None: stop(f'{name} is not on the disc: is it the USA PS2 disc?')
-        return at[0] * 2048, at[1]
-    def read(self, start, size): self.f.seek(start); return self.f.read(size)
 
 # ---- files of sections: 24 bytes and 12 for each member there, 28 and 16 with names here ----
 def members(b):
@@ -205,14 +187,9 @@ def arena(stage, parts, program, flames, art):      # -> the two sections of a s
 
 def main():
     if len(sys.argv) != 2: sys.exit(__doc__)
-    iso = Iso(sys.argv[1])
-    program = iso.read(*iso.find('SLUS_204.23'))
-    if hashlib.sha1(program).hexdigest() != ELF: stop('that is not the USA PS2 disc (SLUS-20423)')
-    pak, _ = iso.find('MKDA.PAK'); count, at, text = struct.unpack_from('<3I', iso.read(pak, 20), 8)
-    index = iso.read(pak + at, 12 * count + text); names = {}
-    for i in range(count):
-        n, start, size = struct.unpack_from('<3I', index, 12 * i); n += 12 * count
-        names[index[n:index.index(b'\0', n)].decode().split('\\')[-1].lower()] = pak + start, size
+    kind, iso = discs.open_game(sys.argv[1])
+    if kind != 'deadly-alliance': stop(f'{iso.name} is {discs.TITLES[kind]}')
+    program = discs.program(kind, iso); names = discs.packed_files(iso)
     file = lambda name: members(iso.read(*names[name]))[1]
 
     def art(number, items):
@@ -259,4 +236,6 @@ def main():
         open(R + f'data/sound/{name}.bank', 'wb').write(sounds(assets, wanted))
     print('Deadly Alliance: Test Your Might, Test Your Sight, fifteen stages and twelve outfits are in')
 
-if __name__ == '__main__': main()
+if __name__ == '__main__':
+    try: main()
+    except discs.Problem as e: stop(str(e))

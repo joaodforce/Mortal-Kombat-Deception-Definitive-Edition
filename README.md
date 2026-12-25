@@ -53,7 +53,7 @@ With both, everything you see and hear comes from the PS2 disc, except Goro and 
    cd mk-deception-definitive-edition
    ```
 
-3. Point setup at your game: a disc image, or a `.7z` or `.zip` archive with one inside. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB, or 2.5 GB with the PS2 disc.
+3. Point setup at your game: a disc image, a `.7z` or `.zip` archive with one inside, or a folder with the disc's files. If a file the port needs is missing, setup says which. Archives need about 5 GB of free space while they are unpacked, and the finished setup takes about 1 GB, or 2.5 GB with the PS2 disc.
 
    ```sh
    python3 setup.py --gamecube "path/to/gamecube game"
