@@ -59,7 +59,7 @@ extern const MkFileEntry gameart_file_table[];
 /* ---- the file, as the disc's own are listed ---- */
 static MkFileInfo sight_file = {"tysight.ssf", 0, 0}, sight_art = {"tysight_art", 0, MK_FILE_TYPE_SECTION}, sight_moves = {"tysight_anims", 0, MK_FILE_TYPE_SECTION};
 static MkFileEntry sight_table[4];
-enum { ART = 0x7010E, MOVES = 0x7010F, PIC = 0x10E0000, ROOM = 0, JAR, PEASANT, SIGN, SUCCEEDED, FAILED, KOIN = 7, PANEL, GAMEART = 0x10005, FLAME = 0x20000 };
+enum { ART = 0x7010E, MOVES = 0x7010F, PIC = 0x10E0000, ROOM = 0, JAR, PEASANT, SIGN, SUCCEEDED, FAILED, KOIN = 6 /* silver, then onyx */, PANEL = 8, GAMEART = 0x10005, FLAME = 0x20000 };
 enum { CROWD = 2, HIT = 5, FAILURE, FAILURE2 = 8, SUCCESS = 10, SUCCESS2 = 12, STRIKES = 14, WARM, WATCH = 23, CLIPS = 26 };       /* a loop follows each FAILURE, SUCCESS and WARM */
 enum { IN_JAR_KOIN = 3, IN_JAR_SKULL };         /* parts of a jar */
 enum { KENSHI = 12 };       /* in global_player_data */
@@ -106,7 +106,7 @@ static struct {
     unsigned int music;
     AnimScript* clip[CLIPS];
     MkObj *room, *jar[6];
-    int koin[6];
+    int koin[6], kind;           /* kind: what is won */
 } m;
 static const Round* now;
 int sight_on(void) { return m.people != 0; }
@@ -128,9 +128,11 @@ static ScreenObj* picture(int oid, int art, int x, int y, int priority) { return
 static void show_panel(void) {      /* how hard it is and what one wins */
     int x = screen_width / 2 - 190;
     char text[12];
-    picture(OID, PANEL, x, 8, 0x32); picture(OID, PANEL + 1, x + 256, 8, 0x32); picture(OID, KOIN, x + 180, 27, 0x31);
+    picture(OID, PANEL, x, 8, 0x32); picture(OID, PANEL + 1, x + 256, 8, 0x32);
     if (sight_level == 7) strcpy(text, "MAX"); else sprintf(text, "%d", sight_level + 1);
     string_left_xy(OID, 1, text, x + 247, 97, 0x30);
+    if (!between_fights()) { string_left_xy(OID, 1, "0", x + 247, 50, 0x30); return; }      /* AWARD is painted on it, and the letters are only digits */
+    picture(OID, KOIN + (m.kind == KOIN_ONYX), x + 180, 27, 0x31);
     sprintf(text, "%d", now->points); string_left_xy(OID, 1, text, x + 247, 50, 0x30);
 }
 static float p_sign(void) {         /* a button puts it away */
@@ -384,13 +386,17 @@ static void bank_here(void* r) {}
 float p_sight_mode(void) {
     static struct { void (*callback)(void*); int status; void* result; } response;
     extern void mslBankLoadAsync(void* system, unsigned int flags, char* file, void* r);
+    int between = between_fights();
     turn_controllers_off();
-    if (!read_table()) { gamelogic_jump(6, p_main_menu); return -1; }
+    if (!read_table()) { gamelogic_jump(between ? 1 : 6, between ? p_gamelogic : (MainProcEntryFn)p_main_menu); return -1; }
     memset(&m, 0, sizeof m);
+    if (between) sight_level = between_level(1);
+    m.kind = chance(2) ? KOIN_ONYX : KOIN_SILVER;
     if (getenv("MKD_SIGHT")) sight_level = atoi(getenv("MKD_SIGHT")) & 7;
     now = &rounds[sight_level];
     PlyrInfo* players = g_game_info.players;
     int in[2] = {players[0].player_state != 0, players[1].player_state != 0};
+    if (between) for (int i = 0; i < 2; i++) in[i] = between_in(i);       /* and not the one the computer plays */
     if (!in[0] && !in[1]) in[0] = 1;
     m.people = in[0] + in[1];
     for (int i = 0; i < 2; i++) { m.side[i].in = in[i]; m.side[i].plyr = &players[i]; m.side[i].choice = in[i] ? NOT_YET : NONE; m.side[i].x = m.people == 1 ? 0 : i ? 0.6f : -0.6f; }
@@ -476,18 +482,19 @@ float p_sight_mode(void) {
     for (int i = 0; i < 300 && !((!m.side[0].in || m.side[0].anim_done) && (!m.side[1].in || m.side[1].anim_done)); i++) rest(1);
     rest(60);
     for (int i = 1; i <= 20; i++) { for (int k = 0; k < 2; k++) pfx_2d_obj_set_alpha_by_id(OID_RESULT + k, 255 - 255 * i / 20); rest(1); }
-    for (int i = 0; i < 2; i++) if (found_it(&m.side[i])) {
-        award_koins_to_player(i, now->points, i ? 2 : 5);
-        show_koin_award(i, now->points, i ? 2 : 5, 0x23);
+    if (won) sight_level = (sight_level + 1) % 8; else if (sight_level) sight_level--;
+    if (between) between_keep(1, sight_level);
+    for (int i = 0; i < 2; i++) if (between && found_it(&m.side[i])) {
+        award_koins_to_player(i, now->points, m.kind);
+        show_koin_award(i, now->points, m.kind, 0x23);
         say(SND_KOINS);
     }
-    if (won) save_both_profiles(2);     /* as after a fight */
-    rest(won ? 90 : 30);
+    if (between) save_both_profiles(2);     /* as after a fight */
+    rest(won && between ? 90 : 30);
     hud_hear_out(voice); hud_hear_out(last);
     fade_to_black(10, 1);
     snd_stop_all();
     pause_procs(0);
-    if (won) sight_level = (sight_level + 1) % 8; else if (sight_level) sight_level--;
-    gamelogic_jump(6, p_sight_mode);
+    if (between) gamelogic_jump(1, p_gamelogic); else gamelogic_jump(6, p_sight_mode);
     return -1;
 }
