@@ -26,7 +26,7 @@ typedef struct MotorDanger { int surfaces[4], kind, more; } MotorDanger;
 enum { MOTOR_WAYS = 3, TELL_SLOW = 0x1E, TELL_WAY = 0x21, TELL_OTHER_WAY = 0x22, TELL_CAMERA = 0x28 };
 typedef struct MotorTell { int way, gate, what; union { int i; float f; } a[5]; } MotorTell;
 typedef struct MotorTrack {
-    int id, parts, gates, dangers, laps;
+    int id, parts, gates, dangers, laps;         /* how many laps make a race, 0 where there are none */
     MotorBounds bounds[MOTOR_PARTS];
     MotorFaces walls[MOTOR_PARTS][MOTOR_WALLS], roads[MOTOR_PARTS][MOTOR_ROADS], specials[MOTOR_SPECIALS];
     const MotorGate *gate, *way[MOTOR_WAYS];        /* the gates; and the computer's drivers have three ways through them to choose from */
@@ -34,7 +34,6 @@ typedef struct MotorTrack {
     const MotorTell* tell; int tells;
     MotorFall fall[4];
     MotorPlane line;            /* start and finish */
-    float drift;                /* how much of its top speed a kart keeps when its race is over */
 } MotorTrack;
 
 /* ---- The game's own tables, as they lie on the disc: only what is used has a name ---- */

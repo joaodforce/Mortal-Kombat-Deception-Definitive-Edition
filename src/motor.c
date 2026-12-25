@@ -946,8 +946,9 @@ static void eye_settle(const MotorWorld* w, Race* r, Kart* k) {
 }
 void motor_look(const MotorWorld* w, Race* r, MotorEye* e) {
     const float* c = w->camera; Kart* k = &r->kart[e->kart]; const MotorBody* b = &k->body; float x = wrap(c[3]), y = c[4] + b->ang.y, lean = wrap(k->car.ang.x);
-    if (k->looks_back) y += PI;
-    if (e->was_back != k->looks_back) e->was_back = k->looks_back;
+    int back = r->over ? k->does == DOES_DRIVE : k->looks_back;      /* after the race it shows who drives */
+    if (back) y += PI;
+    if (e->was_back != back) e->was_back = back;
     else if (lean > 0.36f || lean < -0.18f || e->seen_x != x) x = toward(e->seen_x, x, w->rules->camera_follow);
     e->seen_x = x; e->seen_y = y; e->ang = (V3){ x, y, c[5] };
     V3 a = e->ang;
@@ -956,7 +957,7 @@ void motor_look(const MotorWorld* w, Race* r, MotorEye* e) {
         if (--e->shake_wait <= 0) { if (!e->shake_now && --e->shake_left == 0) e->shake_on = 0; else { e->shake_wait = e->shake_every; e->shake_now ^= 1; } }
     }
     axes(a, e->right, e->up, e->ahead);
-    float z = k->looks_back ? -c[2] : c[2];
+    float z = back ? -c[2] : c[2];
     e->pos.x = b->pos.x + (c[1] * b->up[0] + c[0] * b->right[0] + z * b->ahead[0]);
     e->pos.y = k->carried ? b->ground + c[1] : b->pos.y + (c[1] * b->up[1] + c[0] * b->right[1] + z * b->ahead[1]);
     e->pos.z = b->pos.z + (c[1] * b->up[2] + c[0] * b->right[2] + z * b->ahead[2]);
