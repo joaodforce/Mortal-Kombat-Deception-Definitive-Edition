@@ -1590,6 +1590,16 @@ const MkFileEntry* stage_file(const char* name, const unsigned int* head) {
         tables[i][0].info = &files[i]; tables[i][1].info = &art[i]; tables[i][1].offset = head[8]; tables[i][1].size = head[9];
         return tables[i];
     }
+    if (!strncmp(name, "motor_", 6)) {      /* one of Motor Kombat's tracks: MOTOR_VOLCANO */
+        static char file[40], section[40];
+        static MkFileInfo info, pictures;
+        static MkFileEntry table[3];
+        snprintf(file, sizeof file, "%s", name); snprintf(section, sizeof section, "%.*s", (int)strlen(name) - 4, name);
+        for (char* c = section; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 32;
+        info.name = file; pictures.name = section; pictures.type = MK_FILE_TYPE_SECTION;
+        table[0].info = &info; table[1].info = &pictures; table[1].offset = head[8]; table[1].size = head[9];
+        return table;
+    }
     return 0;
 }
 

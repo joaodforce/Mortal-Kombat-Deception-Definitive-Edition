@@ -10954,7 +10954,7 @@ index 4c300202..331c553b 100644
                  first_root = i;
              }
 diff --git a/src/runtime/mk_cmdscript.c b/src/runtime/mk_cmdscript.c
-index 65b3a807..7c91bc75 100644
+index 65b3a807..5d8ab94f 100644
 --- a/src/runtime/mk_cmdscript.c
 +++ b/src/runtime/mk_cmdscript.c
 @@ -1,3 +1,4 @@
@@ -11169,7 +11169,19 @@ index 65b3a807..7c91bc75 100644
  }
  
  unsigned int get_table_index_by_pointer(ScriptSlot* slot, void* table) {
-@@ -761,6 +865,9 @@ ScriptSlot* cmdscript_loadfile(int slot_index, MkFileInfo* file_info) {
+@@ -658,6 +762,11 @@ ScriptSlot* cmdscript_loadfile_language_by_name(int language, const char* name)
+ }
+ 
+ ScriptSlot* cmdscript_loadfile_by_name(int language, const char* name) {
++#ifdef MKD_NATIVE
++    extern ScriptSlot* native_own_script(int slot, const char* name);
++    ScriptSlot* own = native_own_script(language, name);
++    if (own != 0) return own;
++#endif
+     MkFileInfo* section = find_section_by_name(name);
+     if (section != 0) {
+         return cmdscript_loadfile(language, section);
+@@ -761,6 +870,9 @@ ScriptSlot* cmdscript_loadfile(int slot_index, MkFileInfo* file_info) {
  
  static void fixup_function_references(ScriptSlot* slot) {
      unsigned int* walk;
@@ -11179,7 +11191,7 @@ index 65b3a807..7c91bc75 100644
  
      walk = slot->bytecode;
      while (walk < slot->bytecode_end) {
-@@ -936,7 +1043,7 @@ static void fixup_data_tables(ScriptSlot* slot) {
+@@ -936,7 +1048,7 @@ static void fixup_data_tables(ScriptSlot* slot) {
          if (def->is_internal != 0) {
              unsigned int* value;
              unsigned char* schema =
@@ -11188,7 +11200,7 @@ index 65b3a807..7c91bc75 100644
              unsigned int column_count = schema[3];
              unsigned int row;
  
-@@ -1021,7 +1128,7 @@ static void _set_bit_field(void) {
+@@ -1021,7 +1133,7 @@ static void _set_bit_field(void) {
      args = current_args;
      cs = active_cmdscript;
      shift = args->slots[2].u;
@@ -11197,7 +11209,7 @@ index 65b3a807..7c91bc75 100644
      shift >>= 16;
      mask = args->slots[3].u;
      src = *cmdscript_register_slot(cs, args->slots[1].u);
-@@ -1059,8 +1166,12 @@ static void _copy_stream_to_address(void) {
+@@ -1059,8 +1171,12 @@ static void _copy_stream_to_address(void) {
  
      args = current_args;
      cs = active_cmdscript;
@@ -11212,7 +11224,7 @@ index 65b3a807..7c91bc75 100644
      memcpy(dst, &args->slots[2], size);
  }
  
-@@ -1075,8 +1186,12 @@ static void _call_script_function(void) {
+@@ -1075,8 +1191,12 @@ static void _call_script_function(void) {
      argument_count = (unsigned short)args->header - 1;
      func_index = args->slots[0].u;
      push_script_stack_frame(1);
@@ -11225,7 +11237,7 @@ index 65b3a807..7c91bc75 100644
      func_index--;
      slot = active_cmdscript->mko;
      active_cmdscript->pc =
-@@ -1453,7 +1568,7 @@ static void _copy_register_to_address(void) {
+@@ -1453,7 +1573,7 @@ static void _copy_register_to_address(void) {
      destination_index = args->slots[0].u;
      size = args->slots[2].u;
      value = *cmdscript_register_slot(script, source_index);
@@ -11234,7 +11246,7 @@ index 65b3a807..7c91bc75 100644
  }
  
  static void _copy_column_address_to_register(void) {
-@@ -1509,7 +1624,7 @@ static void _copy_column_to_register(void) {
+@@ -1509,7 +1629,7 @@ static void _copy_column_to_register(void) {
          unsigned int* destination_slot;
  
          table += row * stride + offset;
@@ -11243,7 +11255,7 @@ index 65b3a807..7c91bc75 100644
          destination_slot = cmdscript_mutable_register_slot(active_cmdscript, destination);
          *destination_slot = value;
          return;
-@@ -1523,7 +1638,7 @@ static void _copy_constant_to_variable(void) {
+@@ -1523,7 +1643,7 @@ static void _copy_constant_to_variable(void) {
  
      args = current_args;
      cs = active_cmdscript;
@@ -11252,7 +11264,7 @@ index 65b3a807..7c91bc75 100644
      stack_words[args->slots[0].u] = args->slots[1].u;
  }
  
-@@ -1531,7 +1646,7 @@ static void _copy_register_to_variable(void) {
+@@ -1531,7 +1651,7 @@ static void _copy_register_to_variable(void) {
      CmdScript* script = active_cmdscript;
      int variable_index = current_args->slots[0].u;
      int register_index = current_args->slots[1].u;
@@ -11261,7 +11273,7 @@ index 65b3a807..7c91bc75 100644
      const ScriptRawArg* source = &script->registers[register_index];
  
      variables[variable_index] = source->u;
-@@ -1539,7 +1654,7 @@ static void _copy_register_to_variable(void) {
+@@ -1539,7 +1659,7 @@ static void _copy_register_to_variable(void) {
  
  static void _copy_variable_to_register(void) {
      unsigned int* slot = &active_cmdscript->registers[current_args->slots[0].u].u;
@@ -11270,7 +11282,7 @@ index 65b3a807..7c91bc75 100644
  }
  
  static void _copy_register_to_register(void) {
-@@ -1566,3 +1681,17 @@ static void _copy_register_to_instruction(void) {
+@@ -1566,3 +1686,17 @@ static void _copy_register_to_instruction(void) {
      cs = active_cmdscript;
      cs->pc[args->slots[1].u] = *cmdscript_register_slot(cs, args->slots[0].u);
  }

@@ -43,6 +43,8 @@ extern int arena_load(const char* path, SceneLights* lights);
 extern const MkFileEntry gameart_file_table[];
 extern RwCamera* Camera;
 
+extern void motorfx_kart(int i, const MotorKind* kind, int which, MkObj* car, const V3 wheels[2]), motorfx_show(int i, const Race* r, const MotorKind* kind, const RwMatrix* shell);
+
 enum { TRACK_PARTS = 0x7301, CAR = 0x7310, DRIVER = 0x7320, BONES = 24, SHADOW = 0x7330 };
 static const char* const names[10] = {"BARAKA", "BORAICHO", "CAGE", "CYRAX", "JAX", "KITANA", "MILEENA", "RAIDEN", "SCORPION", "SUBZERO"};
 
@@ -165,6 +167,10 @@ static void build_kart(int i, int kind) {
             if (getenv("MKD_MOTOR")) printf("motor: bone %d id %x below %d at %.3f %.3f %.3f flags %d turned %.2f %.2f %.2f\n", b, d->tag[b], d->parent[b], d->rest[b].x, d->rest[b].y, d->rest[b].z, flags, m->right.x, m->up.y, m->at.z);
         }
         arena_pose(d->car, d->bone);
+        V3 rear[2] = {{0}}; int left = kind == 7 ? 1 : WHEEL_BL;      /* Raiden's has another */
+        for (int b = 0; b < d->bones; b++) { int n = (d->tag[b] & 0xFFF) - 1; if (n == left) rear[0] = d->rest[b]; else if (n == WHEEL_BR) rear[1] = d->rest[b]; }
+        motorfx_kart(i, g.world.kinds[i], kind, d->car, rear);
+        if (getenv("MKD_MOTOR")) printf("motor: %s rear wheels %.3f %.3f %.3f  %.3f %.3f %.3f\n", names[kind], rear[0].x, rear[0].y, rear[0].z, rear[1].x, rear[1].y, rear[1].z);
     }
 }
 
@@ -184,6 +190,7 @@ static void show_kart(int i) {
         obj_set_scale(d->shadow, (Vec*)&k->shadow_size);
         stand(d->shadow, &b);
     }
+    int shell = -1;
     for (int b = 0; b < d->bones; b++) {
         RwMatrix own; Vec a = {0, 0, 0}; int up = d->parent[b], which = (d->tag[b] & 0xFFF) - 1; V3 from = {0, 0, 0}, to = d->rest[b];
         memset(&own, 0, sizeof own);
@@ -198,7 +205,9 @@ static void show_kart(int i) {
         }
         own.pos.x = to.x - from.x; own.pos.y = to.y - from.y; own.pos.z = to.z - from.z;
         if (up < 0) d->bone[b] = own; else RwMatrixMultiply(&d->bone[b], &own, &d->bone[up]);
+        if (which == SHELL) shell = b;
     }
+    motorfx_show(i, &g.race, kind, shell < 0 ? 0 : &d->bone[shell]);
 }
 
 static void show_eye(void) {
@@ -276,6 +285,7 @@ float p_motor_mode(void) {
 
     Race* r = &g.race;
     const MotorKind* kinds = block("KINDS");
+    motorfx_load();
     int alone = getenv("MKD_MOTOR_ALONE") != 0, taken = 0;       /* for tests: nobody else on the track */
     r->count = alone ? 1 : MOTOR_KARTS; r->views = 1; r->laps = g.track.laps && getenv("MKD_LAPS") ? atoi(getenv("MKD_LAPS")) : g.track.laps; r->reach = 1.2f; r->level = 2; r->seed = the_dice();
     for (int i = 0; i < 10; i++) if (kinds[i].top > r->mean_top) r->mean_top = kinds[i].top;

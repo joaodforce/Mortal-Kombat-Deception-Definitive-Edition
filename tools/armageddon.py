@@ -40,6 +40,10 @@ class Tables:                                       # a script's tables by name
                 if does >> 24 == 8 and does & 0xFF in TELLS: out.append([way, gate, does & 0xFF] + (list(struct.unpack_from('<%dI' % count, self.code, at + 8)) + [0] * 5)[:5])
                 at += 8 + 4 * count
         return out
+    def texts(self, which):                         # a table of nothing but texts, one after the other; empty where there is none
+        (_, _, first, rows, _), leads = self.all[which]; out = []
+        for v in struct.unpack_from('<%dI' % (rows * self.kinds[self.all[which][0][1] + 3]), self.cells, 4 * first): at = leads[v - 1] if v else -1; out.append(self.text[at:self.text.index(b'\0', at)] if v else b'')
+        return out
     def rows(self, which, plain=False):             # numbers as they are; a table that is led to by its place in the list, from 0. plain: only what is a number
         (_, at, first, rows, _), leads = self.all[self.number[which] if isinstance(which, str) else which]
         kinds = self.kinds[at + 4:at + 4 + self.kinds[at + 3]]; n = len(kinds)
@@ -94,7 +98,43 @@ def art(items, names=None):                         # models and pictures: four 
         if kind in (2, 3, 4, 5, 6, 7): out.append((6 if kind == 7 else kind, name or 'TEXTURE_%d' % len(out), x))
     return out
 
-def track(name, parts):                             # -> the two sections of a track's file
+CALLS = {0x01: 1626, 0x08: 1613, 0x09: 1614, 0x0F: 1620, 0x16: 1629, 0x17: 1630, 0x18: 1631, 0x1C: 1635, 0x1D: 1636, 0x1F: 1638, 0x22: 1636, 0x23: 1641, 0x28: 1646, 0x40: 1667, 0x41: 1668, 0x43: 1669, 0x45: 1671,
+         0x46: 1672, 0x47: 1673, 0x48: 1674, 0x4C: 1676, 0x4D: 1677, 0x4E: 1678, 0x50: 1680, 0x51: 1681, 0x57: 1686, 0x5A: 1689, 0x5D: 1692, 0x66: 1699}      # what an effect's script may ask for, and its number in Deception's list
+UNLIKE = {'kart_greengoo_ball_behavior_0'}          # asks for something that Deception does not have, 0x49
+def effects(x):                                     # a file of effects, sparks and smoke, as one of Deception's: the tables stay, the programs are written again
+    t = Tables(x); name = lambda at: t.names[at - 1:t.names.index(b'\0', at - 1)].decode(); cells = bytearray(t.cells); code = b''; does, defs = [], []
+    for (n, at, first, rows, _), leads in t.all:
+        kinds = t.kinds[at + 4:at + 4 + t.kinds[at + 3]]
+        for i in range(rows * len(kinds)):
+            o = 4 * (first + i); v, = struct.unpack_from('<I', cells, o); kind = kinds[i % len(kinds)]
+            if kind == 4 and v: v = leads[v - 1] + 1
+            elif kind == 0x85 and v >> 31: v = leads[v & 0xFFFF] & 0x7FFFFFFF
+            struct.pack_into('<I', cells, o, v)
+        defs.append((n, at, first, rows))
+    def call(number, *args): return struct.pack('<%dI' % (2 + len(args)), number, len(args), *args)
+    for (n, first, size, _, _), leads in t.does:
+        at, end = 4 * first, 4 * first + size; does.append((n, len(code) // 4, 0)); made = None
+        while at < end:
+            f, count = struct.unpack_from('<2I', t.code, at); count &= 0xFFFF; args = struct.unpack_from('<%dI' % count, t.code, at + 8); at += 8 + 4 * count
+            if not f: break
+            if f in (0x12, 1): continue             # table and name of what comes next, which are known here
+            does_what = f & 0xFF
+            if does_what in (8, 9):
+                made = (leads[0] & 0x7FFFFFFF); (_, _, row, _, _), its = t.all[made - 1]; title = its[struct.unpack_from('<I', t.cells, 4 * row)[0] - 1] + 1
+                code += call(0x01000012, 0, made) + call(0x01000001, 0, 2) + call(CALLS[does_what], 0, title, *args[2:])
+            elif does_what == 1: code += call(CALLS[1], title)
+            elif does_what == 0x66: code += call(0x01000001, 0, 2) + call(CALLS[0x66], *args)
+            elif does_what == 0x22: code += call(CALLS[0x22], *args, 0, 0, 0)       # from one spot
+            elif does_what in CALLS: code += call(CALLS[does_what], *args)
+            elif name(n) not in UNLIKE: stop('an effect is not as expected')
+        code += bytes(4)
+    fill = lambda b: b + bytes(-len(b) % 4)
+    kinds = t.kinds + bytes(-(len(t.names) + len(t.text) + len(t.kinds)) % 4)
+    looks = {t.text[l[0]:t.text.index(b'\0', l[0])].decode() for (n, *_), l in t.all if name(n).endswith('_texture')}
+    return (struct.pack('<8I', len(does), len(code), len(t.names), len(t.text), len(kinds), len(defs), len(defs), len(cells)) + b''.join(struct.pack('<3I', *f) for f in does)
+            + b''.join(struct.pack('<4I', *d) for d in defs) + t.names + t.text + kinds + bytes(cells) + code), looks
+
+def track(name, parts, shared):                     # -> the two sections of a track's file; shared: the karts' effects, and the pictures there are for them
     number, items = members(parts[0][2]); old = Tables(parts[1][2]); find = lambda end: next(n for n in old.number if n.endswith(end))
     about = old.rows(find('_bgnd_data'))[0]; place = old.rows(find('_bgnd_tbl_data'))[0]; levels = old.rows(find('_levels'))[0]
     s = Script(); RAW, TEXT, REF = s.RAW, s.TEXT, s.TABLE
@@ -106,13 +146,19 @@ def track(name, parts):                             # -> the two sections of a t
     level = (0, 0, 0, *ends[1:], lamps('scenery_lamps', levels[18]), lamps('shine_lamps', levels[19]), lamps('kart_lamps', levels[20]), *levels[21:25], 0, 0)
     assert len(level) == 27
     where = s.table('levels', [RAW] * 18 + [REF] * 3 + [RAW] * 6, [level, (0,) * 27])
+    used = s.table('effects', [TEXT], [(s.string(n),) for n in ('KART_FX', 'KART_FX_BOOST', 'TRACK_FX')] + [(0,)])
     s.table('arena', [TEXT] + [RAW] * 28 + [TEXT] + [RAW] * 5 + [TEXT] + [RAW] * 2 + [TEXT, REF] + [RAW] * 2 + [REF],
-        [(s.string('MOTOR_' + name.upper()), *place[1:14], *[0xFFFFFFFF] * 9, 0, 0, 0, 0, 0, 1, 0, *[struct.unpack('<I', struct.pack('<f', 0.5))[0]] * 4, 0, s.string('SKY'), place[36], 0, 0, 0, 0, 0, where)])
+        [(s.string('MOTOR_' + name.upper()), *place[1:14], *[0xFFFFFFFF] * 9, 0, 0, 0, 0, 0, 1, 0, *[struct.unpack('<I', struct.pack('<f', 0.5))[0]] * 4, 0, s.string('SKY'), place[36], 0, 0, used, 0, 0, where)])
+    # its effects and the karts', with their pictures
+    banks = [('KART_FX', effects(shared[0])), ('KART_FX_BOOST', effects(shared[1])), ('TRACK_FX', effects(parts[2][2]))]; wanted = set().union(*(looks for _, (_, looks) in banks))
+    items += [m for m in shared[2] if m[0] == 2 and m[1] in wanted and not any(m[1] == n for _, n, _ in items)]
     # what the game drives by, for src/motorgame.c: how things fall here, then the grounds that are dangerous
     falls = old.rows(about[10]); dangers = []
     for row in until(old.rows(about[18]), 1) if about[18] is not None else []:
         dangers.append(([v[0] for v in until(old.rows(row[1]))] + [0] * 4)[:4] + [row[2], row[5]])
-    more = [(6, 'MOTOR_TRACK', words([about[0], about[29] if about[16] == 1 else 0, len(dangers)], *falls[:4], *dangers)), (6, 'MOTOR_TELLS', words(*old.told()))]
+    more = [(6, 'MOTOR_TRACK', words([about[0], about[29] if about[16] == 1 else 0, len(dangers)], *falls[:4], *dangers)), (6, 'MOTOR_TELLS', words(*old.told())), *((6, n, x) for n, (x, _) in banks),
+            (6, 'MOTOR_NOISES', words(*old.rows(find('_road_snd_set')), *old.rows(find('_wall_snd_set'))))]
+    if about[22] is not None: more.append((6, 'MOTOR_DUST', b''.join(n.ljust(12, b'\0') for n in old.texts(about[22]))))     # the lava track has none
     seen = [flight(x) for part in parts[1:] if part[2][:4] == b' CES' for kind, n, x in members(part[2])[1] if n.endswith('_NIS_NSB')]
     if seen and seen[0]: more.append((6, 'MOTOR_FLIGHT', seen[0]))
     items = [(kind, n, gates(x) if n.startswith('KNAV') else x) for kind, n, x in items]
@@ -135,10 +181,10 @@ def main():
         head = struct.pack('<4s6I', b' CES', 4, 0, 0, len(inside), 0, at) + places
         open(R + 'data/' + name, 'wb').write(head + bytes(2048 - len(head)) + body)
 
-    for name in TRACKS: write('motor_%s.ssf' % name, *track(name, file('kart_track_%s.ssf' % name)))
-
     # the karts: each driver's own section has him, his car and their pictures, and another one the shadow
     karts = file('kart.ssf'); old = Tables(karts[36][2]); sections = []
+    shared = karts[37][2], karts[38][2], members(karts[0][2])[1]
+    for name in TRACKS: write('motor_%s.ssf' % name, *track(name, file('kart_track_%s.ssf' % name), shared))
     kinds = [n for n in old.number if n.startswith('kart_char_data__') and n != 'kart_char_data__test']
     inside = [members(x) for _, _, x in karts if x[:4] == b' CES']
     for name in kinds:

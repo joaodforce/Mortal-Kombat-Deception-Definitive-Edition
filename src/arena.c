@@ -708,6 +708,20 @@ void scripts_start(void) {
     script_system_reset();
 }
 
+/* A track's effects are in its own file, made by tools/armageddon.py. They use the GameCube's numbers of the game's functions, of which the PS2 lacks some. */
+ScriptSlot* native_own_script(int slot, const char* name) {
+    int size = 0; void* script = racing && strstr(name, "_FX") ? arena_block(name, &size) : 0;
+    ScriptSlot* s = script ? native_load_script(slot, script, size) : 0;
+#ifdef MKD_PS2
+    for (unsigned int* at = s ? s->bytecode : 0; s && at < s->bytecode_end;) {
+        if (*at == 0) { at++; continue; }
+        if (*at >> 24 == 0) *at -= *at - 14 >= 1636 ? 14 : 13;
+        at += 2 + (at[1] & 0xFFFF);
+    }
+#endif
+    return s;
+}
+
 /* The arena's pictures and particle effects, for fights only; bgnd.c does the same. */
 static int arena_number;
 extern int mode_of_play;        /* 9 is the chess board, 10 a fight for one of its squares, 11 the Krypt */
@@ -841,11 +855,12 @@ int arena_load(const char* path, SceneLights* lights) {
 
     native_missing_ok = 1;
     initialize_bgnd_collisions(g_game_info.section);        /* the walls; the scripts add more */
+    racing = table->art_name && !strncmp(WIDE(table->art_name), "MOTOR_", 6);
     load_arena_effects(back);
     if (g_game_info.section->anims) load_background_anims(g_game_info.section->anims, arena_number);      /* after the art, which empties their slot first */
     run_script(table->load_script);
     run_script(level->script);
-    deadly = table->art_name && !strncmp(WIDE(table->art_name), "DA_", 3); racing = table->art_name && !strncmp(WIDE(table->art_name), "MOTOR_", 6);
+    deadly = table->art_name && !strncmp(WIDE(table->art_name), "DA_", 3);
     stage_begin(WIDE(table->art_name));
     update_objects();   /* new objects settle on their first update */
     asset_file = keep;

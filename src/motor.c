@@ -316,7 +316,7 @@ static void roll_on(const MotorWorld* w, Race* r, Kart* k, float turn) {
     const Kart* by = k->held_until >= r->tick && k->held_by >= 0 && k->held_by != k->index ? &r->kart[k->held_by] : 0;       /* a lunge has caught it, and takes it along */
     k->along_wall = 0; if (by) go = least(by->speed, 1) + by->push; else k->held_by = -1;
     if (go == 0 && k->push_side == 0) {
-        k->scrape = 0;
+        k->scrape = 0; k->scraping = 0;
         if (k->does) { const MotorFace* f = wall_near(t, k, k->body.pos, 4 * (k->top + most(k->push, 0)), 0, MOTOR_WALLS); k->no_wall = !f; if (f) k->wall_far = reach_to(f, k->body.pos); }
         goto done;
     }
@@ -367,7 +367,7 @@ going:;
     const MotorFace* wall = wall_near(t, k, to, reach, afresh, MOTOR_WALLS);
     if (wall && k->wall_list == 3) {    /* not a wall but a hint for the camera */
         if (dist2(wall->middle, to) < u->side_wall_reach) { k->look_side = u->camera_push; if (flat(side, wall->plane.n) > 0) k->look_side *= -1; }
-        wall = 0; k->scrape = most(k->scrape - 0.04f, 0);
+        wall = 0; k->scrape = most(k->scrape - 0.04f, 0); k->scraping = 0;
     }
     k->no_wall = !wall; if (!wall) goto moved;
 
@@ -393,7 +393,7 @@ going:;
             else if (k->stuck_until < r->tick) { k->stuck_until = 0; k->gate = gate_near(t, k->body.pos); }
         }
         to = (V3){ hit.x + n.x * depth, hit.y + n.y * depth, hit.z + n.z * depth };
-        if (k->speed < 0.1f) k->scrape = most(k->scrape - 0.04f, 0);
+        if (k->speed < 0.1f) { k->scrape = most(k->scrape - 0.04f, 0); k->scraping = 0; }
         k->rev = u->rev_idle;
     } else if (into <= 0) {             /* along it */
         float slope = flat(side, n);
@@ -407,9 +407,9 @@ going:;
         }
         if (k->here) {
             float top = u->rev_idle + 0.7f * (u->rev_top - u->rev_idle); if (k->rev > top) k->rev = top;
-            if (go >= 0.4f) { k->scrape_right = !(slope < 0); k->scrape = least(go, 1); }
+            if (go >= 0.4f) { k->scrape_right = !(slope < 0); k->scrape = least(go, 1); k->scraping = 1; }
         }
-    } else { k->stuck_until = 0; k->scrape = most(k->scrape - 0.04f, 0); goto moved; }
+    } else { k->stuck_until = 0; k->scrape = most(k->scrape - 0.04f, 0); k->scraping = 0; goto moved; }
     k->blown_up = 0;
     float face = flat(ahead, n);
     if (face < -0.75f) { if (k->push > 0) k->push = -k->push; } else if (face > 0.75f) { if (k->push < 0) k->push = -k->push; }
@@ -460,7 +460,7 @@ static void stand(const MotorWorld* w, Race* r, Kart* k) {
     if (g.face) {
         hit.y = p.y - reach_along(g.face, p, down);
         if (g.surface >= 0x1F4 && g.surface < 0x227) {
-            way = 1; k->skid = k->scrape = 0; k->rolling = 0;
+            way = 1; k->skid = k->scrape = 0; k->rolling = 0; k->scraping = 0;
             if (t->dangers && !(k->in_danger && k->surface == g.surface)) {
                 k->held_down = 0; k->air_until = r->tick + 120;
                 for (int i = 0; i < t->dangers && !(k->in_danger && k->surface == g.surface); i++) for (int j = 0; j < 4; j++) if (t->danger[i].surfaces[j] == g.surface) {

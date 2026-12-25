@@ -82,6 +82,7 @@ typedef struct Kart {
     uint8_t no_wall;            /*@C:0*/
     uint8_t scraped;            /*@C:1*/
     uint8_t scrape_right;       /*@C:2*/
+    uint8_t scraping;           /* along a wall, and sparks fly */
     uint8_t no_ground;          /*@C:6*/
     uint8_t on_special;         /*@C:7*/
     uint8_t dropping;           /*@D:0*/
