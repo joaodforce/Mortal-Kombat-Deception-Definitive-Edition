@@ -65,6 +65,9 @@ static unsigned int begin(const char* name, V3 to, V3 ang) {
     return one;
 }
 static void end(unsigned int* handle) { if (*handle) fx_reset_emit(*handle); *handle = 0; }
+unsigned int motorfx_begin(const char* name, V3 to, V3 ang) { return begin(name, to, ang); }
+void motorfx_move(unsigned int handle, V3 to, V3 ang) { if (handle) move(handle, to, ang); }
+void motorfx_end(unsigned int* handle) { end(handle); }
 
 /* At a place in the space of m, which may itself lie in the space of the car; turned as ang says. */
 static void put(RwMatrix* to, const RwMatrix* m, const MotorBody* car, V3 at, V3 ang) {
@@ -111,7 +114,7 @@ static void splash(int track, V3 at, float ground) {
     static const struct { int track; const char* what[3]; } all[] = {{0x2B, {"splash", "splash_2", "splash_bubbles"}}, {0x2C, {"lsplash", "lava_fire"}}, {0x2D, {"splash", "splash_2", "splash_bubbles"}}};
     V3 none = { 0, 0, 0 }; at.y = ground; for (int i = 0; i < 3; i++) if (all[i].track == track) for (int k = 0; k < 3 && all[i].what[k]; k++) begin(all[i].what[k], at, none);
 }
-extern int motorthings_burnt(const Kart* k);
+extern int motorwreck_black(const Kart* k);
 void motorfx_show(int i, const MotorWorld* w, const Race* r, const MotorKind* kind, const RwMatrix* shell) {
     const Kart* k = &r->kart[i]; V3 turned = k->body.ang;
     for (int p = 0; p < 2; p++) { put(&e.kart[i].pipe[p], shell, &k->car, kind->smoke[p], k->shadow_ang); }
@@ -135,7 +138,7 @@ void motorfx_show(int i, const MotorWorld* w, const Race* r, const MotorKind* ki
         if (m->what == SAY_LAVA && m->how == 1) splash(w->track->id, k->car.pos, 0.2f + k->body.pos.y);
     }
     if (e.kart[i].mist) { if (k->spin_b) move(e.kart[i].mist, k->car.pos, k->car.ang); else end(&e.kart[i].mist); }
-    if (motorthings_burnt(k)) { if (!e.kart[i].trail) e.kart[i].trail = begin("lbtrail", k->car.pos, k->car.ang); move(e.kart[i].trail, k->car.pos, k->car.ang); } else end(&e.kart[i].trail);
+    if (motorwreck_black(k)) { if (!e.kart[i].trail) e.kart[i].trail = begin("lbtrail", k->body.pos, k->body.ang); move(e.kart[i].trail, k->body.pos, k->body.ang); } else end(&e.kart[i].trail);
     if (k->does == DOES_SHOCK) put(&e.kart[i].zap, 0, &k->car, none, k->car.ang); else e.kart[i].zap.pos.y = -10000;
     if (k->kind == 7) { put(&e.zzt.at, 0, &k->car, none, k->car.ang); turn_on(&e.zzt, sparkles); }
 }

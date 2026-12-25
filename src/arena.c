@@ -396,6 +396,12 @@ static struct { MkObj* object; const RwMatrix* bones; } posed[64];
 void arena_pose(MkObj* object, const RwMatrix* bones) {
     for (int i = 0; i < 64; i++) if (posed[i].object == object || posed[i].object == 0) { posed[i].object = object; posed[i].bones = bones; return; }
 }
+/* A stiff model that goes with the first bone of another, as that one's clip moves it: what is left of a car that is blown through the air. */
+static struct { MkObj *rider, *on; } rides[8];
+void arena_ride(MkObj* rider, MkObj* on) {
+    for (int i = 0; i < 8; i++) if (rides[i].rider == rider || rides[i].rider == 0) { rides[i].rider = rider; rides[i].on = on; return; }
+}
+static MkObj* ridden_by(const MkObj* rider) { for (int i = 0; i < 8 && rides[i].rider; i++) if (rides[i].rider == rider) return rides[i].on; return 0; }
 static const RwMatrix* pose_of(const MkObj* object) {
     for (int i = 0; i < 64 && posed[i].object; i++) if (posed[i].object == object) return posed[i].bones;
     return 0;
@@ -999,6 +1005,8 @@ void arena_update(const float eye[4][4]) {
         /* trees are drawn without blending; at today's resolutions the faint rim of their leaves would show as a black outline */
         m->cutoff = in_konquest && m->blend_from == 2 && m->blend_to == 1 ? 0.35f : 0;
         to_columns(m->world, RwFrameGetLTM(atomic->object.parent));
+        MkObj* on = ridden_by(owners[i]); RpHAnimHierarchy* carries = on ? arena_skeleton(on, 0) : 0;
+        if (carries) { RwMatrix there; RwMatrixMultiply(&there, &carries->pMatrixArray[0], RwFrameGetLTM(on->clumps[0]->object.parent)); to_columns(m->world, &there); }
         if (m->bones && !m->hidden && RpSkinGeometryGetSkin(atomic->geometry)) {
             RpHAnimHierarchy* skeleton = 0;
             find_skeleton(owners[i]->clumps[0]->object.parent, &skeleton);
@@ -1045,6 +1053,11 @@ void arena_update(const float eye[4][4]) {
             for (int k = 0; k < 4; k++) m->bones[0][k][k] = 1;
         }
         if (!m->scenery || owners[i]->light_flags & 0x800) m->lights = own_lights(owners[i], (owners[i]->light_flags & 5) == 4 ? 0 : m->usual_lights);
+        if (!m->scenery && owners[i]->light_flags == 0x400 && painted_thing(owners[i])) {       /* what is left of a burnt kart: the same light from everywhere */
+            static SceneLights even;
+            memset(&even, 0, sizeof even); even.ambient[0] = even.ambient[1] = 0.6f; even.ambient[2] = 0.8f;
+            memcpy(even.fog, scene_lights->fog, sizeof even.fog); even.fog_from = scene_lights->fog_from; even.fog_to = scene_lights->fog_to; m->lights = &even;
+        }
         if (in_might && owners[i]->light_flags == 8) {
             memcpy(struck_lights.fog, scene_lights->fog, sizeof struck_lights.fog); struck_lights.fog_from = scene_lights->fog_from; struck_lights.fog_to = scene_lights->fog_to;
             m->lights = &struck_lights;

@@ -46,7 +46,8 @@ extern RwCamera* Camera;
 extern void preload_screen_data(const char* name, int slot), fade_from_black(int frames, int flag), fade_to_black(int frames, int flag);
 extern void motordriver_load(AnimScript** clips, const void* paces), motordriver_kart(int i, MkObj* figure, AnimPdata* a), motordriver_step(const MotorWorld* w, const Race* r);
 extern void motorsound_load(const char* track), motorsound_step(const MotorWorld* w, const Race* r), motorsound_tune(int which), snd_stop_all(void), setup_sound_banks(int mode), wait_for_sound_banks_to_load(void);
-extern int motorthings_burnt(const Kart* k);
+extern int motorwreck_black(const Kart* k), motorwreck_flies(int kart);
+extern void motorwreck_load(const MotorWorld* w, const Race* r, AnimScript** clips), motorwreck_kart(int i, MkObj* car, const RwMatrix* car_pose, MkObj* driver, AnimPdata* his, const int* his_bones), motorwreck_step(const MotorWorld* w, const Race* r);
 extern void motorthings_load(unsigned char* file, const MotorWorld* w, const Race* r), motorthings_step(const MotorWorld* w, const Race* r);
 extern void motorfx_kart(int i, const MotorKind* kind, int which, MkObj* car, const V3 wheels[2]), motorfx_step(const MotorWorld* w, const Race* r), motorfx_show(int i, const MotorWorld* w, const Race* r, const MotorKind* kind, const RwMatrix* shell);
 
@@ -125,6 +126,7 @@ static int read_track(MotorTrack* t) {
         Ground on = motor_ground(t, 0, part, part, 0, 0, p->at); if (on.face) p->at.y += on.face->plane.n.y * reach_to(on.face, p->at);
     }
     if (getenv("MKD_MOTOR")) printf("motor: %d parts, %d gates, %d dangers, %d laps, line %g %g %g %g, grid %g %g %g\n", t->parts, t->gates, t->dangers, t->laps, t->line.n.x, t->line.n.y, t->line.n.z, t->line.d, g.grid[0].x, g.grid[0].y, g.grid[0].z);
+    if (getenv("MKD_MOTOR_COLUMNS")) { V3 at; if (sscanf(getenv("MKD_MOTOR_COLUMNS"), "%f,%f,%f", &at.x, &at.y, &at.z) == 3) for (int i = 0; i < t->spots; i++) ((MotorSpot*)t->spot)[i].at = at; }       /* for tests: all of the lava rises there */
     return on_grid > 0;
 }
 
@@ -155,8 +157,8 @@ static int read_world(void) {
 /* ---- a kart on the screen ---- */
 enum { WHEEL_FL = 5, WHEEL_FR = 7, WHEEL_BL = 2, WHEEL_BR = 3, SHELL = 8, WATCHES = 9 };      /* the original's numbers of the bones */
 
+static const int figure_bones[] = {0x1000, 0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x100C, 0x100E, 0x100F, 0x1010, 0x1011, 0x1014, 0x1015, 0};
 static void build_kart(int i, int kind) {
-    static const int figure_bones[] = {0x1000, 0x1001, 0x1002, 0x1003, 0x1004, 0x1005, 0x1006, 0x1007, 0x1008, 0x100C, 0x100E, 0x100F, 0x1010, 0x1011, 0x1014, 0x1015, 0};
     Drawn* d = &g.kart[i]; char name[40];
     snprintf(name, sizeof name, "KART_KAR_%s_BIG", names[kind]); d->car = arena_model_from(g.file, name, CAR + i, 1);
     snprintf(name, sizeof name, "KART_DRV_%s_BIG", names[kind]); d->driver = arena_model_from(g.file, name, DRIVER + i, 1);
@@ -202,8 +204,8 @@ static void stand(MkObj* o, const MotorBody* b) {
 /* The original turns these bones by hand too. The shell and what is steered on it are placed in the car's own space, the wheels hang on their axles. */
 static void show_kart(int i) {
     Drawn* d = &g.kart[i]; const Kart* k = &g.race.kart[i]; const MotorKind* kind = g.world.kinds[i];
-    stand(d->driver, &k->driver); stand(d->car, &k->car);
-    int hidden = k->hidden || motorthings_burnt(k); if (d->driver) { if (hidden) hide_obj(d->driver); else unhide_obj(d->driver); } if (d->car) { if (hidden) hide_obj(d->car); else unhide_obj(d->car); }       /* it blinks */
+    stand(d->driver, motorwreck_flies(i) ? &k->car : &k->driver); stand(d->car, &k->car);
+    int hidden = k->hidden || motorwreck_black(k); if (d->driver) { if (hidden) hide_obj(d->driver); else unhide_obj(d->driver); } if (d->car) { if (hidden) hide_obj(d->car); else unhide_obj(d->car); }       /* it blinks */
     if (d->shadow) {
         MotorBody b; memset(&b, 0, sizeof b); b.pos = k->shadow_pos; b.ang = k->shadow_ang;
         obj_set_scale(d->shadow, (Vec*)&k->shadow_size);
@@ -333,7 +335,8 @@ float p_motor_mode(void) {
     if (getenv("MKD_MOTOR_AT")) {      /* for tests: x,y,z,heading */
         V3 at; float to; if (sscanf(getenv("MKD_MOTOR_AT"), "%f,%f,%f,%f", &at.x, &at.y, &at.z, &to) == 4) { motor_place(&g.world, r, 0, at, to); r->kart[0].kind = who[0]; r->kart[0].here = 1; }
     }
-    motor_start(&g.world, r); motorthings_load(g.file, &g.world, r);
+    motor_start(&g.world, r); motorthings_load(g.file, &g.world, r); motorwreck_load(&g.world, r, g.clip);
+    for (int i = 0; i < r->count; i++) motorwreck_kart(i, g.kart[i].car, g.kart[i].bone, g.kart[i].driver, g.kart[i].clip, figure_bones);
     xfer_camera(p_eye, 1);
     for (int i = 0; i < r->count; i++) show_kart(i);
     MkProc* buttons = _create_mkproc_generic_bigstack(0x7101, 0x1F, p_buttons, 0, 0);
@@ -363,7 +366,7 @@ float p_motor_mode(void) {
         MotorSays says = motorhud_step(&g.world, r, shown, heads);
         if (says == HUD_GO) motor_go(&g.world, r);
         if (says == HUD_END) break;
-        for (int i = 0; i < r->count; i++) show_kart(i);
+        motorwreck_step(&g.world, r); for (int i = 0; i < r->count; i++) show_kart(i);
         motorthings_step(&g.world, r); motorfx_step(&g.world, r); show_eye();
         if (getenv("MKD_MOTOR")) for (int i = 0; i < r->said_count; i++) if (r->said[i].what != SAY_SCRAPE && r->said[i].what != SAY_BESIDE) printf("motor %u: %s %d %.2f\n", r->tick, names[r->kart[r->said[i].kart].kind], r->said[i].what, r->said[i].how);
         if (getenv("MKD_MOTOR") && r->tick % 60 == 0) {

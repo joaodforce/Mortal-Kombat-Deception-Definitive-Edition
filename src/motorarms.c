@@ -538,7 +538,7 @@ void motor_drift(const MotorWorld* w, Race* r) {
     }
     for (int i = 0; i < r->count; i++) {
         Kart* k = &r->kart[i]; if (k->does != DOES_TUMBLE && !(k->does == DOES_BURN && k->does_until - r->tick <= 70)) continue;
-        const MotorTumble* t = &w->tumble[k->tumble]; int at = (int)k->tumbled; MotorBody* c = &k->car; if (at >= t->frames) continue;
+        const MotorTumble* t = &w->tumble[k->tumble]; int at = (int)k->tumbled; MotorBody* c = &k->car; if (at >= t->frames || k->does == DOES_BURN && k->tumble == 1 && k->tumbled >= 13) continue;        /* a burning car stays as it lies halfway through the second */
         if (at >= 0) { V3 g = t->goes[at]; motor_axes(c); c->pos.x += g.x * c->right[0] + g.y * c->up[0] + g.z * c->ahead[0]; c->pos.y += g.x * c->right[1] + g.y * c->up[1] + g.z * c->ahead[1]; c->pos.z += g.x * c->right[2] + g.y * c->up[2] + g.z * c->ahead[2]; }
         k->tumbled += 1;
     }

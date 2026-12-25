@@ -1,5 +1,5 @@
 /* What Motor Kombat's drivers take, throw and leave behind, as it is seen: the pickups on the track, each weapon's model, the columns of
-   lava and what is left of whoever stood in one. Where all of it is comes from the race (src/motorarms.c); nothing here changes it. */
+   lava. Where all of it is comes from the race (src/motorarms.c); nothing here changes it. */
 #include "math/mk_math.h"
 #include "rw/rphanim.h"
 #include "rw/rpskin.h"
@@ -27,7 +27,6 @@ static struct {
     Thing pickup[3]; MkObj* lava[MOTOR_COLUMNS];
     Shown shot[SHOWN]; int shots;
     struct { Shown shadows; float apart; } kart[MOTOR_KARTS];
-    MkObj *burnt[MOTOR_KARTS], *burnt_man[MOTOR_KARTS];
     uint32_t dice;
 } s;
 
@@ -49,7 +48,6 @@ static void put_late(Shown* q, V3 pos, V3 ang, V3 size) {
     if (q->old) put(q->t.o, q->pos, q->ang, q->size);
     show(q->t.o, q->old); q->pos = pos; q->ang = ang; q->size = size; q->old = 1;
 }
-int motorthings_burnt(const Kart* k) { return k->does == DOES_BURN || k->burns && (k->does == DOES_FALL || k->does == DOES_SINK); }
 
 /* As the original's models are lit, by its own flags: what lies on the track and what lava is by nothing but the colours painted on it, what
    flies by the track's lamps as well, and what has bones by the karts'. */
@@ -88,7 +86,6 @@ void motorthings_load(unsigned char* file, const MotorWorld* w, const Race* r) {
     for (int i = 0; i < r->count; i++) if (r->kart[i].kind == 6) { s.kart[i].shadows.t = thing("MBSHDW", id++, 0, BY_KARTS); poses(&s.kart[i].shadows.t); }
     if (w->track->lava) { 
         for (int i = 0; i < MOTOR_COLUMNS; i++) { s.lava[i] = load_arena_model("LAVA", id++); show(s.lava[i], 0); }
-        for (int i = 0; i < r->count; i++) { s.burnt[i] = load_arena_model("BURNTKART", id++); s.burnt_man[i] = load_arena_model("BURNTGUY", id++); show(s.burnt[i], 0); show(s.burnt_man[i], 0); }
     }
 }
 
@@ -148,10 +145,6 @@ static void show_shadows(const MotorWorld* w, const Race* r, int i) {
 static void show_lava(const MotorWorld* w, const Race* r) {
     V3 still = { 0, 0, 0 }, one = { 1, 1, 1 };
     for (int i = 0; i < MOTOR_COLUMNS && s.lava[i]; i++) { const MotorColumn* c = &r->column[i]; show(s.lava[i], c->spot >= 0); if (c->spot < 0) continue; V3 p = w->track->spot[c->spot].at; p.y = c->high; put(s.lava[i], p, still, one); }
-    for (int i = 0; i < r->count; i++) {        /* whoever has been in one is black, and so is the car */
-        const Kart* k = &r->kart[i]; int burnt = motorthings_burnt(k); show(s.burnt[i], burnt); show(s.burnt_man[i], burnt); if (!burnt) continue;
-        put(s.burnt[i], k->car.pos, k->car.ang, one); put(s.burnt_man[i], ahead_of(k->car.ahead, k->car.pos, k->speed), k->car.ang, one);
-    }
 }
 
 void motorthings_step(const MotorWorld* w, const Race* r) {

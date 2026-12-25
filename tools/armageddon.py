@@ -125,7 +125,7 @@ def effects(x):                                     # a file of effects, sparks 
             if f in (0x12, 1): continue             # table and name of what comes next, which are known here
             does_what = f & 0xFF
             if does_what in (8, 9):
-                made = (leads[0] & 0x7FFFFFFF); (_, _, row, _, _), its = t.all[made - 1]; title = its[struct.unpack_from('<I', t.cells, 4 * row)[0] - 1] + 1
+                made = (leads[args[0] & 0x7FFFFFFF] & 0x7FFFFFFF); (_, _, row, _, _), its = t.all[made - 1]; title = its[struct.unpack_from('<I', t.cells, 4 * row)[0] - 1] + 1
                 code += call(0x01000012, 0, made) + call(0x01000001, 0, 2) + call(CALLS[does_what], 0, title, *args[2:])
             elif does_what == 1: code += call(CALLS[1], title)
             elif does_what == 0x66: code += call(0x01000001, 0, 2) + call(CALLS[0x66], *args)
@@ -208,6 +208,7 @@ def track(name, parts, shared, sounds):             # -> the two sections of a t
     first, last = TRACK_SOUNDS[name][1:]; tunes = [place[i] for i in (18, 19, 21, 22)]         # the race's, its last lap's, the winner's and the loser's
     things = until(old.rows(find('_powerup_box')), 4); more.append((6, 'MOTOR_PICKUPS', words(*things)))
     if (n := next((n for n in old.number if n.endswith('_lava_tweaker_data')), None)): more += [(6, 'MOTOR_LAVA', words(*old.rows(n))), (6, 'MOTOR_SPOTS', words(*until(old.rows(find('_lava_fissures_node_locators')))))]
+    if about[25] is not None: more.append((6, 'MOTOR_BURSTS', words(*(r[:21] for r in old.rows(about[25])))))     # how a car bursts, and how it does that in what it has fallen into
     if about[26] is not None:                       # where the camera goes by to look at who falls: the points on a way, the ground, two times and what they share, and where its points begin among all
         rails = [(row, [p for v in old.rows(row[5]) for p in v]) for row in until(old.rows(about[26]), 5)]; starts = [sum(len(p) // 3 for _, p in rails[:i]) for i in range(len(rails) + 1)]
         more.append((6, 'MOTOR_RAILS', words([len(rails)], *([*row[:5], starts[i], starts[i + 1] - starts[i]] for i, (row, _) in enumerate(rails)), *(p for _, p in rails))))
@@ -258,7 +259,7 @@ def main():
     number, items = members(karts[0][2]); shown = section(number, [m for m in art(items) if m[0] in (2, 6)], 256)
     number, items = members(karts[45][2]); clips = [(5, n, x) for kind, n, x in items if x]
     rules = [(6, 'RULES', words(old.rows('kart_tweaker_data', True)[0], most=256)), (6, 'KINDS', b''.join(words(old.rows(n, True)[0], most=117) for n in kinds)),
-             (6, 'DRIVERS', words(old.rows('kart_ani_tweaker_data', True)[0][19:31])), (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'WEAPONS', words(*old.rows('kart_weapon_data_table', True), most=28 * 26)), (6, 'LEAP', words(*old.rows('kart_jax_groundpound_grav'))), (6, 'TUMBLES', struct.pack('<3f', *(v / 1024 for v in struct.unpack_from('<3h', clips[53][2], struct.unpack_from('<I', clips[53][2], 68)[0] + 2))) + b''.join(tumble(x) for _, _, x in clips[53:56])), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]
+             (6, 'DRIVER_FIRES', words(*old.rows('kart_ani_fire_weapon_data'))), (6, 'DRIVERS', words(old.rows('kart_ani_tweaker_data', True)[0][19:31])), (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'WEAPONS', words(*old.rows('kart_weapon_data_table', True), most=28 * 26)), (6, 'LEAP', words(*old.rows('kart_jax_groundpound_grav'))), (6, 'TUMBLES', struct.pack('<3f', *(v / 1024 for v in struct.unpack_from('<3h', clips[53][2], struct.unpack_from('<I', clips[53][2], 68)[0] + 2))) + b''.join(tumble(x) for _, _, x in clips[53:56])), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]
     write('motor.ssf', (1, section(1, rules, 256)), (3, section(number, clips, 16)), (1, shown), (1, things), *sections)
     print('Armageddon: Motor Kombat is in')
 
