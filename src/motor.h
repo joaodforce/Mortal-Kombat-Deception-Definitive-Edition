@@ -11,6 +11,7 @@ extern "C" {
 #endif
 
 enum { MOTOR_KARTS = 8, MOTOR_VIEWS = 4, MOTOR_PARTS = 32, MOTOR_WALLS = 4, MOTOR_ROADS = 5, MOTOR_SPECIALS = 0x35 };
+enum { MOTOR_SHOTS = 48, MOTOR_PUDDLES = 18, MOTOR_COLUMNS = 6 };
 enum { TRACK_VOLCANO = 0x2C, TRACK_MOTORTOWN = 0x2E };
 
 /* ---- What a track is made of (tools/armageddon.py writes it) ---- */
@@ -21,10 +22,19 @@ typedef struct MotorFaces { const MotorFace* at; int count; } MotorFaces;
 typedef struct MotorGate { uint32_t head[5]; V3 at, way; float d; V3 on; float d2; uint32_t rest[8]; } MotorGate;     /* one after another along the lap */
 typedef struct MotorBounds { float x0, z0, x1, z1; } MotorBounds;
 typedef struct MotorFall { float weight, jump, bounce; } MotorFall;
+#define FALL_LEAP 4
 typedef struct MotorDanger { int surfaces[4], kind, more; } MotorDanger;
 /* What the track tells whoever comes to a gate, by the numbers of the original's script functions. The first of what is said is mostly which driver it is for, -1 for all. */
-enum { MOTOR_WAYS = 3, TELL_SLOW = 0x1E, TELL_WAY = 0x21, TELL_OTHER_WAY = 0x22, TELL_CAMERA = 0x28 };
+enum { MOTOR_WAYS = 3, TELL_FIRE = 0x0E, TELL_FIRE_LAST = 0x1D, TELL_SLOW = 0x1E, TELL_WAY = 0x21, TELL_OTHER_WAY = 0x22, TELL_CAMERA = 0x28 };
 typedef struct MotorTell { int way, gate, what; union { int i; float f; } a[5]; } MotorTell;
+/* What lies about to be taken: a speed up, the driver's own weapon, or koins. */
+enum { PICK_BOLT, PICK_STAR, PICK_KOIN };
+typedef struct MotorPickup { int kind; float reach, keeps_height; int u0C, bone; V3 at; int worth; } MotorPickup;
+/* Columns of lava that rise out of the lake, one after another at places of a list. Times are in ticks but for the waits, which are in seconds. */
+typedef struct MotorSpot { int id; V3 at; int u10; } MotorSpot;
+typedef struct MotorLava { float from, reach, rise, sink, warns, rises, stands, sinks, ends, first_wait, wait, wait_more; int step; float u34[23]; int hums_every; float loud[14], u_cc, u_d0, rumble, rumble_more; } MotorLava;
+/* Where the camera goes by to film somebody who falls into the ground of this kind: first towards the nearest place on the first stretch of points, then on to the next one. In steps: how long either takes, and how much of that they share. */
+typedef struct MotorRail { int stretches, ground, time1, time2, both, first, count; } MotorRail;
 typedef struct MotorTrack {
     int id, parts, gates, dangers, laps;         /* how many laps make a race, 0 where there are none */
     MotorBounds bounds[MOTOR_PARTS];
@@ -32,6 +42,9 @@ typedef struct MotorTrack {
     const MotorGate *gate, *way[MOTOR_WAYS];        /* the gates; and the computer's drivers have three ways through them to choose from */
     const MotorDanger* danger;
     const MotorTell* tell; int tells;
+    const MotorPickup* pickup; int pickups;
+    const MotorLava* lava; const MotorSpot* spot; int spots;
+    const MotorRail* rail; int rails; const V3* rail_at;
     MotorFall fall[4];
     MotorPlane line;            /* start and finish */
 } MotorTrack;
@@ -53,11 +66,24 @@ typedef struct MotorKind {      /* one of the ten drivers with his kart */
         rammed_side, rammed_push, wall_push_hit, spin, pushed_tilt, pushed_tilt_up, pushed_tilt_down, u1C8, u1CC, u1D0;
 } MotorKind;
 
+/* The weapons. Each driver's own is number 17 and his kind; those before are what they leave behind them. */
+enum { WEAPON_SHIELD = 1, WEAPON_BOOST, WEAPON_BLADE_BACK = 12, WEAPON_PUDDLE, WEAPON_BLAST, WEAPON_QUAKE, WEAPON_PULL, WEAPON_BLADE, WEAPON_VOMIT, WEAPON_GOO, WEAPON_BOMB, WEAPON_LEAP, WEAPON_FANS, WEAPON_SHADOWS, WEAPON_LIGHTNING, WEAPON_SPEAR, WEAPON_ICE, MOTOR_WEAPONS };
+enum { STAYS, FLIES, POURS };
+typedef struct MotorWeapon {
+    int number, type, sound, clip, model; float scale; int flags, effect[2], text; float text_time; int kill_text; float kill_time; int u34; float life, reach, hurts, pause, more, pace, turn; int times, each, every, does, u64;
+} MotorWeapon;
+/* What it does to whoever is hit. */
+enum { HIT_AGAIN, HIT_SPIN = 2, HIT_BLADE = 11, HIT_VOMIT, HIT_PUDDLE, HIT_BLAST, HIT_SHOCK, HIT_SPEAR, HIT_ICE, HIT_FANS };
+/* How a car tumbles through the air when it is blown up: three pieces, one after another, and how far it goes with each frame, along its own sides, up and ahead. */
+enum { MOTOR_TUMBLES = 3 };
+typedef struct MotorTumble { int frames; const V3* goes; } MotorTumble;
+
 /* ---- The race ---- */
-enum { PAD_GAS = 1, PAD_BRAKE = 2, PAD_SLIDE = 4, PAD_RAM_LEFT = 8, PAD_RAM_RIGHT = 16, PAD_LOOK_BACK = 32, PAD_FIRE = 64, PAD_FIRE_BACK = 128 };
+enum { PAD_GAS = 1, PAD_BRAKE = 2, PAD_SLIDE = 4, PAD_RAM_LEFT = 8, PAD_RAM_RIGHT = 16, PAD_LOOK_BACK = 32, PAD_FIRE = 64 };
 typedef struct MotorPad { float steer; uint32_t held; } MotorPad;
 
-typedef enum { DOES_DRIVE, DOES_FALL, DOES_SINK, DOES_SLIDE } MotorDoes;        /* slides: somebody has pushed it away */
+typedef enum { DOES_DRIVE, DOES_FALL, DOES_SINK, DOES_SLIDE, DOES_SPIN, DOES_WADE, DOES_TUMBLE, DOES_SHOCK, DOES_BURN } MotorDoes;
+/* slides: somebody has pushed it away; spins, or is frozen; wades through what somebody has thrown up; tumbles through the air; lightning has struck; stands in a column of lava */
 
 /* A thing that stands in the world: where it is, how it is turned, and the axes that follow from that. */
 typedef struct MotorBody { V3 pos, vel, ang, size; float right[3], up[3], ahead[3], ground, weight; } MotorBody;
@@ -77,6 +103,7 @@ typedef struct Kart {
     uint8_t shake_x_back;       /*@9:5*/
     uint8_t shake_z_back;       /*@9:6*/
     uint8_t in_danger;          /*@A:2*/
+    uint8_t half_shield;        /*@A:6*/        /* the next shield lasts half as long */
     uint8_t looks_back;         /*@A:7*/
     uint8_t wrong_way;          /*@B:1*/
     uint8_t no_wall;            /*@C:0*/
@@ -95,11 +122,21 @@ typedef struct Kart {
     uint8_t spin_a;             /*@10:2*/
     uint8_t blown_up;           /*@10:3*/
     uint8_t spin_b;             /*@10:4*/
+    uint8_t wades, wades_left;  /*@11:5 11:6*/
+    uint8_t shocked, jolts_down, jolts_left;    /*@11:2 11:3 11:4*/
+    uint8_t burns;              /*@12:1*/
+    uint8_t burns_left;         /*@12:6*/       /* the side the camera goes to look */
     uint8_t line_crossed;       /*@14:6*/
+    uint8_t wants_to_fire;      /*@15:1*/
+    uint8_t armed;              /* has its own weapon ready */
+    uint8_t stops_boost;        /*@18:0*/
     uint8_t shielded;           /*@18:1*/       /* for a moment nobody can harm it */
     uint8_t boosting;           /*@18:2*/
     uint8_t levels_camera;      /*@18:3*/
-    uint8_t carried;            /*@18:5*/
+    uint8_t vomits;             /* the driver may still be sitting down again */
+    uint8_t carried;            /*@18:5*/       /* leaps */
+    uint8_t fans;               /*@18:6*/
+    uint8_t strikes;            /*@18:7*/       /* something of its own does harm all around */
     uint8_t no_steer;           /*@19:0*/
     int kind;                   /*@1C*/
     int index;                  /*@20*/
@@ -128,8 +165,11 @@ typedef struct Kart {
     uint32_t lap_start, lap_best;       /*@C8 CC*/
     int place;                  /*@14C*/
     uint32_t wrong_way_at;      /*@158*/
+    uint32_t fire_from, star_from, bolt_from;   /*@188 1A0 1A4*/        /* not before then again */
+    int last_koin;              /*@1A8*/
+    int koins;
     float boost_more, boost_gain;       /*@1AC 1B0*/
-    int fall;                   /* which of the track's four ways of falling; -1: none yet */
+    int fall;                   /* which of the track's four ways of falling; FALL_LEAP: a leap's; -1: none yet */
     float speed;                /*@270*/
     float wait;                 /*@274*/
     float push_side;            /*@278*/
@@ -183,17 +223,38 @@ typedef struct Kart {
     float stick;                /* what its driver does with it */
     float turn;                 /* what the last step turned */
     float tilts; int tilting;   /* 1 up, 2 down again */
-    int blinks; uint32_t blink_until; uint8_t hidden;       /* as long as it is shielded */
+    uint8_t hidden;             /* blinks, as long as it is shielded */
+    uint8_t pressed;            /* the button to fire, in the last step */
+    int tumble; float tumbled;  /* which piece, and how far into it; -1 when it begins with the next step */
     uint8_t retires;            /* the race is over for it as soon as it stands again */
     V3 was;                     /* where the step began */
     MotorBody body, driver, car;     /* where the kart is; the figure on it; and the car with its wheels */
     V3 shadow_pos, shadow_ang, shadow_size;
 } Kart;
 
-typedef struct MotorEye { int kart, was_back; V3 pos, ang; float right[3], up[3], ahead[3], seen_x, seen_y; int shake_on, shake_now, shake_left, shake_every, shake_wait; V3 shake; } MotorEye;
+/* own: where it stands and looks from the kart, as the game's table has it until something moves it; follows: how much of the way it goes in a step, 1: all; far: the greater the wider it sees */
+typedef struct MotorFilm { int rail, left1, left2, both, stretch; float step1, step2, done1, done2; V3 from, to, next, at; } MotorFilm;      /* rail: which one it goes by, 1 the first; 0: it is behind the kart as always */
+typedef struct MotorEye { MotorFilm film; int kart, was_back; float own[6], follows, far; V3 pos, ang; float right[3], up[3], ahead[3], seen_x, seen_y; int shake_on, shake_now, shake_left, shake_every, shake_wait; V3 shake; } MotorEye;
 
-enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE, SAY_WALL };
+enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE, SAY_WALL,
+    SAY_PICK, SAY_FIRE, SAY_HIT, SAY_BURST, SAY_BOUNCE, SAY_LANDS, SAY_RETURNS, SAY_ENDS, SAY_WARNS, SAY_ERUPTS, SAY_RUMBLE };
 typedef struct MotorSaid { uint8_t kart, what, other; float how; } MotorSaid;
+
+/* Something that is under way: a thing that flies, one that does harm where it is, a shield or a speed up. They stand in the order they were made in. */
+typedef struct MotorShot {
+    int number, serial, owner, target;          /* number 0: gone; target -1: none */
+    uint8_t hit, spent, falling, flying, homing, returning, ending, pulls, aimed;
+    uint32_t until, next;
+    float radius;
+    int part, part_next, wall_list, wall_at, road_list, road_at;
+    V3 way, ang;                /* where it flies; and how it is turned */
+    float pace, high, ground, cone, range, most_turn, grows, size, far, quick;
+    int gate, times, count, phase, alpha;
+    V3 shadow_ang;
+    MotorBody frame, model;     /* where it is, and what is seen of it */
+} MotorShot;
+typedef struct MotorPuddle { V3 at, to; float size, most; } MotorPuddle;        /* of what a driver throws up, from where he did */
+typedef struct MotorColumn { int spot; float timer, high; } MotorColumn;        /* spot -1: none now */
 
 typedef struct Race {
     uint32_t tick, seed;
@@ -206,11 +267,15 @@ typedef struct Race {
     MotorPad pad[MOTOR_KARTS];
     Kart kart[MOTOR_KARTS];
     MotorEye eye[MOTOR_VIEWS];
+    MotorShot shot[MOTOR_SHOTS]; int shots, serial, speared;
+    MotorPuddle puddle[MOTOR_KARTS][MOTOR_PUDDLES];
+    float picks_turn, picks_high, picks_step;   /* the pickups go round and up and down */
+    MotorColumn column[MOTOR_COLUMNS]; int next_spot; uint32_t rumbles_at;
     MotorSaid said[64]; int said_count;         /* since the last step: for sounds and sparks */
 } Race;
 
 /* What never changes while a race runs. */
-typedef struct MotorWorld { const MotorTrack* track; const MotorRules* rules; const MotorKind* kinds[MOTOR_KARTS]; const MotorRev *rev_up, *rev_down; const float* camera; } MotorWorld;
+typedef struct MotorWorld { const MotorTrack* track; const MotorRules* rules; const MotorKind* kinds[MOTOR_KARTS]; const MotorRev *rev_up, *rev_down; const float* camera; const MotorWeapon* weapons; const float* leap; MotorTumble tumble[MOTOR_TUMBLES]; float tumble_from[3]; } MotorWorld;
 
 void motor_place(const MotorWorld* w, Race* race, int kart, V3 at, float heading);     /* on the grid */
 void motor_step(const MotorWorld* w, Race* race);
@@ -218,7 +283,8 @@ void motor_go(const MotorWorld* w, Race* race);                                 
 void motor_drive(const MotorWorld* w, Race* race, Kart* k);                            /* one kart's own part of a step: a player's, */
 void motor_think(const MotorWorld* w, Race* race, Kart* k);                            /* or the computer's */
 void motor_meet(const MotorWorld* w, Race* race);                                      /* who is where, and who bumps into whom */
-void motor_after(const MotorWorld* w, Race* race, Kart* k);
+void motor_tumbles(MotorWorld* w, const void* from);
+void motor_start(const MotorWorld* w, Race* race);                                      /* once all are on the grid */
 void motor_look(const MotorWorld* w, Race* race, MotorEye* eye);
 void motor_axes(MotorBody* b);
 extern float motor_sin(float a), motor_cos(float a), motor_atan(float y, float x);

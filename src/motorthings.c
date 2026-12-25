@@ -1,0 +1,148 @@
+/* What Motor Kombat's drivers take, throw and leave behind, as it is seen: the pickups on the track, each weapon's model, the columns of
+   lava and what is left of whoever stood in one. Where all of it is comes from the race (src/motorarms.c); nothing here changes it. */
+#include "math/mk_math.h"
+#include "rw/rphanim.h"
+#include "rw/rpskin.h"
+#include "runtime/mk_obj.h"
+#include "motor.h"
+#include "motorgame.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+extern MkObj* arena_model_from(unsigned char* file, const char* name, int type, int fighters_lamps);
+extern MkObj* load_arena_model(const char* name, int type);
+extern void arena_pose(MkObj* object, const RwMatrix* bones);
+extern RpHAnimHierarchy* arena_skeleton(MkObj* object, RpSkin** skin);
+
+enum { THING = 0x7340, BONES = 32, SHOWN = 24 };
+#define RULE(o) (w->rules->u218[((o) - 0x218) / 4])
+
+/* A model of which one bone or many are placed by hand. Bones that nothing is said of are out of sight. */
+typedef struct Thing { MkObj* o; int bones, tag[BONES]; RwMatrix bone[BONES]; } Thing;
+typedef struct Shown { Thing t; int number, serial, part; } Shown;       /* part: 0 the thing itself, 1 what goes with it: the spear's rope, the bomb's shadow, the ring around the lightning */
+static struct {
+    unsigned char* file;
+    Thing pickup[3]; MkObj* lava[MOTOR_COLUMNS];
+    Shown shot[SHOWN]; int shots;
+    struct { Thing shadows; float apart; } kart[MOTOR_KARTS];
+    MkObj *burnt[MOTOR_KARTS], *burnt_man[MOTOR_KARTS];
+    uint32_t dice;
+} s;
+
+static unsigned int chance(unsigned int of) { s.dice = s.dice * 1103515245u + 12345u; return (s.dice >> 16) % of; }
+static void nowhere(RwMatrix* m) { memset(m, 0, sizeof *m); m->pos.y = -10000; }
+static void at(RwMatrix* m, V3 pos, V3 ang, float size) {
+    memset(m, 0, sizeof *m); YXZ_angles_to_MKMATRIX((const Vec*)&ang, m);
+    float* f[3] = { &m->right.x, &m->up.x, &m->at.x }; for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) f[i][k] *= size;
+    m->pos.x = pos.x; m->pos.y = pos.y; m->pos.z = pos.z;
+}
+static void put(MkObj* o, V3 pos, V3 ang, V3 size) {
+    if (!o) return;
+    memcpy(&o->pos.value, &pos, 12); memcpy(&o->ang, &ang, 12); obj_set_scale(o, (Vec*)&size);
+    o->flags.transform_dirty = 1; o->flags.bit08_7 = 1; update_mkobj(o);
+}
+int motorthings_burnt(const Kart* k) { return k->does == DOES_BURN || k->burns && (k->does == DOES_FALL || k->does == DOES_SINK); }
+static void show(MkObj* o, int on) { if (o) { if (on) unhide_obj(o); else hide_obj(o); } }
+
+static Thing thing(const char* name, int id, int from_track) {
+    Thing t = { from_track ? load_arena_model(name, id) : arena_model_from(s.file, name, id, 0) };
+    if (!t.o) return t;
+    RpSkin* skin = 0; RpHAnimHierarchy* h = arena_skeleton(t.o, &skin);
+    t.bones = h && skin ? h->numNodes < BONES ? h->numNodes : BONES : 0;
+    if (getenv("MKD_MOTOR")) { printf("motor: %s has %d bones:", name, t.bones); for (int i = 0; i < t.bones; i++) printf(" %x", h->pNodeInfo[i].nodeID); printf("\n"); }
+    for (int i = 0; i < t.bones; i++) t.tag[i] = h->pNodeInfo[i].nodeID & 0xFFF;
+    obj_create_sobjs(t.o); t.o->light_flags = 0;       /* its painted colours are its light */
+    if (getenv("MKD_MOTOR")) for (MkPtr* p = first_mkptr(&t.o->sobj_list); p; p = next_mkptr(p)) { MkSobj* b = (MkSobj*)p->hdr; printf("motor: %s part %x, %d corners, flags %x\n", name, b->id_flags, b->atomic->geometry->numVertices, b->atomic->geometry->flags); }
+    return t;
+}
+/* The bones are numbered from 1, in whatever order they lie. */
+static RwMatrix* bone(Thing* t, int number) { static RwMatrix none; for (int i = 0; i < t->bones; i++) if (t->tag[i] == number) return &t->bone[i]; return &none; }
+static void poses(Thing* t) { for (int i = 0; i < BONES; i++) nowhere(&t->bone[i]); if (t->o && t->bones) { arena_pose(t->o, t->bone); V3 zero = { 0, 0, 0 }, one = { 1, 1, 1 }; put(t->o, zero, zero, one); } }
+
+void motorthings_load(unsigned char* file, const MotorWorld* w, const Race* r) {
+    static const char* const lies[3] = { "RBOLT", "RSTAR", "RKOIN" };
+    static const struct { int number, part, most; const char* name; } models[] = { { WEAPON_BLADE, 0, 2, "BBLADE" }, { WEAPON_BLADE_BACK, 0, 2, "BBLADE" }, { WEAPON_PUDDLE, 0, 2, "GRNGOO" }, { WEAPON_VOMIT, 0, 1, "VOMITP" },
+        { WEAPON_BOMB, 0, 1, "CBOMB" }, { WEAPON_BOMB, 1, 1, "CBSHDW" }, { WEAPON_FANS, 0, 1, "KSHIELD" }, { WEAPON_LIGHTNING, 0, 1, "ESHIELD" }, { WEAPON_LIGHTNING, 1, 1, "ERING" },
+        { WEAPON_SPEAR, 0, 1, "SPEAR" }, { WEAPON_SPEAR, 1, 1, "SROPE" }, { WEAPON_PULL, 0, 1, "SPEAR" }, { WEAPON_PULL, 1, 1, "SROPE" }, { WEAPON_ICE, 0, 2, "ICEBALL" } };
+    static const int whose[] = { 0, 0, 3, 1, 2, 2, 5, 7, 7, 8, 8, 8, 8, 9 };
+    memset(&s, 0, sizeof s); s.file = file; s.dice = 0x4B415254; int id = THING;
+    for (int i = 0; i < 3; i++) { s.pickup[i] = thing(lies[i], id++, 0); poses(&s.pickup[i]); }
+    for (size_t m = 0; m < sizeof models / sizeof *models; m++) for (int i = 0; i < r->count; i++) if (r->kart[i].kind == whose[m]) for (int n = 0; n < models[m].most && s.shots < SHOWN; n++) {
+        Shown* q = &s.shot[s.shots++]; q->t = thing(models[m].name, id++, 0); q->number = models[m].number; q->part = models[m].part; show(q->t.o, 0);
+        if (models[m].number == WEAPON_VOMIT) poses(&q->t);
+    }
+    for (int i = 0; i < r->count; i++) if (r->kart[i].kind == 6) { s.kart[i].shadows = thing("MBSHDW", id++, 0); poses(&s.kart[i].shadows); }
+    if (w->track->lava) { 
+        for (int i = 0; i < MOTOR_COLUMNS; i++) { s.lava[i] = load_arena_model("LAVA", id++); show(s.lava[i], 0); }
+        for (int i = 0; i < r->count; i++) { s.burnt[i] = load_arena_model("BURNTKART", id++); s.burnt_man[i] = load_arena_model("BURNTGUY", id++); show(s.burnt[i], 0); show(s.burnt_man[i], 0); }
+    }
+}
+
+static void show_pickups(const MotorWorld* w, const Race* r) {
+    int n[3] = { 0, 0, 0 };
+    for (int i = 0; i < w->track->pickups; i++) {
+        const MotorPickup* p = &w->track->pickup[i]; Thing* t = &s.pickup[p->kind]; ++n[p->kind];
+        V3 to = p->at, ang = { 0, r->picks_turn, 0 }; to.y += r->picks_high; at(bone(t, n[p->kind]), to, ang, 1);
+    }
+}
+
+/* The model for a shot: the one it had before, or the next free one. */
+static Shown* shown_for(const MotorShot* m, int part) {
+    Shown* free = 0;
+    for (int i = 0; i < s.shots; i++) { Shown* q = &s.shot[i]; if (q->number != m->number || q->part != part) continue; if (q->serial == m->serial) return q; if (!q->serial && !free) free = q; }
+    if (free) free->serial = m->serial;
+    return free;
+}
+static V3 ahead_of(const float* a, V3 p, float by) { return (V3){ p.x + a[0] * by, p.y + a[1] * by, p.z + a[2] * by }; }
+static void show_rope(const MotorWorld* w, const Race* r, const MotorShot* m, const Shown* q) {
+    const Kart* k = &r->kart[m->owner]; V3 from = ahead_of(k->body.ahead, k->car.pos, k->speed + k->push + (m->returning ? 1 : 0)), to = ahead_of(m->model.ahead, m->model.pos, -RULE(0x324)), v = { to.x - from.x, to.y - from.y, to.z - from.z };
+    float flat = sqrtf(v.x * v.x + v.z * v.z); V3 ang = { -atan2f(v.y, flat), atan2f(v.x, v.z), 0 }, size = { 1, 1, RULE(0x320) * flat }; put(q->t.o, from, ang, size);
+}
+static void show_shots(const MotorWorld* w, const Race* r) {
+    for (int i = 0; i < s.shots; i++) { int there = 0; for (int j = 0; j < r->shots; j++) there |= r->shot[j].serial == s.shot[i].serial && r->shot[j].number == s.shot[i].number; if (!there) s.shot[i].serial = 0; }
+    for (int j = 0; j < r->shots; j++) {
+        const MotorShot* m = &r->shot[j]; const MotorWeapon* x = &w->weapons[m->number]; Shown *q = shown_for(m, 0), *with = shown_for(m, 1); if (!q) continue;
+        V3 size = { m->model.size.x * x->scale, m->model.size.y * x->scale, m->model.size.z * x->scale }, one = { 1, 1, 1 }, still = { 0, 0, 0 };
+        switch (m->number) {
+        case WEAPON_VOMIT: {
+            const MotorPuddle* p = r->puddle[m->owner]; put(q->t.o, m->model.pos, still, one);
+            for (int k = 0; k < MOTOR_PUDDLES; k++) if (k < m->count && p[k].size > 0) at(bone(&q->t, k + 1), p[k].at, still, p[k].size); else nowhere(bone(&q->t, k + 1));
+            break; }
+        case WEAPON_FANS: case WEAPON_LIGHTNING:
+            put(q->t.o, m->model.pos, m->model.ang, size);
+            if (with) put(with->t.o, m->model.pos, m->model.ang, one);
+            break;
+        default:
+            put(q->t.o, m->model.pos, m->model.ang, size);
+            if (with && m->number == WEAPON_BOMB) put(with->t.o, (V3){ m->model.pos.x, m->ground, m->model.pos.z }, m->shadow_ang, one); else if (with) show_rope(w, r, m, with);
+        }
+        if (m->number == WEAPON_PUDDLE) obj_for_all_atomics_set_material_alpha(q->t.o, m->alpha);
+    }
+    for (int i = 0; i < s.shots; i++) show(s.shot[i].t.o, s.shot[i].serial != 0);
+}
+
+/* Mileena's shadow karts come out of her own, one behind the other, and go back into it. */
+static void show_shadows(const MotorWorld* w, const Race* r, int i) {
+    const Kart* k = &r->kart[i]; Thing* t = &s.kart[i].shadows; float* apart = &s.kart[i].apart; if (!t->o) return;
+    int on = 0, back = 0; for (int j = 0; j < r->shots; j++) if (r->shot[j].number == WEAPON_SHADOWS && r->shot[j].owner == i) { on = 1; back = r->shot[j].ending; }
+    if (!on || k->does) *apart = 0; else if (!back) *apart = fminf(*apart + RULE(0x2E8), RULE(0x2E4)); else *apart = *apart + RULE(0x2EC);
+    show(t->o, on && *apart > 0 && !k->does); if (!on) return;
+    put(t->o, k->car.pos, k->body.ang, (V3){ 1, 1, 1 });
+    for (int b = 0; b < 4; b++) at(b ? bone(t, b) : &t->bone[0], (V3){ 0, 0, -*apart * (float)b }, (V3){ 0, 0, 0 }, 1);
+}
+
+static void show_lava(const MotorWorld* w, const Race* r) {
+    V3 still = { 0, 0, 0 }, one = { 1, 1, 1 };
+    for (int i = 0; i < MOTOR_COLUMNS && s.lava[i]; i++) { const MotorColumn* c = &r->column[i]; show(s.lava[i], c->spot >= 0); if (c->spot < 0) continue; V3 p = w->track->spot[c->spot].at; p.y = c->high; put(s.lava[i], p, still, one); }
+    for (int i = 0; i < r->count; i++) {        /* whoever has been in one is black, and so is the car */
+        const Kart* k = &r->kart[i]; int burnt = motorthings_burnt(k); show(s.burnt[i], burnt); show(s.burnt_man[i], burnt); if (!burnt) continue;
+        put(s.burnt[i], k->car.pos, k->car.ang, one); put(s.burnt_man[i], ahead_of(k->car.ahead, k->car.pos, k->speed), k->car.ang, one);
+    }
+}
+
+void motorthings_step(const MotorWorld* w, const Race* r) {
+    show_pickups(w, r); show_shots(w, r); show_lava(w, r);
+    for (int i = 0; i < r->count; i++) show_shadows(w, r, i);
+}

@@ -248,7 +248,9 @@ static RpAtomic* add_atomic(RpAtomic* atomic, void* none) {
     return atomic;
 }
 
-/* Boned models with their light painted on them, such as Deadly Alliance's tornado, are drawn like the scenery around them. */
+static int racing;             /* it is one of Motor Kombat's tracks: their painted colours have 255 as full strength */
+/* Boned models with their light painted on them, such as Deadly Alliance's tornado and what lies on Motor Kombat's tracks, are drawn like the scenery around them. */
+static int painted_thing(const MkObj* o) { return o->oid == 0x3039 || (racing && o->oid >= 0x7340 && o->oid < 0x7400); }
 static void pose_painted(SceneModel* m) {
     NativeMesh* mesh = m->mesh;
     if (mesh->rest == 0) { mesh->rest = malloc(mesh->vertex_count * sizeof *mesh->rest); memcpy(mesh->rest, mesh->vertices, mesh->vertex_count * sizeof *mesh->rest); }
@@ -333,7 +335,6 @@ static void turn_with_camera(float* to, const float* angles) {
 static SceneLights sky_lights;       /* what reaches Konquest's sky */
 int painted_ground;             /* there too: the lamps are for the fighters, the ground has its light painted on. The game's own flags come back each round */
 int sky_in_haze;                /* stages.c: the Dragonfly's sky fades into the fog */
-static int racing;             /* it is one of Motor Kombat's tracks: their painted colours have 255 as full strength */
 static int deadly;             /* the arena is one of Deadly Alliance's: its skies, hills and trees are marked as not to be lit */
 static int follows(const Light* l) { return l->callback == 1 /* tools/deadly_alliance.py cannot know the number */ || l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light; }
 static void lamp_direction(float d[3], const float* angles) {
@@ -391,12 +392,12 @@ MkObj* arena_model_from(unsigned char* file, const char* name, int type, int fig
 }
 
 /* Bones that a mode of ours turns by itself, without the game's animation: the wheels of a kart. One matrix for each, in the model's own space. */
-static struct { MkObj* object; const RwMatrix* bones; } posed[16];
+static struct { MkObj* object; const RwMatrix* bones; } posed[64];
 void arena_pose(MkObj* object, const RwMatrix* bones) {
-    for (int i = 0; i < 16; i++) if (posed[i].object == object || posed[i].object == 0) { posed[i].object = object; posed[i].bones = bones; return; }
+    for (int i = 0; i < 64; i++) if (posed[i].object == object || posed[i].object == 0) { posed[i].object = object; posed[i].bones = bones; return; }
 }
 static const RwMatrix* pose_of(const MkObj* object) {
-    for (int i = 0; i < 16 && posed[i].object; i++) if (posed[i].object == object) return posed[i].bones;
+    for (int i = 0; i < 64 && posed[i].object; i++) if (posed[i].object == object) return posed[i].bones;
     return 0;
 }
 RpHAnimHierarchy* arena_skeleton(MkObj* object, RpSkin** skin) {
@@ -1026,7 +1027,7 @@ void arena_update(const float eye[4][4]) {
                 RwMatrixMultiply(&bone, &RpSkinGeometryGetSkin(atomic->geometry)->skinToBoneMatrices[b], &skeleton->pMatrixArray[b]);
                 to_columns(m->bones[b], &bone);
             }
-            if (owners[i]->oid == 0x3039 && owners[i]->light_flags == 0 && atomic->geometry->flags & 8) pose_painted(m);
+            if (painted_thing(owners[i]) && owners[i]->light_flags == 0 && atomic->geometry->flags & 8) pose_painted(m);
         }
         if (m->scenery && owners[i]->oid == 0xC01D && mode_of_play == 9) {     /* the power squares: the fighters' lamps too, but the board shows through their pictures */
             static SceneLights lent;
@@ -1045,10 +1046,10 @@ void arena_update(const float eye[4][4]) {
         if (in_konquest && m->sky) m->lights = &sky_lights;      /* its own light, by the time of day */
         int unlit = owners[i]->light_flags == 0 || (painted_ground && owners[i] == g_game_info.bgnd_obj);
         m->glowed_on = !unlit && (owners[i]->light_flags & 0x1000) != 0;
-        if (unlit && atomic->geometry->flags & 8 && (owners[i]->oid == 0x3039 || !RpSkinGeometryGetSkin(atomic->geometry))) {
+        if (unlit && atomic->geometry->flags & 8 && (painted_thing(owners[i]) || !RpSkinGeometryGetSkin(atomic->geometry))) {
             static SceneLights none;        /* no lamp reaches it: only the colours painted on it, such as the ice ball's */
             static SceneLights hazy;        /* the arena's own parts still fade into its fog */
-            int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F || owners[i]->oid == 0x3039 || in_might;
+            int part = owners[i]->oid == 0x1004 || owners[i]->oid == 0x201F || painted_thing(owners[i]) || in_might;
             memcpy(hazy.fog, scene_lights->fog, sizeof hazy.fog); hazy.fog_from = scene_lights->fog_from; hazy.fog_to = scene_lights->fog_to;
             m->scenery = 1; m->lights = part ? &hazy : &none;
         }
