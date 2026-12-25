@@ -93,6 +93,8 @@ static OUTLIVES int together;       /* two computers play this */
 static float shape_now(void) { return together ? 16 / 9.0f : wide; }
 float flow_shape(void) { return wide_screen && !together ? 0 : (float)screen_width / screen_height; }
 int menu_running(void) { return !only_fights && !in_3d; }
+/* 1: where one picks a driver for Motor Kombat, 2: the race. */
+int motor_running(void) { return running == p_motor_select ? 1 : running == p_motor_mode ? 2 : 0; }
 static int might_running(void) { return running == p_might_mode || running == p_sight_mode || running == p_motor_mode; }
 int flow_place(void) {
     return running == p_attract_mode ? PLACE_TITLE : running == p_krypt_mode ? PLACE_KRYPT : running == p_mk_chess || running == p_mk_chess_continue ? PLACE_CHESS
@@ -336,6 +338,7 @@ void flow_start(int with) {
 extern int ok_to_join_in(void), pause_player;
 int flow_second(void) {
     const PlyrInfo* two = &g_game_info.players[1];
+    if (!together && motor_second() >= 0) return motor_second();
     if (together || might_running() || g_game_info.feature_flags.powerbars_locked) return SECOND_NONE;
     if (two->player_state == 1 || two->player_state == 2) return g_game_info.pads[1].player ? SECOND_HERE : SECOND_WAITS;
     if (two->player_state == 0 && flow_place() == PLACE_FIGHT && !fight_paused() && ok_to_join_in()) return SECOND_MAY;

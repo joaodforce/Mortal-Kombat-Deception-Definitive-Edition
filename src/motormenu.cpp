@@ -21,9 +21,17 @@ extern "C" {
 #include "platform/main_jump.h"
 #include "game/game_info.h"
 #include "game/plyr.h"
+#include "game/controller.h"
 #include "game/settings.h"
 #include "files.h"
 #include "motormenu.h"
+#include "input.h"
+#include "runtime/fonts.h"
+#include "scene.h"
+extern int motor_running(void), motor_asks_track(void), screen_width, screen_height, exec_tick_ctr;
+PfxFontSlot* motor_font(int which);       /* screens.cpp: 0 small, 1 the names', 2 the players' */
+void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
+GcPadSlot* fight_pad(int which);          /* fight.c */
 extern int target_game_mode;
 void load_screen(const char* name, int slot, MkHdr* share, int unload), snd_stop_all(void);
 void turn_camera_on(void), turn_controllers_on(void), turn_controllers_off(void), push_game_state(int), fade_to_black(int, int), fade_from_black(int, int);
@@ -36,10 +44,10 @@ char* getenv(const char*);
 #include <string.h>
 extern ScreenMgr screen_manager;
 
-enum { DRIVERS = 10, TRACKS_HERE = 5, PLAYERS = 2, PICTURES = 8, SLOT = 0x90046, KARTS = 0x90047, BAR = 960 };      /* the last: how long the movement of the bar is that fills up */
+enum { DRIVERS = 10, TRACKS_HERE = 5, PLAYERS = 2, SEATS = 4, PICTURES = 8, SLOT = 0x90046, KARTS = 0x90047, BAR = 960 };      /* the last: how long the movement of the bar is that fills up */
 enum { GONE = 0, PICKS = 1, READY = 2 };                       /* a player's state here */
 enum { IDLE = 0x18, ALL_READY = 2, BACK = 4 };                  /* what the screens' own words for a mode say */
-enum { S_READY = 0x12534, S_UNREADY = 0x12536, S_STARTS = 0x12539, S_OPENS = 0x1253B };
+enum { S_READY = 0x12534, S_UNREADY = 0x12536, S_STARTS = 0x12539, S_OPENS = 0x1253B, S_TURNS = 0x12535 };
 
 /* ---- the file, as the game's own table of files has it ---- */
 enum { SCREENS = 6 };          /* the select screen, and what is shown while each track is read */
@@ -77,29 +85,107 @@ static const char* const track_names[TRACKS_HERE] = {"Lin Kuei Raceway", "Outwor
 static const char* const track_pictures[TRACKS_HERE] = {"ICON_ICETRACK", "ICON_LAVATRACK", "ICON_JUNGLETRACK", "ICON_DESERTTRACK", "ICON_TRACK5TRACK"};
 
 static struct {
-    int track, driver[PLAYERS], next;                           /* next: the one a player who joins gets */
+    int track, driver[SEATS], next;                            /* next: the one a player who joins gets */
     unsigned int taken;
     const unsigned int* sound;                                  /* the screen's own numbers for its sounds */
     int by[2];                                                  /* who drive by meanwhile */
     int read;                                                   /* how much of the track, of a hundred */
-    int says[PLAYERS], told, wait, called;                      /* drivers still to be called, how many were, for how long none other is, and whose name comes after his engine */
+    int lit, turned;                                            /* whether our own part of the screen is up, and since which tick */
+    int more[SEATS];                                            /* the state of the third and the fourth, for whom the screen itself has no place */
+    int says[SEATS], told, wait, called;                      /* drivers still to be called, how many were, for how long none other is, and whose name comes after his engine */
 } m;
 
-static int state(int player) { return g_game_info.players[player].player_state; }
+static int state(int player) { return player < PLAYERS ? g_game_info.players[player].player_state : m.more[player]; }
+static void set_state(int player, int to) { if (player < PLAYERS) g_game_info.players[player].player_state = to; else m.more[player] = to; }
 static int around(int n, int of) { return n < 0 ? n + of : n >= of ? n - of : n; }
 static int somebody(void) {       /* nobody else's yet */
     for (int i = 0; i < DRIVERS; i++) { int d = m.next = around(m.next, DRIVERS); m.next++; if (!(m.taken >> d & 1)) return d; }
     return 0;
 }
 static void set_ready(int player, int ready) {
-    g_game_info.players[player].player_state = ready ? READY : PICKS;
+    set_state(player, ready ? READY : PICKS);
     if (!ready) { motorsound_say(S_UNREADY); m.told--; m.says[player] = -1; return; }
     m.taken |= 1u << m.driver[player]; m.says[player] = m.driver[player];
 }
 /* The engine starts, the announcer calls the name, and the next one waits for that. */
 static void call_drivers(void) {
     if (m.wait > 0) { if (m.wait == 100 && m.called >= 0) motorsound_say(called[m.called]); if (--m.wait == 0) m.told++; return; }
-    for (int i = 0; i < PLAYERS; i++) if (m.says[i] >= 0) { motorsound_say(S_STARTS); m.called = m.says[i]; m.says[i] = -1; m.wait = 120; return; }
+    for (int i = 0; i < SEATS; i++) if (m.says[i] >= 0) { motorsound_say(S_STARTS); m.called = m.says[i]; m.says[i] = -1; m.wait = 120; return; }
+}
+
+/* ---- the third and the fourth player: two small places in the empty strip below the others', there when somebody could take them ---- */
+extern "C" int motor_second(void) { int at = motor_running(); return at == 0 ? -1 : at == 1 ? (state(1) == GONE ? SECOND_MAY : SECOND_HERE) : motor_pick(1) >= 0 ? SECOND_HERE : SECOND_NONE; }
+extern "C" int motor_seats(void) { int bits = 0, at = motor_running(); for (int i = PLAYERS; at && i < SEATS; i++) if (at == 1 ? m.more[i] != GONE : motor_pick(i) >= 0) bits |= 1 << i; return bits; }
+extern "C" int motor_seat_open(void) {
+    if (motor_running() != 1 || motor_asks_track() || state(0) == GONE || state(1) == GONE) return -1;
+    int free = -1, here = 0; for (int i = SEATS - 1; i >= 0; i--) if (state(i) == GONE) free = i; else here++;
+    return input_seats() > here ? free : -1;
+}
+static void step_more(void) {
+    if (motor_asks_track()) return;
+    int open = motor_seat_open();
+    for (int i = PLAYERS; i < SEATS; i++) {
+        unsigned int now = fight_pad(i)->edge; int* s = &m.more[i];
+        if (*s == GONE) { if (i == open && now & PAD_START) { *s = PICKS; m.driver[i] = m.driver[i] < 0 ? somebody() : m.driver[i]; motorsound_say(S_READY); } continue; }
+        if (*s == READY) { if (now & PAD_2) set_ready(i, 0); continue; }
+        int way = !!(now & PAD_RIGHT) - !!(now & PAD_LEFT);
+        if (way) { m.driver[i] = around(m.driver[i] + way, DRIVERS); motorsound_say(S_TURNS); }
+        else if (now & PAD_3) set_ready(i, 1);
+        else if (now & PAD_2) { *s = GONE; motorsound_say(S_UNREADY); }
+    }
+}
+/* With three or four, everybody gets a quarter: the screen's own two halves are covered then, though they still do what the first two press. */
+enum { TOP = 97, MIDDLE = 258, BOTTOM = 417, FADE = 8 };
+static int light(void) { int t = exec_tick_ctr - m.turned; if (t > FADE) t = FADE; return m.lit ? t : FADE - t; }
+static int brightness(int shade) { return shade * light() / FADE; }
+static void quad(const char* name, float l, float t, float r, float b, int mirrored, float across, int shade) {
+    RwTexture* p = name ? load_named_tga_from_slot(SLOT, name) : 0; if (name && p == 0) return;
+    float x[4] = {l, l, r, r}, y[4] = {b, t, t, b}, u[4] = {0, 0, across, across}; SpriteVertex v[4]; memset(v, 0, sizeof v);
+    for (int i = 0; i < 4; i++) {
+        v[i].pos[0] = (x[i] + (screen_width - 640) / 2) / screen_width; v[i].pos[1] = y[i] / screen_height;
+        v[i].uv[0] = mirrored ? across - u[i] : u[i]; v[i].uv[1] = i == 0 || i == 3;
+        v[i].color[0] = v[i].color[1] = v[i].color[2] = brightness(shade); v[i].color[3] = 255;
+    }
+    sprite_add(1, p, 5, 6, v);
+}
+static void words(int font, const char* text, float x, float y, int shade) {      /* x: its middle */
+    PfxFontSlot* slot = motor_font(font); if (slot == 0 || slot->face == 0) return;
+    static PfxFontString s; pfxfont_string_init(&s); pfxfont_string_set(&s, slot, (char*)text, 0, 0);
+    for (PfxFontInstance* i = &s.instance0; i; i = i->next) i->rgba[0] = i->rgba[1] = i->rgba[2] = brightness(shade);
+    pfxfont_begin_render(); pfxfont_string_render(&s, (int)(x - s.width / 2), (int)(screen_height - y)); pfxfont_end_render(); pfxfont_string_cleanup(&s);
+}
+static void one_kart(int driver, float x, float y, float size, int mirrored) {       /* x: its middle; the pieces lie as they do on the screen, 256 wide */
+    const char* const* p = pictures[driver]; int turn = exec_tick_ctr / 3 % 3;
+    struct { const char* name; float x, y, w, h; int mirrored; } piece[] = {{p[1], 0, 27, 256, 128, 0}, {p[5 + turn], 22, 108, 64, 64, 0}, {p[2 + turn], 169, 107, 64, 64, 1}, {p[0], 42, 0, 128, 128, 0}};
+    for (auto& i : piece) if (i.name) {
+        float l = (i.x - 128) * size, r = l + i.w * size; if (mirrored) { float was = l; l = -r; r = -was; }
+        quad(i.name, x + l, y + i.y * size, x + r, y + (i.y + i.h) * size, i.mirrored ^ mirrored, 1, 255);
+    }
+}
+static void label(int i, float x, float y, int shade) { char text[32]; if (i < PLAYERS) return; snprintf(text, sizeof text, "PLAYER %d", i + 1); words(2, text, x, y + 16, shade); }      /* the first two have theirs above */
+static void quarter(int i, int open) {
+    if (i == 1 && state(1) == GONE) { int here = 0; for (int j = 0; j < SEATS; j++) here += state(j) != GONE; if (input_seats() > here) open = 1; }      /* before the others: the screen itself waits for him */
+    float x = i & 1 ? 480 : 160, y = i < 2 ? TOP : MIDDLE + 1;
+    if (state(i) == GONE) { label(i, x, y, i == open ? 255 : 90); if (i == open) words(0, "Press START button", x, y + 85, 255); return; }
+    for (int side = 0; side < 2; side++) quad("M_STREETMASK", x - 77 + 77 * side, y, x + 77 * side, y + 124, side, 1, 255);
+    one_kart(m.driver[i], x, y + 20, 0.6f, i & 1);
+    label(i, x, y, 255);
+    words(1, names[m.driver[i]], x, y + 146, 255);
+    if (state(i) == PICKS) for (int side = 0; side < 2; side++) quad("ARROW_TOGGLE", x + (side ? 88 : -106), y + 122, x + (side ? 106 : -88), y + 153, !side, 0.91f, 255);
+}
+extern "C" void motor_seats_draw(void) {
+    if (motor_running() != 1 || light() == 0 || motor_asks_track()) return;
+    int open = motor_seat_open(); char text[40];
+    native_menu_layer(1);
+    if (m.more[2] == GONE && m.more[3] == GONE) {
+        if (open >= PLAYERS) { snprintf(text, sizeof text, "PLAYER %d: Press START button", open + 1); words(0, text, 321, 392, 170); }
+    } else {
+        float side = (screen_width - 640) / 2;
+        quad(0, -side, TOP, 640 + side, BOTTOM, 0, 1, 6);
+        quad(0, 321, TOP, 322, BOTTOM, 0, 1, 255); quad(0, -side, MIDDLE, 640 + side, MIDDLE + 1, 0, 1, 255);
+        for (int i = 0; i < SEATS; i++) quarter(i, open);
+    }
+    native_menu_layer(0);
 }
 
 /* ---- what the screen asks and does ---- */
@@ -191,33 +277,39 @@ static void wait_for_track(void) {
 extern "C" float p_motor_select(void) {
     GameVariableDispatcher* all = ScreenControl::m_pGameVariables;
     if (all->m_head != &variables) { more.m_next = all->m_head; variables.m_next = &more; all->m_head = &variables; }     /* before the game's own, which take any number */
-    int here = state(0) == GONE && state(1) != GONE;                /* who came here from the menu; the screen asks at once */
+    int here = state(0) == GONE && (state(1) != GONE || (motor_pick(0) < 0 && motor_pick(1) >= 0));      /* who came here from the menu; the screen asks at once */
+    int other = motor_pick(!here) >= 0;                              /* who raced with him stays, also when the pause menu ended it */
     memset(&m, 0, sizeof m); m.track = motor_track(-1); m.called = -1;
     for (int i = 0; i < PLAYERS; i++) { m.says[i] = -1; m.driver[i] = -1; }
-    m.driver[here] = motor_driver(-1); m.next = m.driver[here] + 1; m.driver[!here] = somebody();
+    for (int i = PLAYERS; i < SEATS; i++) { m.says[i] = -1; m.driver[i] = motor_pick(i); m.more[i] = m.driver[i] >= 0 ? PICKS : GONE; }
+    m.driver[here] = motor_pick(here) >= 0 ? motor_pick(here) : 8; m.next = m.driver[here] + 1; m.driver[!here] = motor_pick(!here) >= 0 ? motor_pick(!here) : somebody();
     snd_stop_all();
     turn_camera_on();
     push_game_state(0xE);
     target_game_mode = IDLE;
     g_game_info.players[here].player_state = PICKS;
+    if (other) { if (state(!here) == GONE) bind_player_to_port(&g_game_info.players[!here], !here); set_state(!here, PICKS); }
     load_screen("common/kart/kart_main2v2", SLOT, 0, 1);
     int size = 0; const void* rows = load_named_binary_block(SLOT, "MOTOR_SOUNDS", &size);
     m.sound = (const unsigned int*)load_named_binary_block(SLOT, "SCREEN_SOUNDS", 0);
     motorsound_menu(rows, size); motorsound_say(S_OPENS);
     turn_controllers_on();
+    m.lit = 1; m.turned = exec_tick_ctr;
     fade_from_black(8, 0);
     for (;;) {
-        call_drivers();
-        if (target_game_mode == BACK) { snd_stop_all(); gamelogic_jump(6, p_main_menu); return -1; }
-        if (state(0) != PICKS && state(1) != PICKS) break;
+        call_drivers(); step_more();
+        if (target_game_mode == BACK) { snd_stop_all(); for (int i = 0; i < SEATS; i++) if (i != here) motor_picks(i, -1); gamelogic_jump(6, p_main_menu); return -1; }
+        int picking = 0; for (int i = 0; i < SEATS; i++) picking += state(i) == PICKS;
+        if (picking == 0) break;
         if (getenv("MKD_KSEL")) { static int last = -1; int now = m.track * 100 + m.driver[here] * 10 + state(here); if (now != last) printf("select: track %d driver %s state %d\n", m.track, names[m.driver[here]], state(here)); last = now; }
         rest();
     }
     turn_controllers_off();
-    int ready = (state(0) == READY) + (state(1) == READY);
+    int ready = 0; for (int i = 0; i < SEATS; i++) ready += state(i) == READY;
     for (int i = 180; i > 0 && m.told < ready; i--) { rest(); call_drivers(); }
-    motor_track(m.track); motor_driver(m.driver[here]);
+    motor_track(m.track); for (int i = 0; i < SEATS; i++) motor_picks(i, state(i) == READY ? m.driver[i] : -1);
     for (int i = 0; i < PLAYERS; i++) if (state(i) == READY) g_game_info.players[i].player_state = PICKS;      /* he plays, as the game says it */
+    m.lit = 0; m.turned = exec_tick_ctr;
     fade_to_black(8, 1);
     screen_manager.Dispose(0);
     snd_stop_all();

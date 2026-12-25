@@ -28,6 +28,12 @@ int* native_menu_mode(void);
 extern ScreenMgr screen_manager;
 typedef unsigned int Off;       /* an offset from the start of its screen; 0 is nothing */
 
+static SEObject_t* motor_asks;       /* the window with the tracks */
+extern "C" int motor_asks_track(void) { return motor_asks && motor_asks->liveObject && motor_asks->liveObject->IsVisible(); }
+static SEText_t* motor_text[3];
+static const char* const motor_fonts[3] = {"minionCond_14", "minionCond_18", "MadeInChina_22"};
+extern "C" PfxFontSlot* motor_font(int which) { SEText_t* t = motor_text[which]; return t && t->liveObject ? t->liveObject->font : 0; }
+
 namespace {
 
 /* The menus on a wide screen. Their pictures reach a little past a 4:3 screen, as televisions cut off more or less of the edges. To
@@ -117,15 +123,20 @@ public:
         for (int i = 0; o->children && i < o->children->count; i++) to = fmaxf(to, bottom((const SEObject_t*)o->children->entries[i], y));
         return to;
     }
-    /* Motor Kombat's. Its second half does not ask for a second player yet: the race is for one until the screen can be shared.
-       PROFILE goes, as ours is always there and has no kode; what is left moves to the middle. */
+    /* Motor Kombat's. PROFILE goes, as ours is always there and has no kode; what is left moves to the middle. */
+    static void letters(SEObject_t* o) {        /* what it writes with, for the third and the fourth player's names (motormenu.cpp) */
+        if (o->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)o; if (t->string1) for (int i = 0; i < 3; i++) if (motor_text[i] == 0 && !strcasecmp(t->string1, motor_fonts[i])) motor_text[i] = t; }
+        if (o->typeTag == kScreenTagOBJ || o->typeTag == kScreenTagGROP) for (int i = 0; o->children && i < o->children->count; i++) letters((SEObject_t*)o->children->entries[i]);
+    }
     static void motor(SEObject_t* all) {
+        memset(motor_text, 0, sizeof motor_text); letters(all);
         for (int i = 0; all->children && i < all->children->count; i++) {
             SEObject_t* o = (SEObject_t*)all->children->entries[i];
             if (o->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)o; if ((t->string0 && !strcmp(t->string0, "PROFILE")) || (t->string1 && !strcmp(t->string1, "PROFILE"))) t->posY = 600; }
             if (o->typeTag != kScreenTagOBJ || !o->transform) continue;
             float& x = o->transform->translation.x;
-            if ((x == 354 && says(o)) || x == 406) o->children->count = 0;
+            if (x == 406) o->children->count = 0;
+            if (x == -100) motor_asks = o;
             if (x == 142 || x == 281) x += 62;
         }
     }

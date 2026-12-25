@@ -685,6 +685,9 @@ static void place_glows(const SceneModel* model, float at[2][4], float color[2][
 }
 
 /* SpecularMaterialCalcMatrix: a highlight sits halfway between lamp and camera; a camera facing the light is folded back */
+static Share shared[SHARES]; static int share_count;      /* 0: one view on all of the picture */
+void renderer_shares(const Share* shares, int count) { share_count = count < 2 ? 0 : count; for (int i = 0; i < share_count; i++) shared[i] = shares[i]; }
+
 static void aim_highlight(const float eye_at[4], const float from[4], float right[4], float above[4]) {
     float half[3], up[3] = {0, 1, 0}, dot = eye_at[0] * from[0] + eye_at[1] * from[1] + eye_at[2] * from[2];
     for (int i = 0; i < 3; i++) half[i] = eye_at[i] + from[i] - (dot < 0 ? 2 * dot * from[i] : 0);
@@ -736,7 +739,7 @@ static void draw_fighter(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     if (glows) { frame.point_at[0][3] = frame.point_at[1][3] = 0; memset(frame.light_color, 0, sizeof frame.light_color); for (int i = 0; i < 4; i++) frame.ambient[i] = 1; }
     use_bones(c, model);
     memcpy(frame.eye, scene->eye_from, sizeof frame.eye);
-    aim_highlight(lights->eye_at, lights->shine_dir, frame.half_right, frame.half_up);
+    aim_highlight(share_count ? scene->eye_at : lights->eye_at, lights->shine_dir, frame.half_right, frame.half_up);
     SDL_PushGPUVertexUniformData(c, 0, &frame, sizeof frame);
 
     SDL_BindGPUGraphicsPipeline(pass, glows ? glow_pipelines[hdr] : model->order >= 0x12 ? clear_pipelines[hdr][model->blend_to != 2][!model->no_depth_write] : skin_pipelines[hdr]);
@@ -919,7 +922,7 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
     static const float none[4]; float lamps[2][4], points[2][4];
     memcpy(points, frame.point_color, sizeof points);
     memcpy(lamps[0], frame.lamp_color, 16); memcpy(lamps[1], frame.lamp2_color, 16);
-    aim_highlight(lights->eye_at, lights->scenery_shine_dir, frame.half_right, frame.half_up);
+    aim_highlight(share_count ? scene->eye_at : lights->eye_at, lights->scenery_shine_dir, frame.half_right, frame.half_up);
     bind_mesh(pass, b);
     int usual = (model->blend_from == 0 || model->blend_from == 5) && (model->blend_to == 0 || model->blend_to == 6) && !(model->opening[3] > 0);
     int solid = -1;
@@ -960,9 +963,9 @@ static void draw_scenery(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, Scene
 
 /* ---- flat pictures ---- */
 
-static SDL_GPUBuffer *sprite_vertices[SPRITE_LISTS], *sprite_indices;
-static SDL_GPUTransferBuffer* sprite_upload[SPRITE_LISTS];
-static int sprite_room[SPRITE_LISTS], sprite_index_room;
+static SDL_GPUBuffer *sprite_vertices[ALL_LISTS], *sprite_indices;
+static SDL_GPUTransferBuffer* sprite_upload[ALL_LISTS];
+static int sprite_room[ALL_LISTS], sprite_index_room;
 
 static SDL_GPUGraphicsPipeline* sprite_pipeline(int which, int from, int to) {
     static struct { int key; SDL_GPUGraphicsPipeline* pipeline; } made[64];
@@ -1035,7 +1038,7 @@ static void send_sprites(SDL_GPUCommandBuffer* c, int which) {
     float at[2], by[2];
     memcpy(to_card, l->corners, size);
     inset(at, by);
-    if (which && (by[0] < 1 || by[1] < 1)) for (int i = 0; i < l->quad_count * 4; i += 4) for (int k = 0; k < 2; k++) {
+    if (which && which < SPRITE_LISTS && (by[0] < 1 || by[1] < 1)) for (int i = 0; i < l->quad_count * 4; i += 4) for (int k = 0; k < 2; k++) {
         const SpriteVertex* v = &l->corners[i];
         float least = fminf(fminf(v[0].pos[k], v[1].pos[k]), v[2].pos[k]), most = fmaxf(fmaxf(v[0].pos[k], v[1].pos[k]), v[2].pos[k]);
         int large = most - least > 0.3f;         /* part of a background: that still goes to the edge */
@@ -1062,14 +1065,14 @@ static void send_sprites(SDL_GPUCommandBuffer* c, int which) {
     SDL_EndGPUCopyPass(pass);
 }
 
-static void draw_sprites(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, int which, const float vp[4][4]) {
+static void draw_sprites(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, int which, const float vp[4][4]) {       /* which: SHARED_LISTS and on are drawn as 0 */
     SpriteList* l = sprites(which);
     SDL_GPUBufferBinding vb = {sprite_vertices[which], 0}, ib = {sprite_indices, 0};
     if (l->quad_count == 0) return;
     for (int i = 0; i < l->batch_count; i++) {
         SpriteBatch* b = &l->batches[i];
         SDL_GPUTextureSamplerBinding t = {pick(shared_texture(b->pixels, b->width, b->height, b->sampling)), sampler_for(b->sampling)};
-        SDL_BindGPUGraphicsPipeline(pass, sprite_pipeline(which, b->blend_from, b->blend_to));
+        SDL_BindGPUGraphicsPipeline(pass, sprite_pipeline(which < SPRITE_LISTS ? which : 0, b->blend_from, b->blend_to));
         if (i == 0) { SDL_BindGPUVertexBuffers(pass, 0, &vb, 1); SDL_BindGPUIndexBuffer(pass, &ib, SDL_GPU_INDEXELEMENTSIZE_32BIT); }
         if (hdr) glare(pass, 0);
         SDL_PushGPUVertexUniformData(c, 0, vp, 64);
@@ -1144,42 +1147,23 @@ void renderer_point(float* x, float* y) {
     if (*y > 0 && *y < 1) *y = (*y - at[1]) / by[1];
 }
 
-/* The game's order: by priority, and see-through parts from far to near. */
-static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {
+/* What stands in the scene, as one eye sees it. The game's order: by priority, and see-through parts from far to near. */
+static void draw_view(SDL_GPUCommandBuffer* c, SDL_GPURenderPass* pass, SceneModel** models, int count, SceneLights* lights, const float vp[4][4], int particles, SceneModel** casters, int shadows, int marked_ground) {
     static Sorted* sorted;
     static int room;
-    int n = 0;
-    SDL_GPUColorTargetInfo color = {0};
-    SDL_GPUDepthStencilTargetInfo z = {0};
+    int n = 0, laid = 0;
     scene = lights;
+    static SceneModel turned[64]; int turns = 0;
+    float yaw = particles ? atan2f(lights->eye_at[0], lights->eye_at[2]) - atan2f(shared[0].eye_at[0], shared[0].eye_at[2]) : 0;
     if (count > room) sorted = realloc(sorted, (room = count) * sizeof *sorted);
-    for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]); else {
-        follow_pictures(models[i]);
-        if (models[i]->mesh->moved) resend(models[i]->mesh->gpu, models[i]->mesh);
-    }
-    for (int i = 0; i < count; i++) models[i]->mesh->moved = 0;
-
-    for (int i = 0; i < SPRITE_LISTS; i++) send_sprites(c, i);
-    SceneModel* casters[STAGE_FIGHTERS];
-    int shadows = 0, laid = 0;
-    if (lights->shadow_strength > 0 && fabsf(lights->shadow_axes[2][1]) > 0.05f)
-        for (int i = 0; i < count && shadows < STAGE_FIGHTERS; i++) if (models[i]->casts_shadow && !models[i]->hidden) {
-            draw_outline(c, models[i], lights, shadow_maps[shadows]);
-            casters[shadows++] = models[i];
-        }
-
-    int marked_ground = draw_marks(c, models, count, vp);
-    color = (SDL_GPUColorTargetInfo){0};
-    color.texture = target; color.resolve_texture = resolved;
-    color.load_op = SDL_GPU_LOADOP_CLEAR; color.store_op = SDL_GPU_STOREOP_RESOLVE;
-    color.clear_color = (SDL_FColor){lights->back[0], lights->back[1], lights->back[2], hdr ? 0 : 1};
-    z.texture = depth; z.clear_depth = 1; z.load_op = SDL_GPU_LOADOP_CLEAR; z.store_op = SDL_GPU_STOREOP_DONT_CARE;
-    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(c, &color, 1, &z);
-    middle(pass);
     for (int i = 0; i < count; i++) {
         SceneModel* m = models[i];
         float d = 0;
         if (m->hidden || m->flat_shadow) continue;
+        if (m->faces && particles && turns < 64) {        /* it was turned to the first player */
+            SceneModel* t = &turned[turns++]; *t = *m; m = t;
+            for (int k = 0; k < 3; k++) { float x = m->world[k][0], z = m->world[k][2]; m->world[k][0] = x * cosf(yaw) + z * sinf(yaw); m->world[k][2] = z * cosf(yaw) - x * sinf(yaw); }
+        }
         if (m->order == 0x12) {     /* see-through: clip w is the distance along the camera's view */
             d = vp[3][3] + m->depth_bias;
             for (int k = 0; k < 3; k++) d += vp[k][3] * m->world[3][k];
@@ -1187,10 +1171,6 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
         sorted[n++] = (Sorted){m, d, i};
     }
     qsort(sorted, n, sizeof *sorted, by_order);
-    static const float flat[4][4] = {{2, 0, 0, 0}, {0, -2, 0, 0}, {0, 0, 1, 0}, {-1, 1, 0, 1}};
-    int over = boards_in_front();
-    draw_sprites(c, pass, 2, flat);
-    for (int i = 3; i <= 4 && !over; i++) draw_sprites(c, pass, i, flat);
     int marked = -1, left = 0, sprites_drawn = 0;
     for (int i = 0; i <= n; i++) {
         /* A fighter's marked pieces go after the see-through scenery behind them: they fill in the depth too, and would keep it from being drawn. */
@@ -1213,10 +1193,52 @@ static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, 
         if (i == n) break;
         if (sorted[i].model->order > SHADOW_ORDER && !sorted[i].model->sky) while (laid < shadows) { draw_shadow(c, pass, casters[laid], lights, shadow_maps[laid], vp); laid++; }
         if (marked_ground && sorted[i].model->order > SHADOW_ORDER && !sorted[i].model->sky) { lay_marks(c, pass, lights->eye_from, vp); marked_ground = 0; }
-        if (sorted[i].model->over_sprites && !sprites_drawn) { draw_sprites(c, pass, 0, vp); sprites_drawn = 1; }
+        if (sorted[i].model->over_sprites && !sprites_drawn) { draw_sprites(c, pass, particles, vp); sprites_drawn = 1; }
         (sorted[i].model->scenery ? draw_scenery : draw_fighter)(c, pass, sorted[i].model, sorted[i].model->lights ? sorted[i].model->lights : lights, vp);
     }
-    if (!sprites_drawn) draw_sprites(c, pass, 0, vp);
+    if (!sprites_drawn) draw_sprites(c, pass, particles, vp);
+}
+
+static void draw_scene(SDL_GPUCommandBuffer* c, SceneModel** models, int count, SceneLights* lights, const float vp[4][4]) {
+    static const float flat[4][4] = {{2, 0, 0, 0}, {0, -2, 0, 0}, {0, 0, 1, 0}, {-1, 1, 0, 1}};
+    SDL_GPUColorTargetInfo color = {0};
+    SDL_GPUDepthStencilTargetInfo z = {0};
+    scene = lights;
+    for (int i = 0; i < count; i++) if (models[i]->mesh->gpu == 0) models[i]->mesh->gpu = upload(models[i]); else {
+        follow_pictures(models[i]);
+        if (models[i]->mesh->moved) resend(models[i]->mesh->gpu, models[i]->mesh);
+    }
+    for (int i = 0; i < count; i++) models[i]->mesh->moved = 0;
+
+    for (int i = 0; i < SPRITE_LISTS + (share_count > 1 ? share_count - 1 : 0); i++) send_sprites(c, i);
+    SceneModel* casters[STAGE_FIGHTERS];
+    int shadows = 0;
+    if (lights->shadow_strength > 0 && fabsf(lights->shadow_axes[2][1]) > 0.05f)
+        for (int i = 0; i < count && shadows < STAGE_FIGHTERS; i++) if (models[i]->casts_shadow && !models[i]->hidden) {
+            draw_outline(c, models[i], lights, shadow_maps[shadows]);
+            casters[shadows++] = models[i];
+        }
+
+    int marked_ground = draw_marks(c, models, count, vp);
+    color = (SDL_GPUColorTargetInfo){0};
+    color.texture = target; color.resolve_texture = resolved;
+    color.load_op = SDL_GPU_LOADOP_CLEAR; color.store_op = SDL_GPU_STOREOP_RESOLVE;
+    color.clear_color = (SDL_FColor){lights->back[0], lights->back[1], lights->back[2], hdr ? 0 : 1};
+    z.texture = depth; z.clear_depth = 1; z.load_op = SDL_GPU_LOADOP_CLEAR; z.store_op = SDL_GPU_STOREOP_DONT_CARE;
+    SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(c, &color, 1, &z);
+    middle(pass);
+    int over = boards_in_front();
+    draw_sprites(c, pass, 2, flat);
+    for (int i = 3; i <= 4 && !over; i++) draw_sprites(c, pass, i, flat);
+    if (share_count == 0) draw_view(c, pass, models, count, lights, vp, 0, casters, shadows, marked_ground);
+    for (int i = 0; i < share_count; i++) {
+        const Share* s = &shared[i]; SceneLights seen = *lights; memcpy(seen.eye_at, s->eye_at, sizeof seen.eye_at); memcpy(seen.eye_from, s->eye_from, sizeof seen.eye_from);
+        int x = (int)(s->x * width + 0.5f), y = (int)(s->y * height + 0.5f), w = (int)((s->x + s->w) * width + 0.5f) - x, h = (int)((s->y + s->h) * height + 0.5f) - y;
+        SDL_SetGPUViewport(pass, &(SDL_GPUViewport){x, y, w, h, 0, 1}); SDL_SetGPUScissor(pass, &(SDL_Rect){x, y, w, h});
+        draw_view(c, pass, models, count, &seen, s->view_projection, i ? SHARED_LISTS + i - 1 : 0, casters, shadows, 0);
+    }
+    scene = lights;
+    if (share_count) middle(pass);
     for (int i = 3; i <= 4 && over; i++) draw_sprites(c, pass, i, flat);
     SDL_EndGPURenderPass(pass);
     if (sprites(1)->quad_count) {

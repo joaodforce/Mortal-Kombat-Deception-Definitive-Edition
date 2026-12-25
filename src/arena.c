@@ -929,6 +929,7 @@ static void face_camera(const float at[3]) {        /* flames turn to the camera
     m->at.x = at[0] / l; m->at.y = 0; m->at.z = at[2] / l;
     m->right.x = m->at.z; m->right.y = 0; m->right.z = -m->at.x;
 }
+void arena_faces(const float at[3]) { face_camera(at); }
 void arena_tick(void) {
     if (count == 0) return;
     if (camera_mat) face_camera(&camera_mat->at.x);
@@ -1007,6 +1008,7 @@ void arena_update(const float eye[4][4]) {
         }
         m->order = s ? s->priority : plug->flags & 0x80000000 ? 0x12 : 0x10;
         m->over_sprites = m->order >= 0x2D && painted_thing(owners[i]);       /* Motor Kombat's shields, lightning, blades and ice go over flames and smoke */
+        m->faces = s && s->flags.bit09_5;
         m->depth_bias = s ? s->z_offset : 0;
         m->no_depth_write = s ? s->flags.bit09_7 : 0;
         m->no_depth_test = s ? s->flags.bit09_6 : 0;

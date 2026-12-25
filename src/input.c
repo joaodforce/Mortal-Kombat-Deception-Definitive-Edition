@@ -83,12 +83,15 @@ typedef struct Device {
 static Device device[DEVICES] = {[KEYBOARD] = {1, 0, LOOK_KEYS}};
 static bool key_down[SDL_SCANCODE_COUNT], key_tapped[SDL_SCANCODE_COUNT];
 static unsigned int key_means[SDL_SCANCODE_COUNT];
-static int current[2] = {-1, -1};           /* what each player used last */
-static Uint64 current_at[2], steps;         /* counted in steps of the game, 60 a second */
+enum { SEATS = 4 };                         /* the third and the fourth only in Motor Kombat; their buttons do what the second player's do */
+static int current[SEATS] = {-1, -1, -1, -1};           /* what each player used last */
+static Uint64 current_at[SEATS], steps;         /* counted in steps of the game, 60 a second */
 static int listening = -1, heard = HEARD_NOTHING, lost;
 
 SDL_Gamepad* input_remote(void) { return device[REMOTE].pad; }
 int input_pads(void) { int n = 0; for (int i = 0; i < MOST_PADS; i++) n += device[i].here; return n; }
+int input_seats(void) { if (SDL_getenv("MKD_SEATS")) return SDL_atoi(SDL_getenv("MKD_SEATS")); int n = input_pads() + !!device[KEYBOARD].here; return n > SEATS ? SEATS : n; }
+int input_gone(int player) { return current[player] < 0 && input_pads() > 0; }       /* he had one, and others are there */
 int input_lost(void) { int was = lost; lost = 0; return was; }
 
 /* MKD_PAD_LOOK=playstation, xbox or nintendo says it for a gamepad that is taken for another. */
@@ -180,7 +183,7 @@ void input_event(const SDL_Event* e, int on_tv) {
     }
     if (e->type == SDL_EVENT_GAMEPAD_REMOVED) for (int i = 0; i < DEVICES; i++) if (device[i].pad && SDL_GetGamepadID(device[i].pad) == e->gdevice.which) {
         SDL_CloseGamepad(device[i].pad);
-        for (int p = 0; p < 2; p++) if (current[p] == i) { current[p] = -1; lost = 1; }
+        for (int p = 0; p < SEATS; p++) if (current[p] == i) { current[p] = -1; lost = 1; }
         device[i] = (Device){0};
     }
 }
@@ -217,7 +220,7 @@ static unsigned int pad_meaning(int player, int look, int control, int menu) {
     if (menu) return menu_pad(look, control);
     if (control == CONTROL_START) return PAD_START;
     if (control >= CONTROL_UP && control <= CONTROL_RIGHT) return bits[DO_UP + control - CONTROL_UP];
-    for (int i = 0; i < PAD_DOES; i++) if (chosen.bound[player][i] == control) return bits[i];
+    for (int i = 0; i < PAD_DOES; i++) if (chosen.bound[player > 1 ? 1 : player][i] == control) return bits[i];
     return 0;
 }
 
@@ -263,11 +266,11 @@ void input_touch(int here, unsigned int buttons, const float left[2], const floa
 }
 
 /* Before each step of the game: what is held on every device, and who it belongs to. */
-static unsigned int now[2];
+static unsigned int now[SEATS];
 void input_step(int together) {
-    int menu = pointer_wanted(), second = together ? SECOND_NONE : flow_second();
+    int menu = pointer_wanted(), second = together ? SECOND_NONE : flow_second(), more = together ? 0 : motor_seats(), open = together ? -1 : motor_seat_open();
     prepare(); steps++;
-    now[0] = now[1] = 0;
+    memset(now, 0, sizeof now);
     for (int i = 0; i < MOST_PADS; i++) if (device[i].here) {
         Device* d = &device[i];
         Uint32 held = held_on(d->pad) | d->tapped, fresh = held & ~d->down;
@@ -292,6 +295,12 @@ void input_step(int together) {
         break;
     }
 
+    for (int p = 2; p < SEATS; p++) {      /* the third and the fourth: they come with Start as well, and whose gamepad went away gets the next one that is used */
+        int may = open == p, sits = 0; if (!may && !(more >> p & 1)) { for (int i = 0; i < DEVICES; i++) if (device[i].player == p) device[i].player = 0; current[p] = -1; continue; }
+        for (int i = 0; i < DEVICES; i++) sits += device[i].here && device[i].player == p;
+        for (int i = 0; i <= KEYBOARD && !taken && !sits && current[0] >= 0; i++) if (device[i].here && device[i].player == 0 && i != current[0] && (may ? device[i].started : device[i].pressed)) { device[i].player = p; current[p] = i; current_at[p] = steps; sits = 1; }
+    }
+
     for (int i = 0; i < MOST_PADS; i++) if (device[i].here) {
         Device* d = &device[i];
         if (d->pressed && !taken) used(i);
@@ -313,8 +322,8 @@ void input_step(int together) {
         if (!taken) now[0] |= touched;
     }
     touched_before = touched;
-    if (SDL_getenv("MKD_INPUT")) { static unsigned int before[2]; for (int p = 0; p < 2; p++) { if (now[p] & ~before[p]) fprintf(stderr, "step %d: player %d presses %x\n", (int)steps, p + 1, now[p] & ~before[p]); before[p] = now[p]; } }
-    for (int p = 0; p < 2; p++) {           /* of several gamepads, the stick that is pushed furthest */
+    if (SDL_getenv("MKD_INPUT")) { static unsigned int before[SEATS]; for (int p = 0; p < SEATS; p++) { if (now[p] & ~before[p]) fprintf(stderr, "step %d: player %d presses %x\n", (int)steps, p + 1, now[p] & ~before[p]); before[p] = now[p]; } }
+    for (int p = 0; p < SEATS; p++) {           /* of several gamepads, the stick that is pushed furthest */
         float best[2][2] = {{0}};
         if (p == 0 && device[TOUCH].here) memcpy(best, touch_stick, sizeof best);
         for (int i = 0; i < MOST_PADS; i++) if (device[i].here && device[i].player == p) for (int s = 0; s < 2; s++) {
@@ -402,7 +411,7 @@ const unsigned char* input_sign(int player, unsigned int bit, int playing) {
 void input_rumble(int player, int strength, int ticks) {
     int c = current[player];
     prepare();
-    if (c < 0 || c >= MOST_PADS || chosen.still[player]) return;
+    if (c < 0 || c >= MOST_PADS || chosen.still[player > 1 ? 1 : player]) return;
     Uint16 much = ticks ? 0xFFFF : 0;
     SDL_RumbleGamepad(device[c].pad, much, much, (Uint32)ticks * 1000 / 60);
 }

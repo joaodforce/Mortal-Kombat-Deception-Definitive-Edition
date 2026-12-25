@@ -20,16 +20,20 @@
 
 /* ---- the lists ---- */
 
-static SpriteList lists[SPRITE_LISTS];      /* scene.h says what each holds */
+static SpriteList lists[ALL_LISTS];
+static int share;      /* scene.h says what each holds */
 static int layer = 1;               /* where the flat pictures go */
 
 SpriteList* sprites(int which) { return &lists[which]; }
-void sprites_clear(int which) { lists[which].quad_count = lists[which].batch_count = 0; }
+void sprites_clear(int which) { if (which == 0 && share) which = SHARED_LISTS + share - 1; lists[which].quad_count = lists[which].batch_count = 0; }
+
+void sprites_share(int which) { share = which; }
 
 static const float whole[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
 static float box[4] = {-1e6f, -1e6f, 1e6f, 1e6f};
 
 void sprite_pixels(int which, const unsigned char* pixels, int width, int height, int sampling, int from, int to, const SpriteVertex corners[4]) {
+    if (which == 0 && share) which = SHARED_LISTS + share - 1;
     SpriteList* l = &lists[which];
     SpriteBatch* b = l->batch_count ? &l->batches[l->batch_count - 1] : 0;
     if (l->quad_count == l->quad_room) l->corners = realloc(l->corners, (l->quad_room = l->quad_room * 2 + 256) * 4 * sizeof *l->corners);
@@ -385,6 +389,7 @@ void sprites_gather(void) {
     blend_from = 5; blend_to = 6;
     render_2d_objs(0);
     { extern void outfits_draw(void); outfits_draw(); }
+    motor_seats_draw();
     controls_draw();
     pause_options_draw();
     quests_draw();

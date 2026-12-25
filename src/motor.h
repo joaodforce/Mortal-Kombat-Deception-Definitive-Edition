@@ -257,7 +257,9 @@ typedef struct Kart {
 
 /* own: where it stands and looks from the kart, as the game's table has it until something moves it; follows: how much of the way it goes in a step, 1: all; far: the greater the wider it sees */
 typedef struct MotorFilm { int rail, left1, left2, both, stretch; float step1, step2, done1, done2; V3 from, to, next, at; } MotorFilm;      /* rail: which one it goes by, 1 the first; 0: it is behind the kart as always */
-typedef struct MotorEye { MotorFilm film; int kart, was_back; float own[6], follows, far; V3 pos, ang; float right[3], up[3], ahead[3], seen_x, seen_y; int shake_on, shake_now, shake_left, shake_every, shake_wait; V3 shake; } MotorEye;
+typedef struct MotorEye { MotorFilm film; int kart, row, was_back;      /* row: of the table of cameras, see motor_camera */
+    float own[6], follows, far; int nears; V3 comes;      /* before the start: steps until it has come near, and by how much each */
+    V3 pos, ang; float right[3], up[3], ahead[3], seen_x, seen_y; int shake_on, shake_now, shake_left, shake_every, shake_wait; V3 shake; } MotorEye;
 
 enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE, SAY_WALL,
     SAY_PICK, SAY_FIRE, SAY_HIT, SAY_BURST, SAY_BOUNCE, SAY_LANDS, SAY_RETURNS, SAY_ENDS, SAY_WARNS, SAY_ERUPTS, SAY_RUMBLE,
@@ -290,6 +292,7 @@ typedef struct MotorIcicle { int state; uint32_t until; V3 at; float fall; } Mot
 
 typedef struct Race {
     uint32_t tick, seed;
+    int wide;                   /* the picture is wide, for which the shared screens have cameras of their own */
     int count, views, laps, going, over, last_lap, winner, level;       /* level: the difficulty, 0 to 4 */
     uint32_t start;
     int slot_next, place_wait;
@@ -311,6 +314,8 @@ typedef struct Race {
 } Race;
 
 /* What never changes while a race runs. */
+/* The table of cameras: a row for the whole screen, two for halves, two each for three and four shares, and the same again for a wide picture. */
+enum { CAMERA_ROW = 10, CAMERAS_WIDE = 7 };
 typedef struct MotorWorld { const MotorTrack* track; const MotorRules* rules; const MotorKind* kinds[MOTOR_KARTS]; const MotorRev *rev_up, *rev_down; const float* camera; const MotorWeapon* weapons; const float* leap; MotorTumble tumble[MOTOR_TUMBLES]; float tumble_from[3]; } MotorWorld;
 
 void motor_place(const MotorWorld* w, Race* race, int kart, V3 at, float heading);     /* on the grid */
@@ -321,7 +326,9 @@ void motor_think(const MotorWorld* w, Race* race, Kart* k);                     
 void motor_meet(const MotorWorld* w, Race* race);                                      /* who is where, and who bumps into whom */
 void motor_tumbles(MotorWorld* w, const void* from);
 void motor_start(const MotorWorld* w, Race* race);                                      /* once all are on the grid */
+void motor_near(const MotorWorld* w, Race* race);                                       /* the players' cameras begin far behind and come near */
 void motor_look(const MotorWorld* w, Race* race, MotorEye* eye);
+static inline const float* motor_camera(const MotorWorld* w, const MotorEye* e) { return w->camera + CAMERA_ROW * e->row; }
 void motor_axes(MotorBody* b);
 extern float motor_sin(float a), motor_cos(float a), motor_atan(float y, float x);
 #ifdef __cplusplus

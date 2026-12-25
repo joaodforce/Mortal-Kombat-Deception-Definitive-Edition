@@ -14,6 +14,8 @@ int input_bound(int set, int what);                 /* a CONTROL_ or a scancode 
 void input_bind(int set, int what, int control);    /* what had this button before gets the other one */
 void input_reset(int set);
 int input_usual(int set);                           /* nothing was changed */
+int input_gone(int player);         /* nothing is his any more, such as after his gamepad's battery was empty */
+int input_seats(void);                              /* how many could play here at once, with the keyboard */
 int input_vibration(int player);
 void input_set_vibration(int player, int on);
 

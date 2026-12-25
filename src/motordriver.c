@@ -15,10 +15,10 @@
 extern void obj_hide_material_by_id(MkObj* object, int id), obj_unhide_material_by_id(MkObj* object, int id);       /* material 1 is the open mouth */
 extern void motorsound_voice(const MotorWorld* w, const Race* r, int kart, int which), motorsound_dropped(void);
 
-enum { AT_WHEEL = 0, RIGHT, LEFT, LOOK, VICTORY = 9, LOSER = 21, TAUNT = 30, JOLT_LEFT = 40, JOLT_RIGHT, LAVA, LAVA_ON, SPIN, SPIN_ON, SPIN_END, SPEARED = 38, SLAM = 52 };      /* the clips, in the disc's order */
+enum { AT_WHEEL = 0, RIGHT, LEFT, LOOK, GREETING = 5, VICTORY = 9, LOSER = 21, TAUNT = 30, JOLT_LEFT = 40, JOLT_RIGHT, LAVA, LAVA_ON, SPIN, SPIN_ON, SPIN_END, SPEARED = 38, SLAM = 52 };      /* the clips, in the disc's order */
 enum { FADE = 1, LOOPS = 1, SWINGS = 2, ONCE = 3 };        /* the engine's ways to play one */
 enum { VOICE_HIT = 5 };
-typedef enum { DRIVES, STEERS, REACTS, FIRES, CARRIED, WAITS, CHEERS, MOURNS } Mood;       /* the later ones do not give way to the earlier ones */
+typedef enum { DRIVES, STEERS, REACTS, FIRES, CARRIED, WAITS, CHEERS, MOURNS, GREETS } Mood;       /* the later ones do not give way to the earlier ones */
 typedef struct Paces { float wheel, steer, steer_slow, taunt, jolt, die, look, cheer, rest, swing_high, swing_low, look_turn; } Paces;       /* as the disc has them */
 typedef struct Move { int clip; float pace, high, low; int swings; } Move;        /* what he does while he fires: once, or to and fro until it is over */
 enum { MOVE_WADES = 11, MOVE_FROZEN = 12, MOVE_FALLS, MOVE_NONE };       /* the weapons' own come before these */
@@ -156,11 +156,23 @@ V3 motordriver_stands(const MotorWorld* w, const Race* r, int i) {
     at.x = (b->ahead[0] + b->up[0]) * along; at.z = (b->ahead[2] + b->up[2]) * along; at.y = (b->ahead[1] + b->up[1]) * up; return at;
 }
 
+/* Until the start he looks around, stretches or raises his arms, one of four things, with his hands at the wheel for a while in between. */
+static void greets(Figure* f, int going, uint32_t seed) {
+    AnimPdata* a = f->a;
+    if (going) { change(f, AT_WHEEL, LOOPS, d.pace->wheel, 0, DRIVES); return; }
+    if (f->mood != GREETS) { d.seed ^= seed; f->mood = GREETS; f->stage = 0; f->waits = 0; }
+    if (f->stage) {
+        if (a->frame <= a->high_frame - 10) return;
+        change(f, AT_WHEEL, LOOPS, d.pace->wheel, 0, GREETS); f->stage = 0; f->waits = 2 + chance(2000) / 1000.0f;
+    } else if (f->waits <= 0 || (a->frame > a->high_frame && --f->waits <= 0)) { change(f, GREETING + (int)chance(4), ONCE, d.pace->wheel, 0, GREETS); f->stage = 1; }
+}
+
 /* After every step of the race. */
 void motordriver_step(const MotorWorld* w, const Race* r) {
     for (int i = 0; i < r->said_count; i++) hears(w, r, &r->said[i]);
     for (int i = 0; i < r->count; i++) {
         const Kart* k = &r->kart[i]; Figure* f = &d.of[i]; if (f->a == 0) continue;
+        if (!r->going || f->mood == GREETS) { greets(f, r->going, r->seed); if (!r->going) continue; }
         if (f->tilting && !k->tilting) { change(f, SPIN_END, ONCE, d.pace->look, 0, REACTS); if (k->here) motorsound_dropped(); }      /* back on its wheels */
         f->tilting = k->tilting;
         if (k->does == DOES_DRIVE ? !k->pushed : k->does == DOES_SLIDE && !k->spin_b) {

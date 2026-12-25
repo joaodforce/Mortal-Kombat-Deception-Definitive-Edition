@@ -833,8 +833,18 @@ static void wait_there(const MotorWorld* w, Race* r, Kart* k) {
     k->speed = least(most(k->speed, d->top_back), k->top);
     float revs = k->speed; shake(d, k); k->speed = 0; motor_put(w, k, k->body.pos, 0.02f + k->body.pos.y); k->speed = revs;
 }
+void motor_near(const MotorWorld* w, Race* r) {
+    const float* from = &w->rules->u68[2];      /* where they begin, and how they follow until the start */
+    for (int i = 0; i < r->views; i++) {
+        MotorEye* e = &r->eye[i]; const Kart* k = &r->kart[i]; const float* c = e->own; const MotorBody* b = &k->body; float m[9];
+        axes((V3){ c[3] + k->car.ang.x, c[4] + k->car.ang.y, c[5] + k->car.ang.z }, m, m + 3, m + 6);
+        V3 at = k->car.pos; e->pos = (V3){ at.x + from[0] * m[0] + from[1] * m[3] + from[2] * m[6], at.y + from[0] * m[1] + from[1] * m[4] + from[2] * m[7], at.z + from[0] * m[2] + from[1] * m[5] + from[2] * m[8] };
+        V3 to = { at.x + c[0] * b->right[0] + c[1] * b->up[0] + c[2] * b->ahead[0], at.y + c[0] * b->right[1] + c[1] * b->up[1] + c[2] * b->ahead[1], at.z + c[0] * b->right[2] + c[1] * b->up[2] + c[2] * b->ahead[2] };
+        e->comes = (V3){ (to.x - e->pos.x) * (1 / 110.0f), (to.y - e->pos.y) * (1 / 110.0f), (to.z - e->pos.z) * (1 / 110.0f) }; e->nears = 110; e->follows = from[3];
+    }
+}
 void motor_go(const MotorWorld* w, Race* r) {
-    r->going = 1; r->start = r->tick;
+    r->going = 1; r->start = r->tick; for (int i = 0; i < r->views; i++) { r->eye[i].follows = 1; r->eye[i].nears = 0; }
     for (int i = 0; i < r->count; i++) {
         Kart* k = &r->kart[i]; k->speed = 0; k->ram_until = r->tick + (uint32_t)(int)w->kinds[i]->ram_time; k->ramming = 1; k->push = k->push_side = 0; k->loud = 1; k->top = w->kinds[i]->top; say(r, k, SAY_GO, 1);
     }
@@ -1030,6 +1040,7 @@ void motor_look(const MotorWorld* w, Race* r, MotorEye* e) {
     if (with) { axes((V3){ x - c[3], y, c[5] }, m, m + 3, m + 6); right = m; up = m + 3; ahead = m + 6; }        /* it goes up and down with the car */
     V3 p = { b->pos.x + (c[1] * up[0] + c[0] * right[0] + z * ahead[0]), b->pos.y + (c[1] * up[1] + c[0] * right[1] + z * ahead[1]), b->pos.z + (c[1] * up[2] + c[0] * right[2] + z * ahead[2]) };
     if (k->carried) p.y = with ? p.y - (b->pos.y - b->ground) : b->ground + c[1];
+    else if (e->nears > 0) { float y = 2.3f * e->comes.y * (--e->nears / 110.0f); p = (V3){ e->pos.x + e->comes.x, e->pos.y + y, e->pos.z + e->comes.z }; }
     else if (e->follows < 1) { V3 v = e->pos; float f = e->follows; p = (V3){ v.x + (p.x - v.x) * f, v.y + (p.y - v.y) * f, v.z + (p.z - v.z) * f }; }
     e->pos = p;
 }
@@ -1043,7 +1054,7 @@ void motor_place(const MotorWorld* w, Race* r, int i, V3 at, float heading) {
     motor_axes(&k->body); motor_put(w, k, at, 0.02f + at.y);
 }
 void motor_start(const MotorWorld* w, Race* r) {
-    for (int i = 0; i < r->views; i++) { MotorEye* e = &r->eye[i]; memset(e, 0, sizeof *e); e->kart = i; memcpy(e->own, w->camera, sizeof e->own); e->follows = w->camera[6]; e->far = w->camera[8]; e->seen_x = e->own[3]; motor_look(w, r, e); }
+    for (int i = 0; i < r->views; i++) { MotorEye* e = &r->eye[i]; memset(e, 0, sizeof *e); e->kart = i; e->row = r->views - 1 + i + (r->wide ? CAMERAS_WIDE : 0); const float* c = motor_camera(w, e); memcpy(e->own, c, sizeof e->own); e->follows = c[6]; e->far = c[8]; e->seen_x = e->own[3]; motor_look(w, r, e); }
     motor_dangers_start(w, r); r->picks_step = w->rules->u1A8[2]; r->rumbles_at = 0;
     for (int i = 0; i < MOTOR_COLUMNS; i++) r->column[i] = (MotorColumn){ -1, w->track->lava ? -(60 * w->track->lava->first_wait * (float)dice(r) / 65535.0f) : 0, -10000 };
 }

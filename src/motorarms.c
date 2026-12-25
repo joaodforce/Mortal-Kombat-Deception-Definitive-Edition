@@ -31,7 +31,7 @@ static void tell(Race* r, int kart, int what, int other, float how) { if (r->sai
 /* ---- Speed ups end ---- */
 void motor_boost_ends(const MotorWorld* w, Race* r, Kart* k) {
     k->boosting = 0; motor_eye_settle(w, r, k);
-    for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) { r->eye[i].follows = w->camera[6]; r->eye[i].far = w->camera[8]; }
+    for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) { const float* c = motor_camera(w, &r->eye[i]); r->eye[i].follows = c[6]; r->eye[i].far = c[8]; }
 }
 static MotorEye* eye_of(Race* r, const Kart* k) { for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) return &r->eye[i]; return 0; }
 
@@ -240,12 +240,12 @@ static MotorShot* fire_at(const MotorWorld* w, Race* r, Kart* k, int number, con
         k->aims_ahead = 1; k->shielded = 1; s->count = m->times; if (k->half_shield) { s->count = m->times / 2 + 1; if (!(s->count & 1)) s->count++; }
         s->next = in(r, m->more); k->half_shield = 0; k->hidden = 0;
         k->spin_on = k->pushed = k->spin_a = k->blown_up = k->spin_b = k->wades = k->wades_left = k->shocked = k->jolts_down = k->jolts_left = k->burns = k->burns_left = k->sunk = 0;
-        for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) memcpy(r->eye[i].own, w->camera, sizeof r->eye[i].own);
+        for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) memcpy(r->eye[i].own, motor_camera(w, &r->eye[i]), sizeof r->eye[i].own);
         break;
     case WEAPON_BOOST: case WEAPON_SHADOWS:
         if (k->boosting) { end_others(w, r, k, s, WEAPON_BOOST); if (k->kind == 6) end_others(w, r, k, s, WEAPON_SHADOWS); }
         k->boosting = 1; k->rev = w->rules->rev_top; k->loud = 1; k->boost_more = m->more; k->boost_gain = m->pace; if (k->speed == 0) k->push += w->rules->u194;
-        { MotorEye* e = eye_of(r, k); if (e) { s->quick = 0.5f; s->far = w->camera[8]; } }
+        { MotorEye* e = eye_of(r, k); if (e) { s->quick = 0.5f; s->far = motor_camera(w, e)[8]; } }
         break;
     case WEAPON_LEAP:
         if (k->carried) return 0;
@@ -442,7 +442,7 @@ static void boosts(const MotorWorld* w, Race* r, MotorShot* s) {
     int done = 0; k->dip += d->dip_step; if (!(k->dip <= 0)) { k->dip = 0; done = 1; }
     if (!e || k->does) done += 2;
     else {
-        s->far += 0.2f; if (!(s->far < w->camera[8])) { s->far = w->camera[8]; done++; }
+        float usual = motor_camera(w, e)[8]; s->far += 0.2f; if (!(s->far < usual)) { s->far = usual; done++; }
         e->far = s->far; s->quick += 0.05f; if (!(s->quick < 1)) { e->follows = 1; done++; }
     }
     if (done >= 3) { end(w, r, s); put_away(k); }

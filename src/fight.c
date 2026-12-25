@@ -53,16 +53,18 @@ extern int stage_adopt(int which, MkObj* object, AnimPdata* anim);
 extern void stage_publish(void);
 extern GlobalPlayerEntry global_player_data[];
 
-static OUTLIVES unsigned int held[2];        /* what each pad holds now, in the game's own button bits */
+static OUTLIVES unsigned int held[4];        /* what each pad holds now, in the game's own button bits */
 
-static OUTLIVES unsigned int stale[2];       /* of these, what was already down when the screen came up */
+static OUTLIVES GcPadSlot more_pads[2];     /* the third's and the fourth's: where the game would have the fourth it keeps the round's number and more */
+GcPadSlot* fight_pad(int which) { return which < 2 ? &g_game_info.pads[which] : &more_pads[which - 2]; }
+static OUTLIVES unsigned int stale[4];       /* of these, what was already down when the screen came up */
 
 void fight_buttons(int pad, unsigned int buttons) { held[pad] = buttons; }
 
 /* Each press is for one screen. The console took a while to load the next one, and by then the button was up again. Here the
    next screen is there at once: one press led from the logo past the opening and the title straight into the main menu. */
-void fight_new_screen(void) { stale[0] = held[0]; stale[1] = held[1]; }
-static float sticks[2][2][2];
+void fight_new_screen(void) { memcpy(stale, held, sizeof stale); }
+static float sticks[4][2][2];
 void fight_sticks(int pad, const float left[2], const float right[2]) { memcpy(sticks[pad][0], left, 8); memcpy(sticks[pad][1], right, 8); }
 
 /* Konquest is walked with the sticks. The direction buttons and the keyboard push them all the way. */
@@ -126,7 +128,7 @@ int weapon_near(void) {
     PlyrInfo* p = &g_game_info.players[online_on() ? online_me() : 0];
     return p->player_state == 2 && native_weapon_near(p);
 }
-int fight_person(void) { return g_game_info.plyr0.player_state == 2 ? 0 : g_game_info.plyr1.player_state == 2 ? 1 : -1; }
+int fight_person(void) { return motor_on() ? 0 : g_game_info.plyr0.player_state == 2 ? 0 : g_game_info.plyr1.player_state == 2 ? 1 : -1; }
 
 const char* fighter_name(int number) { return global_player_data[number].name; }
 
@@ -212,6 +214,8 @@ int fight_start(const char* first, const char* second, int first_look, int secon
     return 1;
 }
 
+/* After the camera was moved outside the game's step. */
+void fight_look(void) { if (camera_mat && Camera) { RwFrameUpdateObjects(Camera->object.object.parent); _rwFrameSyncDirty(); } }
 /* The game's own fight camera: right, up, forward and place, and the half width and height of its view. */
 void fight_camera(float eye[4][4], float window[2]) {
     RwMatrix* m = camera_mat;
@@ -255,6 +259,9 @@ void fight_step(void) {
     exec_tick_ctr++;
     extern int flow_together(void); if (!flow_together()) held[0] |= shortcut_buttons();
     if (getenv("MKD_TOUR") && !(getenv("MKD_TOUR_END") && exec_tick_ctr >= atoi(getenv("MKD_TOUR_END")))) { unsigned int now = tour_buttons(); if (now != ~0u) held[0] = now; }
+    static unsigned int before; unsigned int theirs = 0; int by = motor_paused_by();       /* but not what they still held as it opened */
+    for (int i = 1; i < 4; i++) if (by >> i & 1) theirs |= held[i];
+    if (by) { before &= theirs; held[0] |= theirs & ~before; } else before = ~0u;
     unsigned int left = controls_step(held[0] | held[1]);
     if (left != (held[0] | held[1])) { held[0] = left; held[1] = 0; }       /* the controls page took them */
     if (hdr_setup(held[0] | held[1]) == 0) held[0] = held[1] = 0;      /* its pages took them */
@@ -266,10 +273,16 @@ void fight_step(void) {
         GcPadSlot* pad = &g_game_info.pads[i];
         pad->prev_buttons = pad->buttons;
         pad->buttons = held[i] & 0xFFFF;
-        if (mode_of_play == 7) walk_with(pad, i); else if (motor_on()) drive_with(pad, i); else pad->stick_pack = 0;
+        if (mode_of_play == 7) walk_with(pad, i); else if (motor_on() && !fight_paused()) drive_with(pad, i); else pad->stick_pack = 0;
         stale[i] &= held[i];
         pad->edge = pad->buttons & ~pad->prev_buttons & ~stale[i];
         if (pad->edge && pad->player == 0) assign_player(i);        /* whoever presses something first is player one, or two */
+    }
+    for (int i = 2; i < 4; i++) {           /* the third and the fourth in Motor Kombat, whom the game itself does not know */
+        GcPadSlot* pad = fight_pad(i); int here = motor_seats() >> i & 1 || motor_seat_open() == i;
+        pad->prev_buttons = pad->buttons; pad->buttons = here ? held[i] & 0xFFFF : 0; pad->stick_pack = 0;
+        if (here && motor_on() && !fight_paused()) drive_with(pad, i);
+        stale[i] &= held[i]; pad->edge = pad->buttons & ~pad->prev_buttons & ~stale[i];
     }
     particles_tick();
     if (getenv("MKD_FINISH")) finish_for_tests();

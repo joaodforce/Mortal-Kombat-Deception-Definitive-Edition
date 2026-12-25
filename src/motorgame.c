@@ -27,6 +27,7 @@
 #include "minihud.h"
 #include "motorown.h"
 #include "motorgame.h"
+#include "input.h"
 #include "motormenu.h"
 #include "scene.h"
 #include <math.h>
@@ -38,6 +39,7 @@ extern char* getenv(const char*);
 extern int atoi(const char*);
 extern void set_process_as_scriptable(MkProc* p), push_game_state(int state), set_root_and_obj_movement_weights(AnimPdata* a, float root, float object), turn_controllers_off(void);
 extern AnimPdata* animate_obj(MkObj* object, AnimScript* script, const int* bones, MkFlippedBoneMap* flipped, void* ground, float rate, int active);
+extern int screen_width;
 extern MkObj *camera_obj, *arena_model_from(unsigned char* file, const char* name, int type, int fighters_lamps);
 extern void arena_pose(MkObj* object, const RwMatrix* bones), *arena_block(const char* name, int* size);
 extern RpHAnimHierarchy* arena_skeleton(MkObj* object, RpSkin** skin);
@@ -61,13 +63,14 @@ static const char* const names[10] = {"BARAKA", "BORAICHO", "CAGE", "CYRAX", "JA
 
 typedef struct Drawn { MkObj *driver, *car, *shadow; int bones, parent[BONES], tag[BONES]; V3 rest[BONES]; RwMatrix bone[BONES]; AnimPdata* clip; int icy; } Drawn;
 static struct {
-    int on, over;
+    int on, over, shared;       /* shared: every player has a part of the screen, once the flight over the track is done */
     unsigned char* file;
     MotorTrack track; MotorRules rules; MotorWorld world; Race race;
     V3 grid[MOTOR_KARTS]; float faces[MOTOR_KARTS];
     Drawn kart[MOTOR_KARTS];
     AnimScript* clip[64];
-    PlyrInfo* plyr[MOTOR_VIEWS];
+    PlyrInfo* plyr[MOTOR_VIEWS];        /* the first two, as the game knows them */
+    GcPadSlot* pad[MOTOR_VIEWS]; int seat[MOTOR_VIEWS], paused_by;
 } g;
 
 int motor_there(void) {
@@ -76,11 +79,16 @@ int motor_there(void) {
     return there;
 }
 int motor_on(void) { return g.on; }
+/* Whose presses the pause menu gets besides player one's, a bit for each: it is his, or player two's, and fight.c passes on to it what the third or the
+   fourth press who asked for it; and what anybody presses when he has no controller left. */
+int motor_paused_by(void) { return !g.on || !fight_paused() ? 0 : input_gone(0) ? 14 : g.plyr[g.paused_by] ? 0 : 1 << g.seat[g.paused_by]; }
 
 static const char* const TRACKS[] = {"linkuei", "volcano", "jungle", "desert", "motortown"};
-static OUTLIVES int chosen, driver = 8, next_driver, track;
+GcPadSlot* fight_pad(int which);          /* fight.c */
+static OUTLIVES int chosen, picks[MOTOR_VIEWS] = {8, -1, -1, -1}, next_driver, track;
 int motor_track(int which) { if (which >= 0) track = which; return track; }
-int motor_driver(int which) { if (which >= 0) driver = which; return driver; }
+void motor_picks(int seat, int which) { picks[seat] = which; }
+int motor_pick(int seat) { return picks[seat]; }
 static const char* track_file(void) {
     static char name[64]; if (getenv("MKD_TRACK")) for (int i = 0; i < 5; i++) if (!strcmp(getenv("MKD_TRACK"), TRACKS[i])) track = i;
     snprintf(name, sizeof name, "data/motor_%s.ssf", TRACKS[track]); return name;
@@ -91,7 +99,7 @@ MainProcEntryFn motor_instead(MainProcEntryFn next) {
     if (!chosen) return next;
     if (next == p_motor_select && getenv("MKD_MOTOR_RACE")) return p_motor_mode;       /* for tests: at once */
     if (next == (MainProcEntryFn)p_pselect) return p_motor_select;         /* the pause menu's PLAYER SELECT */
-    if (next == (MainProcEntryFn)p_main_menu || next == p_attract_mode) chosen = 0;
+    if (next == (MainProcEntryFn)p_main_menu || next == p_attract_mode) { chosen = 0; for (int i = 1; i < MOTOR_VIEWS; i++) picks[i] = -1; }
     return next;
 }
 
@@ -271,24 +279,47 @@ static void show_kart(int i) {
     motorfx_show(i, &g.world, &g.race, kind, shell < 0 ? 0 : &d->bone[shell]);
 }
 
-static void show_eye(void) {
-    const MotorEye* e = &g.race.eye[0];
+/* How players share the screen: two one above the other, as in the original. It never lets more in, but its data has places for three, the first
+   above and two below, and for four, and those are used here. */
+static const float shares[SHARES][SHARES][4] = {{{0, 0, 1, 1}}, {{0, 0, 1, 0.5f}, {0, 0.5f, 1, 0.5f}}, {{0, 0, 1, 0.5f}, {0, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f}},
+    {{0, 0, 0.5f, 0.5f}, {0.5f, 0, 0.5f, 0.5f}, {0, 0.5f, 0.5f, 0.5f}, {0.5f, 0.5f, 0.5f, 0.5f}}};
+const float* motor_place_of(int view) { return shares[g.race.views - 1][view]; }
+int motor_shares(void) { return g.on && g.shared ? g.race.views : 0; }
+void motor_look_from(int view) {
+    const MotorEye* e = &g.race.eye[view]; const float* part = motor_place_of(view);
     if (camera_obj == 0) return;
     memcpy(&camera_obj->pos.value, &e->pos, 12); memcpy(&camera_obj->ang, &e->ang, 12);
-    camera_obj->flags.transform_dirty = 1; camera_obj->flags.bit08_7 = 1;
-    update_mkobj(camera_obj); motorfx_weather(e->pos, g.race.kart[0].part_next >= 5 && g.race.kart[0].part_next < 9);
-    CameraSize(Camera, 0, 10.35f / e->far, 640 / 448.0f);        /* the console made a picture of so many dots, and the television made it 4:3 */
+    camera_obj->flags.transform_dirty = 1; camera_obj->flags.bit08_7 = 1; update_mkobj(camera_obj);
+    CameraSize(Camera, 0, 10.35f / e->far, 640 * part[2] / (448 * part[3]));        /* the console made a picture of so many dots, and the television made it 4:3 */
 }
-/* The camera's flight over the track before the race; any button ends it. */
+int motor_sees(int view, const float at[3], float* x, float* y) {
+    const float* part = motor_place_of(view); float eye[4][4], window[2], d[3];
+    motor_look_from(view); fight_look(); fight_camera(eye, window); motor_look_from(0); fight_look();
+    float shape = (float)screen_width / 480 * part[2] / part[3], to[3] = {at[0] - eye[3][0], at[1] - eye[3][1], at[2] - eye[3][2]};
+    for (int i = 0; i < 3; i++) d[i] = eye[i][0] * to[0] + eye[i][1] * to[1] + eye[i][2] * to[2];
+    if (d[2] <= 0) return 0;
+    float px = 0.5f - d[0] / (d[2] * window[1] * shape) / 2, py = 0.5f + d[1] / (d[2] * window[1]) / 2;
+    if (px < 0 || px > 1 || py < 0 || py > 1) return 0;
+    *x = part[0] + px * part[2]; *y = 1 - part[1] - part[3] + py * part[3]; return 1;
+}
+static void show_eye(void) { motor_look_from(0); if (camera_obj) motorfx_weather(g.race.eye[0].pos, g.race.kart[0].part_next >= 5 && g.race.kart[0].part_next < 9); }
+/* The camera's flight over the track before the race; any button ends it. The karts wait. */
+static int fly_to(int i) {      /* -> whether the flight goes that far */
+    const int32_t* all = arena_block("MOTOR_FLIGHT", 0); const float* to = (const float*)(all + 1) + 8 * i;
+    if (!all || !camera_obj || i >= all[0]) return 0;
+    float x = to[3] - to[0], y = to[4] - to[1], z = to[5] - to[2]; V3 ang = {-atan2f(y, sqrtf(x * x + z * z)), atan2f(x, z), to[6]};
+    memcpy(&camera_obj->pos.value, to, 12); memcpy(&camera_obj->ang, &ang, 12);
+    camera_obj->flags.transform_dirty = 1; camera_obj->flags.bit08_7 = 1; update_mkobj(camera_obj); motorfx_weather((V3){ to[0], to[1], to[2] }, 0);
+    CameraSize(Camera, 0, 10.35f / to[7], 640 / 448.0f);
+    return 1;
+}
 static void fly(void) {
-    const int32_t* all = arena_block("MOTOR_FLIGHT", 0); const float* to = (const float*)(all + 1);
-    for (int i = 0; all && camera_obj && i < all[0]; i++, to += 8) {
-        float x = to[3] - to[0], y = to[4] - to[1], z = to[5] - to[2]; V3 ang = {-atan2f(y, sqrtf(x * x + z * z)), atan2f(x, z), to[6]};
-        memcpy(&camera_obj->pos.value, to, 12); memcpy(&camera_obj->ang, &ang, 12);
-        camera_obj->flags.transform_dirty = 1; camera_obj->flags.bit08_7 = 1; update_mkobj(camera_obj); motorfx_weather((V3){ to[0], to[1], to[2] }, 0);
-        CameraSize(Camera, 0, 10.35f / to[7], 640 / 448.0f);
+    for (int i = 0; fly_to(i); i++) {
         rest();
-        if (i > 2) for (int p = 0; p < 2; p++) if (g.plyr[p] && hud_pressed(g.plyr[p])) return;
+        Race* r = &g.race; memset(r->pad, 0, sizeof r->pad); r->said_count = 0; MotorEye kept[MOTOR_VIEWS]; memcpy(kept, r->eye, sizeof kept);
+        motor_step(&g.world, r); memcpy(r->eye, kept, sizeof kept);       /* what lies there turns, and the lava rises; the players' cameras have yet to come near */
+        motordriver_step(&g.world, r); motorthings_step(&g.world, r); motorscene_step(&g.world, r); motorfx_step(&g.world, r);
+        if (i > 2) for (int p = 0; p < MOTOR_VIEWS; p++) if (g.plyr[p] ? hud_pressed(g.plyr[p]) : g.pad[p] ? g.pad[p]->edge : 0) return;
     }
 }
 static float p_eye(void) { for (;;) rest(); return -1; }
@@ -336,8 +367,15 @@ static void fires_itself(Race* r) {
 static uint32_t the_dice(void) { return getenv("MKD_SEED") ? (uint32_t)atoi(getenv("MKD_SEED")) : (uint32_t)time(0) * 2654435761u; }
 static float p_buttons(void) {      /* goes on while everything else stands still */
     if (hud_paused()) return 1;
-    for (int i = 0; i < 2; i++) if (g.plyr[i] && hud_pressed(g.plyr[i]) & PAD_START) { native_pause_menu(g.plyr[i]); break; }
+    for (int i = 0; i < MOTOR_VIEWS; i++) if ((g.plyr[i] ? hud_pressed(g.plyr[i]) : g.pad[i] ? g.pad[i]->edge : 0) & PAD_START) { g.paused_by = i; native_pause_menu(g.plyr[g.plyr[i] ? i : 0]); break; }
     return 1;
+}
+
+/* The first picture comes before the race's first step, which gives the eyes their places: they go there for it, and the race knows nothing of that. */
+static void before_start(Race* r) {
+    MotorEye kept[MOTOR_VIEWS]; memcpy(kept, r->eye, sizeof kept);
+    for (int i = 0; i < r->views; i++) motor_look(&g.world, r, &r->eye[i]);
+    show_eye(); rest(); memcpy(r->eye, kept, sizeof kept);
 }
 
 float p_motor_mode(void) {
@@ -360,13 +398,18 @@ float p_motor_mode(void) {
     Race* r = &g.race;
     const MotorKind* kinds = block("KINDS");
     motorfx_load(); motordriver_load(g.clip, block("DRIVERS"), block("DRIVER_FIRES"));
+    xfer_camera(p_eye, 1); fly_to(0);       /* the picture is seen from here on, while the sounds are read */
     snd_stop_all(); setup_sound_banks(2); wait_for_sound_banks_to_load();       /* the pause menu's sounds */
     motorsound_load(TRACKS[track]);
     int alone = getenv("MKD_MOTOR_ALONE") != 0, taken = 0;       /* for tests: nobody else on the track */
-    r->count = alone ? 1 : MOTOR_KARTS; r->views = 1; r->laps = g.track.laps && getenv("MKD_LAPS") ? atoi(getenv("MKD_LAPS")) : g.track.laps; r->reach = 1.2f; r->level = 2; r->seed = the_dice();
+    int who[MOTOR_KARTS], views = 0;
+    for (int i = 0; i < MOTOR_VIEWS; i++) if (picks[i] >= 0) { g.seat[views] = i; g.plyr[views] = i < 2 ? &players[i] : 0; g.pad[views] = fight_pad(i); who[views++] = picks[i]; }
+    static const int some[MOTOR_VIEWS] = {8, 1, 5, 9};
+    if (getenv("MKD_MOTOR_VIEWS")) for (; views < atoi(getenv("MKD_MOTOR_VIEWS")) && views < MOTOR_VIEWS; views++) who[views] = some[views];        /* for tests */
+    if (views == 0) { g.plyr[views] = &players[0]; g.pad[views] = &g_game_info.pads[0]; who[views++] = 8; }
+    if (getenv("MKD_KART")) who[0] = atoi(getenv("MKD_KART")) % 10;
+    r->count = alone ? 1 : MOTOR_KARTS; r->views = views; r->wide = screen_width > 740; r->laps = g.track.laps && getenv("MKD_LAPS") ? atoi(getenv("MKD_LAPS")) : g.track.laps; r->reach = 1.2f; r->level = 2; r->seed = the_dice();
     for (int i = 0; i < 10; i++) if (kinds[i].top > r->mean_top) r->mean_top = kinds[i].top;
-    g.plyr[0] = &players[players[0].player_state == 0 && players[1].player_state != 0];
-    int who[MOTOR_KARTS] = {getenv("MKD_KART") ? atoi(getenv("MKD_KART")) % 10 : driver};
     for (int i = 0; i < r->views; i++) taken |= 1 << who[i];
     for (int i = r->views; i < r->count; i++) {         /* the others take turns from race to race */
         while (taken >> next_driver & 1) next_driver = (next_driver + 1) % 10;
@@ -383,7 +426,7 @@ float p_motor_mode(void) {
     }
     motor_start(&g.world, r); motorthings_load(g.file, &g.world, r); motorscene_load(&g.world, r); motorwreck_load(&g.world, r, g.clip);
     for (int i = 0; i < r->count; i++) motorwreck_kart(i, g.kart[i].car, g.kart[i].bone, g.kart[i].driver, g.kart[i].clip, figure_bones);
-    xfer_camera(p_eye, 1); if (g.track.id == TRACK_LINKUEI && r->views == 1) motorfx_snows(camera_obj);
+    if (g.track.id == TRACK_LINKUEI && r->views == 1) motorfx_snows(camera_obj);
     for (int i = 0; i < r->count; i++) show_kart(i);
     MkProc* buttons = _create_mkproc_generic_bigstack(0x7101, 0x1F, p_buttons, 0, 0);
     if (buttons) buttons->flags_bits.skip_if_paused = 1;
@@ -391,21 +434,23 @@ float p_motor_mode(void) {
     fade_from_black(20, 0);
     static const char* const called[10] = {"BARAKA", "BO' RAI CHO", "CAGE", "CYRAX", "JAX", "KITANA", "MILEENA", "RAIDEN", "SCORPION", "SUB-ZERO"};
     const char* shown[MOTOR_KARTS]; for (int i = 0; i < r->count; i++) shown[i] = called[r->kart[i].kind];
+    static const char* const numbered[MOTOR_VIEWS] = {"PLAYER 1", "PLAYER 2", "PLAYER 3", "PLAYER 4"};
     for (int i = 0; i < r->views; i++) {
+        if (!g.plyr[i]) { shown[i] = numbered[i]; continue; }
         int second = g.plyr[i] == &players[1]; const PlayerProfile* p = second ? &p2_profile : &p1_profile;
-        shown[i] = (second ? p2_profile_status : p1_profile_status) == 1 && p->common.name[0] ? p->common.name : second ? "PLAYER 2" : "PLAYER 1";
+        shown[i] = (second ? p2_profile_status : p1_profile_status) == 1 && p->common.name[0] ? p->common.name : numbered[i];
     }
     static const char* const faces[10] = {"HDBAR", "HDBRC", "HDCAG", "HDCYX", "HDJAX", "HDKIT", "HDMIL", "HDRDN", "HDSCR", "HDSUB"};
     const char* heads[MOTOR_KARTS]; for (int i = 0; i < r->count; i++) heads[i] = faces[r->kart[i].kind];
     motorhud_load(g.file); ice_lamps();
     motorsound_tune(0);
-    if (!getenv("MKD_MOTOR_AT") && !getenv("MKD_MOTOR_WAIT")) fly();
-    show_eye();
+    if (!getenv("MKD_MOTOR_AT") && !getenv("MKD_MOTOR_WAIT")) { fly(); motor_near(&g.world, r); }
+    g.shared = r->views > 1; before_start(r);
     int wait = getenv("MKD_MOTOR_WAIT") ? atoi(getenv("MKD_MOTOR_WAIT")) : 120;     /* until the countdown */
     for (;;) {
         rest();
-        for (int i = 0; i < r->count; i++) r->pad[i] = getenv("MKD_MOTOR_DRIVE") ? drives_itself(&r->kart[i]) : i < r->views && g.plyr[i] ? read_pad(&g_game_info.pads[g.plyr[i]->pad_index]) : (MotorPad){0, 0};
-        if (!r->going && --wait == 0 && !motorhud_count(r->tick)) motor_go(&g.world, r);
+        for (int i = 0; i < r->count; i++) r->pad[i] = getenv("MKD_MOTOR_DRIVE") ? drives_itself(&r->kart[i]) : i < r->views && g.pad[i] ? read_pad(g.plyr[i] && g.plyr[i]->pad_index >= 0 ? &g_game_info.pads[g.plyr[i]->pad_index] : g.pad[i]) : (MotorPad){0, 0};
+        if (!r->going && --wait == 0 && !motorhud_count(r)) motor_go(&g.world, r);
         int fired = r->said_count = 0; static MotorSaid kept[8]; fires_itself(r); fired = r->said_count < 8 ? r->said_count : 8; memcpy(kept, r->said, sizeof kept);
         motor_step(&g.world, r);
         for (int i = 0; i < fired && r->said_count < (int)(sizeof r->said / sizeof *r->said); i++) r->said[r->said_count++] = kept[i];      /* a test's shots are heard too */

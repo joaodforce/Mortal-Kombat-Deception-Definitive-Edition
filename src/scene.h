@@ -50,6 +50,7 @@ typedef struct SceneModel {
     float world[4][4];
     /* scenery only: how the game asked for it to be drawn */
     int scenery, hidden, put_away, two_sided, order, over_sprites, no_depth_test, no_depth_write;
+    int faces;                      /* it is turned to the camera, so once more for each share of the screen */
     int sky;                        /* the backdrop: neither fog nor the arena's light reaches it. 2: further than the camera sees, and still drawn. 3: the fog reaches it */
     float cutoff;                   /* scenery: dots fainter than this are left out */
     int blend_from, blend_to;       /* the engine's blend codes; 0 means the usual mix */
@@ -74,7 +75,8 @@ typedef struct SpriteBatch {
     int width, height, sampling, blend_from, blend_to;
 } SpriteBatch;
 typedef struct SpriteList { SpriteVertex* corners; int quad_count, quad_room; SpriteBatch* batches; int batch_count, batch_room; } SpriteList;
-enum { SPRITE_LISTS = 5 };
+enum { SPRITE_LISTS = 5, SHARED_LISTS = SPRITE_LISTS, ALL_LISTS = SPRITE_LISTS + 3 };       /* from SHARED_LISTS on: list 0 for the second share of the screen and the others */
+void sprites_share(int which);      /* what is asked for list 0 goes to this share's */
 SpriteList* sprites(int which);    /* 0: in the scene, in its own space; 1: over the picture, 0 to 1 from the top left; the same for Puzzle Kombat: 2: its place, behind the scene, 3: its boards, 4: its pieces */
 int boards_in_front(void);         /* 3 and 4 go over the scene and not behind it */
 void sprites_clear(int which);
@@ -124,6 +126,7 @@ void fight_new_screen(void);
 void fight_step(void);              /* a 60th of a second */
 void fight_report(int tick);
 void fight_middle(float at[3], float* apart);
+void fight_look(void);
 void fight_camera(float eye[4][4], float window[2]);
 
 const char* fighter_name(int number);
@@ -144,6 +147,12 @@ unsigned int shortcut_buttons(void);
 int menu_running(void);             /* one of the game's flat screens and not a fight or the tower */
 enum { SECOND_NONE, SECOND_MAY, SECOND_WAITS, SECOND_HERE };
 int flow_second(void);              /* the second player: cannot join, may by pressing Start, is waited for, or plays */
+/* Motor Kombat's players, on its select screen and in the race (motormenu.cpp). */
+int motor_second(void);              /* as flow_second, or -1 elsewhere */
+int motor_seats(void);               /* the third and the fourth: bits 2 and 3 */
+int motor_seat_open(void);           /* which of these may join now by pressing Start, or -1 */
+void motor_seats_draw(void);
+int motor_paused_by(void);           /* whose presses its pause menu gets as well */
 int flow_signs_for(void);           /* whose buttons the screen shows */
 int fight_paused(void);             /* the pause menu is open */
 int fight_person(void);             /* the first side that a person plays, or -1 */
@@ -179,12 +188,23 @@ int arena_load(const char* file, SceneLights* lights);
 void arena_none(SceneLights* lights, float light);      /* for menus */
 void arena_konquest(SceneLights* lights);
 void arena_camera(const float eye[4][4]);
+void arena_faces(const float at[3]);     /* flames and particles turn to somebody who looks that way */
 void arena_update(const float eye[4][4]);
 void arena_state(void);
 SceneModel* arena_parts(int* count);
 
 /* renderer.c */
+/* Several players' views on one screen: each its own part of the picture (from the left and the top, 0 to 1), its own eye and the particles that turn to
+   that. Everything else is the same models. With no shares, renderer_draw draws one view on all of it. */
+enum { SHARES = 4 };
+typedef struct Share { float x, y, w, h, view_projection[4][4], eye_at[4], eye_from[4]; } Share;
+void renderer_shares(const Share* shares, int count);      /* until the next call */
 int renderer_start(int width, int height, int show_window);
+/* motorgame.c */
+int motor_shares(void);                             /* how many players share the screen now; 0: one has all of it */
+const float* motor_place_of(int view);              /* which part of it is whose: from the left and the top, width and height, 0 to 1 */
+void motor_look_from(int view);                     /* the game's camera is that player's */
+
 /* a list of models: fighters and scenery */
 void renderer_draw(SceneModel** models, int count, SceneLights* lights, const float view_projection[4][4]);
 void renderer_forget(void);          /* every picture and model is sent again when it is next drawn */

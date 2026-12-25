@@ -9,6 +9,7 @@
 #include "motorgame.h"
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern int screen_width;
@@ -22,22 +23,52 @@ typedef enum { LEFT, MIDDLE, RIGHT } Side;      /* where a thing goes on a wider
 static float over(Side s) { return s * (screen_width - 640) / 2.0f; }
 
 typedef struct Letters { const char *picture, *metrics; PfxFontSlot font; } Letters;
-enum { CLOCK, WINS, LAPS, LAP, NAMES, ROWS, FONTS };
-typedef struct Sign { ScreenObj* o; int which, step; float size; uint32_t until; } Sign;
+enum { CLOCK, WINS, LAPS, LAP, NAMES, ROWS, SMALL, FONTS };
+typedef struct Sign { ScreenObj* o; int which, view, step; float size; uint32_t until; } Sign;
 typedef struct Line { StringObj* o; char text[80]; } Line;      /* a text that changes */
+
+/* Where a player's things stand, as the original has it: with the whole screen, with its upper or lower half, or with a quarter (above on the left and
+   the right, below on the left and the right). From the left, and from the top. Its names begin with more S's the smaller the pictures are. */
+typedef struct Layout {
+    const char *small, *bump;       /* what the pictures of the place, the weapon and the letters of BUMP begin with */
+    int rank[2], frame[2], bump_x[4], bump_y, weapon[2], lap[2], slash[2], clock[2], number[2], laps[2]; float clock_size, number_size, slash_size; int laps_font;
+    Side side, lap_side; int box, skull;
+    struct { int x, y; float size; int swells; } first, back;       /* from the middle of the screen, y up */
+    int fatal; float fatal_size;                                    /* up from the middle of the player's part to its lower edge */
+} Layout;
+static const Layout layouts[7] = {
+    {"", "", {13, 26}, {0, 0}, {525, 535, 551, 565}, 430, {517, 364}, {498, 58}, {573, 47}, {630, 35}, {561, 72}, {588, 73}, 0.85f, 0.7f, 0.75f, LAPS, RIGHT, RIGHT, 413, 395, {-225, 180, 1, 2}, {0, 150, 0.5f, 3}, -64, 1},
+    {"SS", "", {1, 30}, {548, 201}, {557, 569, 582, 595}, 209, {509, 184}, {503, 61}, {580, 50}, {645, 40}, {571, 75}, {594, 76}, 0.75f, 0.8f, 0.75f, LAPS, RIGHT, RIGHT, 224, 206, {-225, 180, 0.7f, 2}, {-240, 100, 0.5f, 3}, -32, 0.5f},
+    {"SS", "", {5, 236}, {548, 411}, {557, 569, 582, 595}, 419, {509, 394}, {503, 264}, {580, 253}, {645, 240}, {571, 278}, {594, 279}, 0.75f, 0.8f, 0.75f, LAPS, RIGHT, RIGHT, 224, 206, {-225, -50, 0.7f, 2}, {-240, -130, 0.5f, 3}, 0, 0.5f},
+    {"SSS", "SSS", {21, 37}, {37, 205}, {46, 58, 71, 84}, 213, {1, 187}, {205, 35}, {275, 24}, {0, 0}, {268, 49}, {290, 49}, 0, 0.7f, 0.75f, SMALL, LEFT, MIDDLE, 228, 210, {-245, 185, 0.5f, 2}, {-160, 175, 0.5f, 4}, -32, 0.5f},
+    {"SSS", "SSS", {554, 37}, {548, 205}, {557, 569, 582, 595}, 213, {512, 187}, {335, 35}, {405, 24}, {0, 0}, {398, 49}, {420, 49}, 0, 0.7f, 0.75f, SMALL, RIGHT, MIDDLE, 228, 210, {270, 185, 0.5f, 2}, {160, 175, 0.5f, 4}, -32, 0.5f},
+    {"SSS", "SSS", {16, 241}, {37, 416}, {46, 58, 71, 84}, 424, {1, 398}, {205, 425}, {275, 414}, {0, 0}, {268, 439}, {290, 439}, 0, 0.7f, 0.75f, SMALL, LEFT, MIDDLE, 228, 210, {-245, -30, 0.5f, 2}, {-160, -40, 0.5f, 4}, 0, 0.5f},
+    {"SSS", "SSS", {554, 241}, {548, 416}, {557, 569, 582, 595}, 424, {512, 398}, {335, 425}, {405, 414}, {0, 0}, {398, 439}, {420, 439}, 0, 0.7f, 0.75f, SMALL, RIGHT, MIDDLE, 228, 210, {270, -30, 0.5f, 2}, {160, -40, 0.5f, 4}, 0, 0.5f}};
+static const int layout_of[MOTOR_VIEWS][MOTOR_VIEWS] = {{0}, {1, 2}, {1, 5, 6}, {3, 4, 5, 6}};
+
+/* One player's part of the display. */
+typedef struct Part {
+    const Layout* at;
+    int place;
+    ScreenObj *rank, *lap, *slash, *frame, *bump[4], *weapon, *fatal[2];
+    Line clock, laps, lap_now;
+    uint32_t first_again, fatal_at;
+    struct { Line name; int strength, x, y; } other[MOTOR_VIEWS];     /* who the kart ahead is */
+} Part;
 static struct {
     unsigned char* data; Member* m; unsigned int count;
     RwTexture* read[256];
     Letters font[FONTS];
-    int shown, place;
-    ScreenObj *rank, *lap, *slash, *line, *line_end, *digit[4], *dial, *needle, *bump[4];
-    Line clock, laps, lap_now, name[4];
+    int shown, views;
+    Part part[MOTOR_VIEWS];
+    ScreenObj *line, *line_end, *digit[4], *dial, *needle;      /* these only with the whole screen */
+    Line name[4];
     float turned;
-    Sign sign[4]; ScreenObj* passing[3]; float passes; int leaves, last;
-    uint32_t first_again, laps_seen;
+    Sign sign[2 * MOTOR_VIEWS + 1]; ScreenObj* passing[3]; float passes; int leaves, last;
+    uint32_t laps_seen;
     int ended;                  /* ticks since the race was over */
     const char* texts; int texts_size; const int* deaths; int death_ways;
-    ScreenObj *weapon, *box, *skull, *fatal[2]; Line message, boost; int message_for, flashes, rests; float flash; uint32_t message_again, fatal_at;
+    ScreenObj *box, *skull; Line message, boost; int message_for, flashes, rests; float flash; uint32_t message_again;
     ScreenObj *flag, *ring, *medal, *board, *head[8]; Line won, wins_word, mine, row[8];
 } h;
 
@@ -71,38 +102,49 @@ static void write_line(Line* l, int font, const char* text, float x, float y, fl
 }
 
 /* ---- Signs in the middle, which swell and shrink: how much with every tick, and for how long ---- */
-static const struct { float by; int ticks; } swells[4][4] = {{{1.01f, 18}, {0.96f, 36}}, {{1.01f, 18}, {1, 120}}, {{1.15f, 9}, {0.9f, 9}}, {{1.1f, 10}, {1, -1}, {0.9f, 10}}};
+static const struct { float by; int ticks; } swells[5][4] = {{{1.01f, 18}, {0.96f, 36}}, {{1.01f, 18}, {1, 120}}, {{1.15f, 9}, {0.9f, 9}}, {{1.1f, 10}, {1, -1}, {0.9f, 10}}, {{1.05f, 10}, {1, -1}, {0.9f, 10}}};
 extern void motorsound_sign(int which);
 enum { SIGN_GO = 4, SIGN_FIRST = 7, SIGN_BACK = 14 };
-static const struct { const char* name; int swells; float x, y, size; int priority; } signs[] = {
-    [1] = {"COUNTDOWN3", 0, 0, 0, 1, 54}, {"COUNTDOWN2", 0, 0, 0, 1, 54}, {"COUNTDOWN1", 0, 0, 0, 1, 54}, {"COUNTDOWNGO", 0, 0, 0, 1, 54},
-    [SIGN_FIRST] = {"FLAREY", 2, -225, 180, 1, 62}, [SIGN_BACK] = {"UTURN", 3, 0, 150, 0.5f, 62}};
+enum { SIGNS = 2 * MOTOR_VIEWS + 1 };
+static const struct { const char* name; int priority; } signs[] = {
+    [1] = {"COUNTDOWN3", 54}, {"COUNTDOWN2", 54}, {"COUNTDOWN1", 54}, {"COUNTDOWNGO", 54},
+    [SIGN_FIRST] = {"FLAREY", 62}, [SIGN_BACK] = {"UTURN", 62}};
+static const Layout* seen_by(int view) { return h.part[view].at; }
+static int swells_of(const Sign* s) { return s->which == SIGN_FIRST ? seen_by(s->view)->first.swells : s->which == SIGN_BACK ? seen_by(s->view)->back.swells : 0; }
+/* The middle of a player's part of the screen, from the left and from the bottom. */
+static float middle_x(int view) { const float* p = motor_place_of(view); return (p[0] + p[2] / 2) * screen_width; }
+static float middle_y(int view) { const float* p = motor_place_of(view); return (1 - p[1] - p[3] / 2) * HIGH; }
 static void centre(Sign* s) {
-    ScreenObj* o = s->o; float sx = s->size; int which = s->which;
+    ScreenObj* o = s->o; const Layout* l = seen_by(s->view); float sx = s->size, x = screen_width / 2.0f, y = HIGH / 2;
+    if (s->which == SIGN_FIRST) { x += l->first.x + (l->first.x < 0 ? over(LEFT) - over(MIDDLE) : over(RIGHT) - over(MIDDLE)); y += l->first.y; }
+    if (s->which == SIGN_BACK) { x = l->back.x == 0 || h.views == 2 ? x + l->back.x : middle_x(s->view); y += l->back.y; }
     o->scale_x = sx; o->scale_y = sx * TALLER;
-    o->x = (int)(320 + over(which == SIGN_FIRST ? LEFT : MIDDLE) + signs[which].x - (int)(o->pfx2d->tex_w / 2 * sx)); o->y = (int)((HIGH / 2 + signs[which].y - (int)(o->pfx2d->tex_h / 2 * sx)) * TALLER);
+    o->x = (int)(x - (int)(o->pfx2d->tex_w / 2 * sx)); o->y = (int)((y - (int)(o->pfx2d->tex_h / 2 * sx)) * TALLER);
 }
-static void sign(int which, uint32_t tick) {
+static void sign(int which, int view, uint32_t tick) {
     motorsound_sign(which);
-    for (int i = 0; i < 4; i++) if (h.sign[i].o == 0) {
+    for (int i = 0; i < SIGNS; i++) if (h.sign[i].o == 0) {
         Sign* s = &h.sign[i]; RwTexture* t = picture(signs[which].name); if (t) s->o = load_2d_pfxobj_with_texture(OID, t, 0, signs[which].priority);
         if (s->o == 0) return;
-        s->which = which; s->step = 0; s->size = signs[which].size; s->until = tick + swells[signs[which].swells][0].ticks; s->o->flag_bits.scaled = 1; centre(s); return;
+        s->which = which; s->view = view; s->step = 0; s->size = which == SIGN_FIRST ? seen_by(view)->first.size : which == SIGN_BACK ? seen_by(view)->back.size : 1;
+        s->until = tick + swells[swells_of(s)][0].ticks; s->o->flag_bits.scaled = 1; centre(s); return;
     }
 }
 static int move_signs(uint32_t tick) {      /* -> whether GO has just come up */
     int go = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < SIGNS; i++) {
         Sign* s = &h.sign[i]; if (s->o == 0) continue;
-        const int kind = signs[s->which].swells; s->size *= swells[kind][s->step].by; centre(s);
+        const int kind = swells_of(s); s->size *= swells[kind][s->step].by; centre(s);
         if (swells[kind][s->step].ticks < 0 || tick < s->until) continue;
         s->step++;
-        if (s->step >= 4 || swells[kind][s->step].ticks == 0) { int next = s->which + 1; away(&s->o); if (next <= SIGN_GO) { sign(next, tick); go = next == SIGN_GO; } }
+        if (s->step >= 4 || swells[kind][s->step].ticks == 0) { int next = s->which + 1; away(&s->o); if (next <= SIGN_GO) { sign(next, 0, tick); go = next == SIGN_GO; } }
         else s->until = tick + swells[kind][s->step].ticks;
     }
     return go;
 }
-static void end_sign(int which, uint32_t tick) { for (int i = 0; i < 4; i++) if (h.sign[i].o && h.sign[i].which == which && swells[signs[which].swells][h.sign[i].step].ticks < 0) { h.sign[i].step++; h.sign[i].until = tick + swells[signs[which].swells][h.sign[i].step].ticks; } }
+static void end_sign(int which, int view, uint32_t tick) {
+    for (int i = 0; i < SIGNS; i++) { Sign* s = &h.sign[i]; if (s->o && s->which == which && s->view == view && swells[swells_of(s)][s->step].ticks < 0) { s->step++; s->until = tick + swells[swells_of(s)][s->step].ticks; } }
+}
 
 /* The number of the lap goes past from right to left, on a chequered dragon. */
 static void pass(int lap, int last) {
@@ -129,9 +171,9 @@ static void turn_needle(float speed) {
     p->verts[2].x = c * w + p->verts[1].x; p->verts[2].y = p->verts[1].y - s * w; p->verts[3].x = x + c * w; p->verts[3].y = y - s * w;
 }
 /* BUMP lights up letter by letter until the next lunge is ready. */
-static void light_bump(const MotorKind* d, const Race* r, const Kart* k) {
+static void light_bump(Part* p, const MotorKind* d, const Race* r, const Kart* k) {
     uint32_t all = (uint32_t)(int)d->ram_time, each = all >> 2, from = k->ram_until - all;
-    for (int i = 0; i < 4; i++) shows(h.bump[i], !k->ramming || (i < 3 && r->going && from + each * (i + 1) < r->tick));
+    for (int i = 0; i < 4; i++) shows(p->bump[i], (!k->ramming && r->going) || (i < 3 && r->going && from + each * (i + 1) < r->tick));
 }
 
 /* ---- After the race: the winner's name on a flag, then the player's place on a ring, and everybody's on a board at the side ---- */
@@ -141,6 +183,7 @@ static void paint(Line* l, int red, int green, int blue, float alpha) {
 }
 static void seen(ScreenObj* o, float alpha) { set_screen_obj_alpha(o, fmaxf(0, fminf(1, alpha))); }
 static void leave(ScreenObj** o) { if (*o) { (*o)->x += (*o)->x < screen_width / 2 ? -4 : 4; if ((*o)->x < -(*o)->pfx2d->tex_w * (*o)->scale_x - 20 || (*o)->x > screen_width + 20) away(o); } }
+static void wipe(Line* l) { if (l->o) { pull_string_obj(l->o); destroy_string_obj(l->o); l->o = 0; } }
 static void leave_line(Line* l) {
     if (l->o == 0) return;
     int by = l->o->x < screen_width / 2 ? -4 : 4; l->o->x += by; l->o->render_x += by;
@@ -148,33 +191,40 @@ static void leave_line(Line* l) {
 }
 static void hush(void);
 static void all_leave(void) {
-    hush(); away(&h.fatal[0]); away(&h.fatal[1]); h.fatal_at = 0; leave(&h.weapon); leave_line(&h.boost);
-    leave(&h.rank); leave(&h.lap); leave(&h.slash); leave(&h.line); leave(&h.line_end); leave(&h.dial); leave(&h.needle);
-    for (int i = 0; i < 4; i++) { leave(&h.digit[i]); leave(&h.bump[i]); leave_line(&h.name[i]); }
-    leave_line(&h.clock); leave_line(&h.laps); leave_line(&h.lap_now);
+    hush(); leave_line(&h.boost); leave(&h.line); leave(&h.line_end); leave(&h.dial); leave(&h.needle);
+    for (int i = 0; i < 4; i++) { leave(&h.digit[i]); leave_line(&h.name[i]); }
+    for (Part* p = h.part; p < h.part + h.views; p++) {
+        away(&p->fatal[0]); away(&p->fatal[1]); p->fatal_at = 0; leave(&p->weapon); leave(&p->rank); leave(&p->lap); leave(&p->slash); leave(&p->frame);
+        for (int i = 0; i < 4; i++) leave(&p->bump[i]);
+        for (int i = 0; i < MOTOR_VIEWS; i++) wipe(&p->other[i].name);
+        leave_line(&p->clock); leave_line(&p->laps); leave_line(&p->lap_now);
+    }
 }
 static int ending(const Race* r, const char* const* names, const char* const* heads) {      /* -> whether it is all told */
     enum { GROWN = 20, TOLD = GROWN + 9 + 210, BOARD = 120 }; static const char* const place[8] = {"EOM_1", "EOM_2", "EOM_3", "EOM_4", "EOM_5", "EOM_6", "EOM_7", "EOM_8"};
     int t = h.ended++, me = r->eye[0].kart; char text[32];
+    int flag_y, winner_y = HIGH - 61 + 16, wins_y = HIGH - 153 + 16;
     if (t == 0) {
-        for (int i = 0; i < 4; i++) away(&h.sign[i].o);
+        for (int i = 0; i < SIGNS; i++) away(&h.sign[i].o);
         for (int i = 0; i < 3; i++) away(&h.passing[i]);
         h.flag = put("EOM_FLAG", 190, 26, 1, MIDDLE, 60);
-        write_line(&h.won, WINS, names[r->winner], 320, HIGH - 61 + 16, 1, 1, MIDDLE, 54); write_line(&h.wins_word, WINS, "WINS!", 320, HIGH - 153 + 16, 1, 1, MIDDLE, 54);
+        if (h.flag && h.views > 1) { flag_y = HIGH / 2 - h.flag->pfx2d->tex_h / 2; winner_y = flag_y + 95; wins_y = flag_y - 5; }
+        write_line(&h.won, WINS, names[r->winner], 320, winner_y, 1, 1, MIDDLE, 54); write_line(&h.wins_word, WINS, "WINS!", 320, wins_y, 1, 1, MIDDLE, 54);
         paint(&h.won, 192, 32, 32, 0); paint(&h.wins_word, 192, 32, 32, 0);
     }
     if (h.flag && t <= GROWN) {
         float size = fminf(1, 0.25f + 0.04f * t); Pfx2dObj* p = h.flag->pfx2d;
         h.flag->scale_x = size; h.flag->scale_y = size * TALLER;
         h.flag->x = (int)(190 + over(MIDDLE) + p->tex_w / 2.0f * (1 - size)); h.flag->y = (int)((HIGH - 26 - p->tex_h + 16 + p->tex_h / 2.0f * (1 - size)) * TALLER);
+        if (h.views > 1) { h.flag->x = (int)(screen_width / 2.0f - p->tex_w / 2.0f * size); h.flag->y = (int)((HIGH / 2 - p->tex_h / 2.0f * size) * TALLER); }      /* over the players' own karts, in the middle */
     }
     if (t >= GROWN && t <= GROWN + 9) { paint(&h.won, 192, 32, 32, 0.12f * (t - GROWN)); paint(&h.wins_word, 192, 32, 32, 0.12f * (t - GROWN)); }
-    if (t == TOLD) {
+    if (t == TOLD && h.views == 1) {
         int at = 0; for (int i = 0; i < r->count; i++) if (r->order[i] == me) at = i;
         h.ring = put("EOM_RING", 257, 39, 1, MIDDLE, 59); h.medal = put(place[at], 260, 76, 1, MIDDLE, 58);
         write_line(&h.mine, WINS, names[me], 320, HIGH - 153 + 16, 1, 1, MIDDLE, 54);
     }
-    if (t >= TOLD && t <= TOLD + 20) { float to = 0.05f * (t - TOLD); seen(h.ring, to); seen(h.medal, to); paint(&h.mine, 192, 32, 32, to); paint(&h.won, 192, 32, 32, 1 - to); paint(&h.wins_word, 192, 32, 32, 1 - to); }
+    if (t >= TOLD && t <= TOLD + 20) { float to = 0.05f * (t - TOLD); seen(h.ring, to); seen(h.medal, to); paint(&h.mine, 192, 32, 32, to); paint(&h.won, 192, 32, 32, 1 - to); paint(&h.wins_word, 192, 32, 32, 1 - to); if (h.views > 1 && h.flag) { seen(h.flag, 1 - to); if (to >= 1) away(&h.flag); } }
     if (t < BOARD) return 0;
     if (t == BOARD) { h.board = put("EOM_FBOX", 0, 423, 1, LEFT, 60); if (h.board) h.board->x = -h.board->pfx2d->tex_w; }
     if (h.board == 0) return t > BOARD + 400;
@@ -210,11 +260,11 @@ static void hush(void) { away(&h.box); away(&h.skull); if (h.message.o) { pull_s
 static void message(const char* text, float time, int skull, int now, uint32_t tick) {
     if (!now && tick < h.message_again) return;
     hush(); h.message_again = tick + 30; h.message_for = (int)time;
-    h.box = put("MSGBOX", 0, 413, 1, MIDDLE, 60); if (h.box == 0) return;
+    h.box = put("MSGBOX", 0, (float)seen_by(0)->box, 1, MIDDLE, 60); if (h.box == 0) return;
     write_line(&h.message, NAMES, text, 320, 0, 1, 1, MIDDLE, 55); StringObj* o = h.message.o; if (o == 0) { hush(); return; }
     int left = o->render_x, y = (int)(h.box->y + (h.box->pfx2d->tex_h - o->text_h + 10) * TALLER);
     o->render_y += y - o->y; o->y = y; h.box->x = left - 8; h.box->scale_x = (float)(o->text_w + 16) / h.box->pfx2d->tex_w;
-    if (skull && (h.skull = put("MISKULL", 0, 395, 1, MIDDLE, 60))) h.skull->x = left + 9 - h.skull->pfx2d->tex_w;
+    if (skull && (h.skull = put("MISKULL", 0, (float)seen_by(0)->skull, 1, MIDDLE, 60))) h.skull->x = left + 9 - h.skull->pfx2d->tex_w;
 }
 static void died(const Race* r, int kart, int how) {
     char who[24], text[80]; const char* form = h.deaths && how < h.death_ways ? told(h.deaths[how]) : 0; if (form == 0) return;
@@ -233,15 +283,13 @@ static void flash_boost(void) {         /* three times, and the last stays a sec
     if (h.flashes > 5) { pull_string_obj(h.boost.o); destroy_string_obj(h.boost.o); h.boost.o = 0; return; }
     paint(&h.boost, 32, 192, 32, h.flash);
 }
-static ScreenObj* put_fatality(const char* name) {
+static ScreenObj* put_fatality(int view, const char* name) {
     RwTexture* t = arena_picture(name); ScreenObj* o = t ? load_2d_pfxobj_with_texture(OID, t, 0, 42) : 0; if (o == 0) return 0;
-    o->flag_bits.scaled = 1; o->scale_y = TALLER; o->x = (int)(320 - 192 + over(MIDDLE)); o->y = (int)((HIGH / 2 - 64) * TALLER); return o;
+    const Layout* l = seen_by(view); o->flag_bits.scaled = 1; o->scale_x = l->fatal_size; o->scale_y = l->fatal_size * TALLER;
+    o->x = (int)(middle_x(view) - 192 * l->fatal_size); o->y = (int)((middle_y(view) + l->fatal) * TALLER); return o;
 }
-static void tell(const MotorWorld* w, const Race* r, int me) {
-    static const char* const icon[10] = {"PUBLADE", "PUPUKE", "PUCAGE", "PUBOMB", "PUFIRE", "PUKSHIELD", "PUMBLUR", "PUBOLT", "PUSPEAR", "PUSNOW"}; char text[80];
-    const Kart* k = &r->kart[me];
-    if (h.weapon == 0 && k->kind < 10) h.weapon = put(icon[k->kind], 517, 364, 1, RIGHT, 59);
-    shows(h.weapon, k->armed);
+static void tell(const MotorWorld* w, const Race* r) {       /* what concerns them all */
+    char text[80];
     if (h.message_for > 0 && --h.message_for == 0) hush();
     flash_boost();
     for (int i = 0; i < r->said_count; i++) {
@@ -249,21 +297,56 @@ static void tell(const MotorWorld* w, const Race* r, int me) {
         if (m->what == SAY_LAVA && m->how == 1) died(r, m->kart, 0); else if (m->what == SAY_DIES) died(r, m->kart, (int)m->how);
         if (m->what == SAY_HIT) { if (m->other == 0xFF) died(r, m->kart, 3); else hit(w, r, m->kart, m->other, (int)m->how); }
         if (m->what == SAY_RAM && m->how == 0) hit(w, r, m->other, m->kart, 0);
-        if (m->kart != me) continue;
-        if (m->what == SAY_PICK && m->other == 1) { const MotorWeapon* g = &w->weapons[w->kinds[me]->u04]; if (told(g->text)) { snprintf(text, sizeof text, "%s", told(g->text)); message(text, g->text_time, 0, 0, r->tick); } }
-        if (m->what == SAY_PICK && m->other == 0) { if (h.boost.o == 0) write_line(&h.boost, WINS, told(16) ? told(16) : "BOOST", 320, 405, 1, 1, MIDDLE, 57); h.flash = 0; h.flashes = h.rests = 0; paint(&h.boost, 32, 192, 32, 0); }
-        if (m->what == SAY_BURST || (m->what == SAY_LAVA && m->how == 2) || ((m->what == SAY_FLAT || m->what == SAY_SPLAT) && w->track->id != TRACK_MOTORTOWN)) h.fatal_at = r->tick + 40;
-        if (m->what == SAY_AGAIN) { h.fatal_at = 0; away(&h.fatal[0]); away(&h.fatal[1]); }
+        if (!r->kart[m->kart].here) continue;
+        if (m->what == SAY_PICK && m->other == 1) { const MotorWeapon* g = &w->weapons[w->kinds[m->kart]->u04]; if (told(g->text)) { snprintf(text, sizeof text, "%s", told(g->text)); message(text, g->text_time, 0, 0, r->tick); } }
+        if (m->what == SAY_PICK && m->other == 0 && h.views == 1) { if (h.boost.o == 0) write_line(&h.boost, WINS, told(16) ? told(16) : "BOOST", 320, 405, 1, 1, MIDDLE, 57); h.flash = 0; h.flashes = h.rests = 0; paint(&h.boost, 32, 192, 32, 0); }
     }
-    if (h.fatal_at && r->tick >= h.fatal_at) {
-        h.fatal_at = 0; away(&h.fatal[0]); away(&h.fatal[1]); h.fatal[0] = put_fatality("FATALITY_A"); h.fatal[1] = put_fatality("FATALITY_B");
-        if (h.fatal[0] && h.fatal[1]) h.fatal[1]->x = h.fatal[0]->x + h.fatal[0]->pfx2d->tex_w;
+}
+static void tell_one(const MotorWorld* w, const Race* r, int view) {
+    static const char* const icon[10] = {"PUBLADE", "PUPUKE", "PUCAGE", "PUBOMB", "PUFIRE", "PUKSHIELD", "PUMBLUR", "PUBOLT", "PUSPEAR", "PUSNOW"}; char name[16];
+    Part* p = &h.part[view]; const Layout* l = p->at; int me = r->eye[view].kart; const Kart* k = &r->kart[me];
+    if (p->weapon == 0 && k->kind < 10) { snprintf(name, sizeof name, "%s%s", l->small, icon[k->kind]); p->weapon = put(name, (float)l->weapon[0], (float)l->weapon[1], 1, l->side, h.views > 1 ? 57 : 59); }
+    shows(p->weapon, k->armed);
+    for (int i = 0; i < r->said_count; i++) if (r->said[i].kart == me) {
+        const MotorSaid* m = &r->said[i];
+        if (m->what == SAY_BURST || (m->what == SAY_LAVA && m->how == 2) || ((m->what == SAY_FLAT || m->what == SAY_SPLAT) && w->track->id != TRACK_MOTORTOWN)) p->fatal_at = r->tick + 40;
+        if (m->what == SAY_AGAIN) { p->fatal_at = 0; away(&p->fatal[0]); away(&p->fatal[1]); }
+        if (m->what == SAY_WRONG_WAY) sign(SIGN_BACK, view, r->tick);
+    }
+    if (p->fatal_at && r->tick >= p->fatal_at) {
+        p->fatal_at = 0; away(&p->fatal[0]); away(&p->fatal[1]); p->fatal[0] = put_fatality(view, "FATALITY_A"); p->fatal[1] = put_fatality(view, "FATALITY_B");
+        if (p->fatal[0] && p->fatal[1]) p->fatal[1]->x = p->fatal[0]->x + (int)(p->fatal[0]->pfx2d->tex_w * l->fatal_size);
+    }
+}
+
+/* Whose kart is ahead, written over it for the others who share the screen: it comes when the kart is near or about in the middle of their view. */
+static void name_others(const MotorWorld* w, const Race* r, int view) {
+    enum { STEP = 25, NEAR = 128 };
+    Part* p = &h.part[view]; const Kart* me = &r->kart[r->eye[view].kart]; int parts = w->track->parts;
+    for (int i = 0; i < r->views; i++) {
+        const Kart* o = &r->kart[r->eye[i].kart]; int *strength = &p->other[i].strength; Line* l = &p->other[i].name; if (o == me) continue;
+        int apart = (o->part_next - me->part_next + parts) % parts; float at[3] = {o->body.pos.x, o->body.pos.y + 1, o->body.pos.z}, x, y, dx = o->body.pos.x - me->body.pos.x, dz = o->body.pos.z - me->body.pos.z;
+        float ahead = (dx * sinf(me->body.ang.y) + dz * cosf(me->body.ang.y)) * (me->looks_back ? -1 : 1);
+        if (fabsf(ahead) < 0.001f) ahead = o > me ? 0 : -1;        /* side by side at the start: only the first of two sees the other's name there */
+        if (!r->going || (apart > 1 && apart != parts - 1) || ahead < 0 || !motor_sees(view, at, &x, &y)) { *strength = 0; wipe(l); continue; }
+        const float* s = motor_place_of(view); x *= screen_width; y *= HIGH;
+        float wide = (h.views == 1 ? 150 : s[2] < 1 ? 75 : 150) * (float)screen_width / 640, high = h.views == 1 ? 220 : s[2] < 1 ? 55 : 110;
+        float left = x - 45, up = y + 10;       /* measured at the end of the name, as in the original */
+        int comes = dx * dx + dz * dz <= NEAR || (fabsf(left - middle_x(view)) <= wide && fabsf(up - middle_y(view)) <= high);
+        *strength += comes ? STEP : -STEP; if (*strength > 255) *strength = 255; if (*strength <= 0) { *strength = 0; wipe(l); continue; }
+        char number[8], text[24]; snprintf(number, sizeof number, "%d", r->eye[i].kart + 1); fill(text, sizeof text, told(7) ? told(7) : "PLAYER %d", number, 0);
+        if (l->o == 0) write_line(l, NAMES, text, 0, 0, 1, 0, LEFT, 63);
+        if (l->o == 0) continue;
+        int tx = (int)(x - l->o->text_w / 2.0f), ty = (int)((y + 10) * TALLER);
+        for (int j = 0; j < i; j++) if (p->other[j].name.o && abs(p->other[j].x - tx) < 90 && abs(p->other[j].y - ty) < 14) ty = p->other[j].y + 14;     /* the original has one other player and no names over each other */
+        p->other[i].x = tx; p->other[i].y = ty; l->o->render_x += tx - l->o->x; l->o->x = tx; l->o->render_y += ty - l->o->y; l->o->y = ty;
+        for (PfxFontInstance* f = &l->o->pfx.instance0; f; f = f->next) f->rgba[3] = (unsigned char)*strength;
     }
 }
 
 /* ---- All of it ---- */
 void motorhud_load(unsigned char* file) {
-    static const char* const fonts[FONTS][2] = {{"ERAS_20", "ERAS_20_MET"}, {"MADEINCHINA40", "MADEINCHINA40_MET"}, {"MADEINCHINA_24", "MADEINCHINA_24_MET"}, {"MADEINCHINA_35", "MADEINCHINA_35_MET"}, {"PLYRNAME_MULTILNG", "PLYRNAME_MULTILNG_MET"}, {"MADEINCHINA_22", "MADEINCHINA_22_MET"}};
+    static const char* const fonts[FONTS][2] = {{"ERAS_20", "ERAS_20_MET"}, {"MADEINCHINA40", "MADEINCHINA40_MET"}, {"MADEINCHINA_24", "MADEINCHINA_24_MET"}, {"MADEINCHINA_35", "MADEINCHINA_35_MET"}, {"PLYRNAME_MULTILNG", "PLYRNAME_MULTILNG_MET"}, {"MADEINCHINA_22", "MADEINCHINA_22_MET"}, {"MADEINCHINA_RED_20", "MADEINCHINA_RED_20_MET"}};
     unsigned char *keep = asset_file, *of = 0;
     memset(&h, 0, sizeof h);
     asset_file = file;
@@ -275,49 +358,58 @@ void motorhud_load(unsigned char* file) {
         for (unsigned int i = 0; i < h.count; i++) if (!strcmp(member_name(h.data, h.m, h.count, i), fonts[f][1])) h.font[f].font.metrics = (FontMetrics*)(h.data + h.m[i].offset);
         if (h.font[f].font.metrics == 0) h.font[f].font.face = 0;
     }
-    h.turned = -2.3561945f; h.place = -1;
+    h.turned = -2.3561945f; for (int i = 0; i < MOTOR_VIEWS; i++) { h.part[i].place = -1; h.part[i].at = &layouts[0]; }
 }
 RwTexture* motorhud_picture(const char* name) { return picture(name); }
-int motorhud_count(uint32_t tick) {         /* "3". -> 0: there is nothing to show */
-    static const char letter[4][6] = {"BUMPB", "BUMPU", "BUMPM", "BUMPP"}; static const int at[4] = {525, 535, 551, 565}; char name[8];
+int motorhud_count(const Race* r) {         /* "3". -> 0: there is nothing to show */
+    static const char letter[4][6] = {"BUMPB", "BUMPU", "BUMPM", "BUMPP"}; char name[16];
     if (h.data == 0) return 0;
-    h.shown = 1;
-    h.line = put("PLACE", 0, 98, 1, LEFT, 60); if (h.line) h.line->scale_x = 144;
-    h.line_end = put("PLACEF", 144, 98, 1, LEFT, 60);
-    for (int i = 0; i < 4; i++) { static const int row[4][2] = {{25, 101}, {24, 118}, {22, 136}, {21, 154}}; snprintf(name, sizeof name, "PLACE%d", i + 1); h.digit[i] = put(name, (float)row[i][0], (float)row[i][1], 1, LEFT, 59); }
-    h.lap = put("SLAP", 498, 58, 1, RIGHT, 56); h.slash = put("SLASH", 573, 47, 0.75f, RIGHT, 56);
-    h.dial = put("DIAL", 486, 332, 1, RIGHT, 60);
-    for (int i = 0; i < 4; i++) { h.bump[i] = put(letter[i], (float)at[i], 430, 1, RIGHT, 61); shows(h.bump[i], 0); }
-    h.needle = put("NEEDLE", 550, 395, 1, RIGHT, 59);
+    h.shown = 1; h.views = r->views;
+    if (h.views == 1) {
+        h.line = put("PLACE", 0, 98, 1, LEFT, 60); if (h.line) h.line->scale_x = 144;
+        h.line_end = put("PLACEF", 144, 98, 1, LEFT, 60);
+        for (int i = 0; i < 4; i++) { static const int row[4][2] = {{25, 101}, {24, 118}, {22, 136}, {21, 154}}; snprintf(name, sizeof name, "PLACE%d", i + 1); h.digit[i] = put(name, (float)row[i][0], (float)row[i][1], 1, LEFT, 59); }
+        h.dial = put("DIAL", 486, 332, 1, RIGHT, 60);
+    }
+    for (int v = 0; v < h.views; v++) {
+        Part* p = &h.part[v]; const Layout* l = p->at = &layouts[layout_of[h.views - 1][v]];
+        p->lap = put("SLAP", (float)l->lap[0], (float)l->lap[1], 1, l->lap_side, 56); p->slash = put("SLASH", (float)l->slash[0], (float)l->slash[1], l->slash_size, l->lap_side, 56);
+        if (l->frame[0]) p->frame = put("SSBUMP", (float)l->frame[0], (float)l->frame[1], 1, l->side, 60);
+        for (int i = 0; i < 4; i++) { snprintf(name, sizeof name, "%s%s", l->bump, letter[i]); p->bump[i] = put(name, (float)l->bump_x[i], (float)l->bump_y, 1, l->side, 61); shows(p->bump[i], 0); }
+    }
+    if (h.views == 1) h.needle = put("NEEDLE", 550, 395, 1, RIGHT, 59);
     if (h.needle) { h.needle->x -= h.needle->pfx2d->tex_w >> 1; h.needle->y += (int)(h.needle->pfx2d->tex_h * TALLER); turn_needle(0); }
-    sign(1, tick);
+    sign(1, 0, r->tick);
     return h.sign[0].o != 0;
 }
+static void step_one(const MotorWorld* w, const Race* r, int view) {
+    Part* p = &h.part[view]; const Layout* l = p->at; int me = r->eye[view].kart; const Kart* k = &r->kart[me]; char text[32];
+    snprintf(text, sizeof text, "%d", (k->lap < 0 ? 0 : k->lap < r->laps ? k->lap : r->laps - 1) + 1); write_line(&p->lap_now, LAP, text, (float)l->number[0], (float)(HIGH - l->number[1] + 16), l->number_size, 0, l->lap_side, 55);
+    snprintf(text, sizeof text, "%d", r->laps); write_line(&p->laps, l->laps_font, text, (float)l->laps[0], (float)(HIGH - l->laps[1] + 16), 1, 0, l->lap_side, 55);
+    light_bump(p, w->kinds[me], r, k); tell_one(w, r, view); name_others(w, r, view);
+    if (r->going) {
+        uint32_t t = r->tick - r->start;
+        if (l->clock[0] && (t % 6 == 0 || p->clock.o == 0)) { snprintf(text, sizeof text, "%.2u:%.2u:%.2u", t / 3600 % 100, t / 60 % 60, t % 60); write_line(&p->clock, CLOCK, text, (float)l->clock[0], (float)(HIGH - l->clock[1]), l->clock_size, 2, RIGHT, 55); }
+        if (p->place != k->place) {
+            snprintf(text, sizeof text, "%sRANK_%d", l->small, k->place + 1); away(&p->rank); p->rank = put(text, (float)l->rank[0], (float)l->rank[1], 1, h.views > 1 && l->rank[0] > 320 ? RIGHT : LEFT, 59);
+            if (p->place > k->place && k->place == 0 && r->tick >= p->first_again) { sign(SIGN_FIRST, view, r->tick); p->first_again = r->tick + 600; }
+            p->place = k->place;
+        }
+    }
+    if (!k->wrong_way) end_sign(SIGN_BACK, view, r->tick);
+}
 MotorSays motorhud_step(const MotorWorld* w, const Race* r, const char* const* names, const char* const* heads) {
-    int me = r->eye[0].kart; const Kart* k = &r->kart[me]; char text[32];
+    const Kart* k = &r->kart[r->eye[0].kart];
     if (!h.shown) return r->over ? HUD_END : HUD_NOTHING;
     if (r->over) { all_leave(); return ending(r, names, heads) ? HUD_END : HUD_NOTHING; }
     int go = move_signs(r->tick);
-    snprintf(text, sizeof text, "%d", (k->lap < 0 ? 0 : k->lap < r->laps ? k->lap : r->laps - 1) + 1); write_line(&h.lap_now, LAP, text, 561, HIGH - 72 + 16, 0.7f, 0, RIGHT, 55);
-    snprintf(text, sizeof text, "%d", r->laps); write_line(&h.laps, LAPS, text, 588, HIGH - 73 + 16, 1, 0, RIGHT, 55);
-    turn_needle(k->speed); light_bump(w->kinds[me], r, k); tell(w, r, me);
-    if (r->going) {
-        uint32_t t = r->tick - r->start;
-        if (t % 6 == 0 || h.clock.o == 0) {
-            snprintf(text, sizeof text, "%.2u:%.2u:%.2u", t / 3600 % 100, t / 60 % 60, t % 60); write_line(&h.clock, CLOCK, text, 630, HIGH - 35, 0.85f, 2, RIGHT, 55);
-            for (int i = 0; i < 4 && i < r->count; i++) { static const int row[4][2] = {{25, 101}, {24, 118}, {22, 136}, {21, 154}}; write_line(&h.name[i], NAMES, names[r->order[i]], row[i][0] + 30, HIGH - row[i][1] + 1, 1, 0, LEFT, 56); }
-        }
-        if (h.place != k->place) {
-            snprintf(text, sizeof text, "RANK_%d", k->place + 1); away(&h.rank); h.rank = put(text, 13, 26, 1, LEFT, 59);
-            if (h.place > k->place && k->place == 0 && r->tick >= h.first_again) { sign(SIGN_FIRST, r->tick); h.first_again = r->tick + 600; }
-            h.place = k->place;
-        }
-    }
-    for (int i = 0; i < r->said_count; i++) if (r->said[i].kart == me) {
-        if (r->said[i].what == SAY_WRONG_WAY) sign(SIGN_BACK, r->tick);
-    }
+    tell(w, r);
+    for (int i = 0; i < h.views; i++) step_one(w, r, i);
+    if (h.views > 1) return go ? HUD_GO : HUD_NOTHING;
+    turn_needle(k->speed);
+    if (r->going && ((r->tick - r->start) % 6 == 0 || h.name[0].o == 0))
+        for (int i = 0; i < 4 && i < r->count; i++) { static const int row[4][2] = {{25, 101}, {24, 118}, {22, 136}, {21, 154}}; write_line(&h.name[i], NAMES, names[r->order[i]], row[i][0] + 30, HIGH - row[i][1] + 1, 1, 0, LEFT, 56); }
     if (k->laps_seen != h.laps_seen) { h.laps_seen = k->laps_seen; if (k->lap >= 0 && k->lap < r->laps) pass(k->lap + 1, k->lap == r->laps - 1); }
-    if (!k->wrong_way) end_sign(SIGN_BACK, r->tick);
     move_pass();
     return go ? HUD_GO : HUD_NOTHING;
 }

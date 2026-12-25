@@ -317,14 +317,15 @@ static const struct { unsigned int bit; int button; SDL_Scancode key; } made_of[
     {PAD_START, SDL_GAMEPAD_BUTTON_START, SDL_SCANCODE_RETURN}, {PAD_LOOK_LEFT, SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_SCANCODE_ESCAPE},
     {PAD_BLOCK, -1, SDL_SCANCODE_SPACE}, {PAD_ITEM, -2, SDL_SCANCODE_TAB}};
 static void pretend_pad(int which, const char* script, int tick) {
-    static SDL_Joystick* made[2]; static SDL_JoystickID id[2];
+    static SDL_Joystick* made[4]; static SDL_JoystickID id[4];
     if (script == 0) return;
-    const char* gone = getenv("MKD_UNPLUG");        /* tick of that: the second one, or the only one, is taken away */
-    if (gone && tick >= atoi(gone) && which == (getenv("MKD_UNPLUG_FIRST") == 0)) { if (id[which]) { SDL_CloseJoystick(made[which]); SDL_DetachVirtualJoystick(id[which]); made[which] = 0; id[which] = 0; } return; }
+    const char* gone = getenv("MKD_UNPLUG");        /* tick of that: the second one, or the only one, or that of a number is taken away; and from another tick on it is there again */
+    const char *of = getenv("MKD_UNPLUG_WHICH"), *again = getenv("MKD_UNPLUG_BACK");
+    if (gone && tick >= atoi(gone) && !(again && tick >= atoi(again)) && which == (of ? atoi(of) : getenv("MKD_UNPLUG_FIRST") == 0)) { if (id[which]) { SDL_CloseJoystick(made[which]); SDL_DetachVirtualJoystick(id[which]); made[which] = 0; id[which] = 0; } return; }
     unsigned int now = scripted(script, tick);
     if (made[which] == 0) {
         const char *kind = getenv("MKD_MADE_PADS"), *comma = kind ? strchr(kind, ',') : 0;
-        if (which && comma) kind = comma + 1;
+        for (int i = 0; i < which && comma; i++) { kind = comma + 1; comma = strchr(kind, ','); }
         SDL_VirtualJoystickDesc d;
         SDL_INIT_INTERFACE(&d);
         d.type = SDL_JOYSTICK_TYPE_GAMEPAD; d.naxes = SDL_GAMEPAD_AXIS_COUNT; d.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
@@ -348,10 +349,10 @@ static void pause_soon(void) { if (!menu_running() && !fight_paused()) pausing =
 static unsigned int pause_press(int player) { return pausing && pausing % 20 == 0 && player == fight_person() ? PAD_START : 0; }
 static void pause_step(void) { if (pausing) pausing = fight_paused() || menu_running() ? 0 : pausing - 1; }
 
-static void pretend(const char* const pads[2], const char* keys, int tick) {
+static void pretend(const char* const pads[4], const char* keys, int tick) {
     static unsigned int before;
     unsigned int typed = scripted(keys, tick);
-    for (int i = 0; i < 2; i++) pretend_pad(i, pads[i], tick);
+    for (int i = 0; i < 4; i++) pretend_pad(i, pads[i], tick);
     for (size_t i = 0; i < SDL_arraysize(made_of); i++) if ((typed ^ before) & made_of[i].bit) {
         SDL_Event e = {0};
         e.type = typed & made_of[i].bit ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
@@ -422,6 +423,18 @@ static void game_view(float vp[4][4], SceneLights* lights, float shape) {
     window[0] = window[1] * shape;
     look_through(eye, window, vp, lights);
     memcpy(viewed, vp, sizeof viewed);
+}
+
+/* The view, or those of all who share the screen in Motor Kombat. */
+static void game_views(float vp[4][4], SceneLights* lights) {
+    Share s[SHARES]; int n = motor_shares();
+    for (int i = n - 1; i >= 0; i--) {      /* the first one last: it stays */
+        const float* part = motor_place_of(i); s[i].x = part[0]; s[i].y = part[1]; s[i].w = part[2]; s[i].h = part[3];
+        motor_look_from(i); fight_look(); game_view(vp, lights, renderer_shape() * part[2] / part[3]);
+        memcpy(s[i].view_projection, vp, sizeof s[i].view_projection); memcpy(s[i].eye_at, lights->eye_at, 16); memcpy(s[i].eye_from, lights->eye_from, 16);
+    }
+    renderer_shares(s, n);
+    if (n == 0) game_view(vp, lights, renderer_shape());
 }
 
 extern void computer_skill(int difficulty);
@@ -532,10 +545,10 @@ int main(int argc, char** argv) {
     }
     int sized = 0;
     setvbuf(stdout, 0, _IOLBF, 0);
-    const char *made_mouse = 0, *made_remote = 0, *made_pad[2] = {0, 0}, *made_keys = 0;
+    const char *made_mouse = 0, *made_remote = 0, *made_pad[4] = {0}, *made_keys = 0;
     int window_test = 0, filter = filter_at_first, turn_every = getenv("MKD_TURN") ? atoi(getenv("MKD_TURN")) : 0;
     const char *file = 0, *shot = 0, *dump = 0, *view = 0, *arena = 0, *stance = 0, *second = 0, *second_stance = 0;
-    const char *one = 0, *two = 0, *input[2] = {0, 0};
+    const char *one = 0, *two = 0, *input[2] = {0, 0}, *more_input[2] = {0, 0};
     int looks[2] = {0, 0}, hard = 2, report = 0, practice = 0, computer = 0, select = 0, begin = 1;
     int dump_which = 0, palette = 0, second_palette = 0;
     float second_frame = -1;
@@ -559,6 +572,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--looks")) sscanf(v, "%d,%d", &looks[0], &looks[1]);
         else if (!strcmp(argv[i], "--input")) input[0] = v;
         else if (!strcmp(argv[i], "--input2")) input[1] = v;
+        else if (!strcmp(argv[i], "--input3")) more_input[0] = v;
+        else if (!strcmp(argv[i], "--input4")) more_input[1] = v;
         else if (!strcmp(argv[i], "--cpu")) computer = atoi(v);
         else if (!strcmp(argv[i], "--skill")) hard = atoi(v);
         else if (!strcmp(argv[i], "--report")) report = atoi(v);
@@ -568,6 +583,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--window-test")) window_test = atoi(v);
         else if (!strcmp(argv[i], "--made-pad")) made_pad[0] = v;
         else if (!strcmp(argv[i], "--made-pad2")) made_pad[1] = v;
+        else if (!strcmp(argv[i], "--made-pad3")) made_pad[2] = v;
+        else if (!strcmp(argv[i], "--made-pad4")) made_pad[3] = v;
         else if (!strcmp(argv[i], "--made-keys")) made_keys = v;
         else if (!strcmp(argv[i], "--made-mouse")) made_mouse = v;
         else if (!strcmp(argv[i], "--made-remote")) made_remote = v;
@@ -656,6 +673,7 @@ int main(int argc, char** argv) {
             input_step(0);
             if (input_lost()) { printf("a controller is gone in tick %d\n", i); if (fight_person() >= 0) pause_soon(); }
         }
+        for (int p = 2; p < 4; p++) fight_buttons(p, scripted(more_input[p - 2], i) | (made ? input_buttons(p) : 0));
         for (int p = 0; p < 2; p++) fight_buttons(p, pressed[p][i & 255] = scripted(input[p], i) | (made ? input_buttons(p) | pause_press(p) : 0) | (p == pointer_pad() ? clicks : 0));
         ticks_done = i; fight_step(); pause_step(); if (moved_on() && draw_from) renderer_forget(); sound_tick(0);
         if (quitting) { printf("quit in tick %d\n", i); return 0; }
@@ -668,7 +686,7 @@ int main(int argc, char** argv) {
         if (turn_every && draw_from && i > draw_from && i % turn_every == 0) filter_turn();
         if (draw_from && getenv("MKD_RESIZE")) { int at = 0; float shape = 0; sscanf(getenv("MKD_RESIZE"), "%d,%f", &at, &shape); if (i == at) renderer_resize(shape); }      /* for tests: as if the window changed */
         if (draw_from && i >= draw_from && i + 1 < before && (!every || i % every == 0)) {       /* as in play: a picture for every tick */
-            game_view(vp, lights, renderer_shape());
+            game_views(vp, lights);
             if (in_arena) arena_camera(eye_matrix);
             if (in_arena) arena_update(eye_matrix);
             models = scene(&model_count);
@@ -701,7 +719,7 @@ int main(int argc, char** argv) {
     if (dump) return !stage_dump(dump_which, dump);
     if (!IN_APP) SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");      /* a controller plays on while another window is in front; so does a test, whose hidden window never is */
     if (!draw_from && !renderer_start(w, h, window_test && !IN_APP ? 2 : !shot && !bench)) return 1;
-    if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
+    if (fighting) game_views(vp, lights); else if (!view) camera(vp, lights);
     if (in_arena) arena_camera(eye_matrix);
     if (frame >= 0) stage_play(2, frame, second_frame);
     if (fighting) sprites_gather();     /* models on the flat screens show from the second picture on */
@@ -773,7 +791,7 @@ int main(int argc, char** argv) {
                     input_step(0);
                     if (input_lost() && fight_person() >= 0) pause_soon();        /* its battery is empty: pause, and any other can go on */
                     if (clicks) input_used(ON_PHONE && input_pads() == 0 ? LOOK_TOUCH : LOOK_KEYS); if (remote_now) input_used(LOOK_REMOTE);
-                    for (int i = 0; i < 2; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | input_buttons(i) | (i == pointer_pad() ? remote_now : 0) | pause_press(i));
+                    for (int i = 0; i < 4; i++) fight_buttons(i, (i == pointer_pad() ? clicks : 0) | input_buttons(i) | (i == pointer_pad() ? remote_now : 0) | pause_press(i));
                     fight_step();
                     pause_step();
                     if (moved_on()) renderer_forget();
@@ -786,7 +804,7 @@ int main(int argc, char** argv) {
             stepped = SDL_GetTicksNS(); moved = ticks - moved;
             if (ON_PHONE && fighting && moved == 0) { SDL_DelayNS(1500000); continue; }      /* a screen with 120 pictures a second would show each one twice, for twice the heat */
             if (!ON_TV) renderer_follow_window();
-            if (fighting) game_view(vp, lights, renderer_shape()); else if (!view) camera(vp, lights);
+            if (fighting) game_views(vp, lights); else if (!view) camera(vp, lights);
             if (in_arena) arena_camera(eye_matrix);
             if (in_arena) arena_update(eye_matrix);
             models = scene(&model_count);

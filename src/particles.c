@@ -101,9 +101,13 @@ void particles_tick(void) {
 }
 
 void particles_gather(void) {
+    int shares = motor_shares();
     rwEngineRecord()->unk00 = (void*)Camera;
-    sprites_clear(0);
-    insert_PFXlist_in_transl_tree();
-    render_transl_atomics();
+    for (int i = shares ? shares - 1 : 0; i >= 0; i--) {        /* Motor Kombat's players each see them turned to themselves */
+        if (shares) { extern RwMatrix* camera_mat; motor_look_from(i); fight_look(); arena_faces(&camera_mat->at.x); mkpfx_camera_begin(); }
+        sprites_share(i); sprites_clear(0);
+        insert_PFXlist_in_transl_tree();
+        render_transl_atomics();
+    }
     might_draw(); stage_draw();
 }

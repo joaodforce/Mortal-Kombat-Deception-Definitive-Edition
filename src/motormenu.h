@@ -5,5 +5,6 @@
 float p_motor_select(void);
 /* In src/motorgame.c. The track, in the original's order: the ice, the volcano, the jungle, the desert, the town. Less than 0 only asks. */
 int motor_track(int which);
-int motor_driver(int which);         /* the same */
+void motor_picks(int seat, int which);       /* who drives for each of four players; -1: nobody plays there */
+int motor_pick(int seat);
 #endif

@@ -4,7 +4,7 @@
 Writes data/motor_*.ssf, a file for each track in the shape of Deception's arenas, and data/motor.ssf with the karts, their drivers and
 the numbers they drive by. Armageddon keeps its models and pictures as Deception does; its scripts are a version newer.
 Nothing else in the game needs that disc."""
-import hashlib, os, struct, sys
+import hashlib, math, os, struct, sys
 from deadly_alliance import Iso, R, Script, section
 INDEX = '558b9af6168f591f740ddea07c07fcab691bf365'      # of the list of files on it
 TRACKS = ['volcano', 'desert', 'jungle', 'linkuei', 'motortown']
@@ -69,30 +69,28 @@ def gates(x):                                       # each is a triangle whose f
     return out
 
 def flight(x):                                      # the camera over the track before the race: for every tick of 60 a second where it is, what it looks at and how wide
-    word = lambda at, n=1: struct.unpack_from('<%dI' % n, x, at); shots = []
+    word = lambda at, n=1: struct.unpack_from('<%dI' % n, x, at); ROOT, MOVES, SHOWS = 0x80C906D9, 0x5532D4BB, 0xA4E9D756
     def curve(at):
         keys = [word(at + 4 + 12 * i, 2) for i in range(word(at)[0])]; at += 4 + 12 * len(keys); out = []
         for when, kind in keys: n = 5 if kind == 0x089AACB9 else 1; out.append((when, struct.unpack_from('<%df' % n, x, at))); at += 4 * n
         return out
     def on(c, t):
-        for (a, k), (b, _) in zip(c, c[1:]):
+        for (a, k), (b, then) in zip(c, c[1:]):
+            if t < b and len(k) == 1: return k[0] + (then[0] - k[0]) * (t - a) / (b - a)
             if t < b: s = max(t - a, 0) / (b - a); return (2 * s**3 - 3 * s * s + 1) * k[1] + (s**3 - 2 * s * s + s) * k[3] + (3 * s * s - 2 * s**3) * k[2] + (s**3 - s * s) * k[4]
         return c[-1][1][0]
-    for at in range(0, len(x) - 8, 4):              # a camera's curves; their places count from its beginning
-        kind, base = word(at, 2)
-        if kind != 0x5532D4BB or base + 36 > len(x) or word(base)[0] != 4 or word(base + 4)[0] != 0x709F8041: continue
-        shot = []
-        for i in range(4):
-            group = base + word(base + 8 + 8 * i)[0]; n = word(group)[0]
-            shot += [curve(base + word(group + 12 + 12 * k)[0]) for k in range(n)]
-        shots.append(shot)                          # x, y, z, x, y, z of what it looks at, how it leans, the lens
-    begins = [0] + [word(at + 4)[0] for at in range(0, len(x) - 12, 4) if word(at)[0] == 0x80C906D9 and word(at + 4)[0] and word(at + 8)[0] == 0]
-    cuts = [word(at + 4)[0] + 30000 for at in range(0, len(x) - 12, 4) if word(at)[0] == 0x226390EC and word(at + 4)[0] > 1 and word(at + 8)[0] == 0]
-    if len(shots) != len(begins) or len(cuts) != len(shots) - 1: return None
-    ends = cuts + [begins[-1] + shots[-1][0][-1][0]]; out = []; t = 0
-    for shot, begin, end in zip(shots, begins, ends):
-        while t < end: out.append([on(c, t - begin) for c in shot]); t += 500
-    return struct.pack('<I', len(out)) + b''.join(struct.pack('<8f', *row) for row in out)
+    def curves(base):                               # x, y, z, x, y, z of what it looks at, how it leans, the lens; their places count from its beginning
+        if word(base, 2) != (4, 0x709F8041): stop('a flight is not as expected')
+        groups = [base + word(base + 8 + 8 * i)[0] for i in range(4)]
+        return [curve(base + word(group + 12 + 12 * k)[0]) for group in groups for k in range(word(group)[0])]
+    about, many, items, _, _, _, last = word(64, 7); total = word(about + 8)[0]
+    items = {name: (kind, at, whose) for name, kind, at, whose in (word(items + 16 * i, 4) for i in range(many))}       # a camera moves, or one is shown
+    graph = word(last + 8)[0]; starts = {ROOT: 0}   # when each begins: so long after another began, or after it ended
+    for i in range(word(graph + 8)[0]): kind, after, wait, _, name = word(graph + 12 + 20 * i, 5); starts[name] = starts[after] + wait + (word(items[after][1])[0] if kind == 2 else 0)
+    moves = {whose: (starts[name], curves(at)) for name, (kind, at, whose) in items.items() if kind == MOVES}
+    shown = sorted((starts[name], word(at + 4)[0]) for name, (kind, at, _) in items.items() if kind == SHOWS); out = []
+    for t in range(0, total, 500): begin, shot = moves[[camera for start, camera in shown if start <= t][-1]]; out.append([on(c, t - begin) for c in shot])
+    return struct.pack('<I', len(out)) + b''.join(struct.pack('<8f', *row[:6], 0 - math.radians(row[6]), row[7]) for row in out)
 
 def art(items, names=None):                         # models and pictures: four bytes that only this game has are left out
     out = []
@@ -231,7 +229,8 @@ def track(name, parts, shared, sounds):             # -> the two sections of a t
     more += [(6, 'MOTOR_SOUNDS', b''.join(sounds[1] + own)), (6, 'MOTOR_TUNES', words(tunes))]
     if about[22] is not None: more.append((6, 'MOTOR_DUST', b''.join(n.ljust(12, b'\0') for n in old.texts(about[22]))))     # the lava track has none
     seen = [flight(x) for part in parts[1:] if part[2][:4] == b' CES' for kind, n, x in members(part[2])[1] if n.endswith('_NIS_NSB')]
-    if seen and seen[0]: more.append((6, 'MOTOR_FLIGHT', seen[0]))
+    if len(seen) != 1: stop('a track has no flight')
+    more.append((6, 'MOTOR_FLIGHT', seen[0]))
     items = [(kind, n, gates(x) if n.startswith('KNAV') else x) for kind, n, x in items]
     out = art(items) + more; out.sort(key=lambda member: member[0] == 3)
     return (1, section(number, out, 256)), (2, s.bytes())
