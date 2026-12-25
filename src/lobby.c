@@ -58,8 +58,8 @@ static OUTLIVES int connecting;
 static char copied;
 static OUTLIVES const char* note;       /* why the last match ended, or did not begin */
 
-/* The main menu's screen for a page of its own lines, here and in src/minigames.c */
-void page_of_menu(void) {
+/* The main menu's screen for a page of its own lines */
+static void page_of_menu(void) {
     set_section_memory_scheme(4);
     set_mode_of_play(0xD);
     push_game_state(9);

@@ -703,9 +703,10 @@ static void retire(const MotorWorld* w, Kart* k) {
     k->retires = k->does != DOES_DRIVE; if (k->retires) return;
     k->here = 0; k->squeal = k->scrape = 0; k->rise = 0; k->gate = motor_gate_near(w->track, k->body.pos); k->top = w->kinds[k->index]->top;
 }
+static void ranks(const MotorWorld* w, Race* r);
 static void finish(const MotorWorld* w, Race* r, Kart* k) {     /* whoever is first ends it for all */
     if (r->over) return;
-    r->over = 1; r->winner = k->index; for (int i = 0; i < r->count; i++) retire(w, &r->kart[i]);
+    r->over = 1; r->winner = k->index; ranks(w, r); for (int i = 0; i < r->count; i++) retire(w, &r->kart[i]);
 }
 
 /* What befalls a kart that its driver cannot help. */
@@ -859,13 +860,14 @@ static void box_of(const MotorKind* d, const MotorBody* c, MotorPlane* side) {
 }
 static int in_box(const MotorPlane* side, V3 p) { for (int i = 0; i < 4; i++) if (side_of(side[i], p) < side[i].d) return 0; return 1; }
 
-/* Who leads: by gates, and between two gates by how near the next one is. */
+/* Who leads: by gates, and between two gates by how near the next one is. Once somebody has won he is first, however near the
+   line's gate another one is. (The original's last count forgets which gate somebody just before the line had come to, and puts him last.) */
 static void ranks(const MotorWorld* w, Race* r) {
     const MotorTrack* t = w->track; int gates[MOTOR_KARTS]; float far[MOTOR_KARTS]; if (!t->laps) return;
     for (int i = 0; i < r->count; i++) {
         Kart* k = &r->kart[i]; r->order[i] = i;
         if (k->lap < 0) { gates[i] = 0; far[i] = 100000 + k->to_gate; continue; }
-        int g = k->gate ? k->gate : k->gate_most; k->to_gate = dist2(k->safe, t->gate[g].on); gates[i] = g + t->gates * k->lap; far[i] = k->to_gate;
+        int g = k->gate ? k->gate : k->gate_most; k->to_gate = dist2(k->safe, t->gate[g].on); gates[i] = g + t->gates * k->lap + (r->over && i == r->winner ? 100000 : 0); far[i] = k->to_gate;
     }
     for (int i = 1; i < r->count; i++) for (int j = i; j > 0; j--) {
         int a = r->order[j - 1], b = r->order[j]; if (gates[b] < gates[a] || gates[b] == gates[a] && !(far[b] <= far[a])) break;

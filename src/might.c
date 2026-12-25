@@ -90,8 +90,10 @@ void sight_begin(void) { chosen = 2; sight_level = 0; }
 /* The select screen goes on to the ladder or to a fight by itself; chosen for this, it comes here. */
 MainProcEntryFn might_instead(MainProcEntryFn next) {
     extern float p_ladder_select(void), p_gamelogic(void), p_attract_mode(void);
+    extern int* native_menu_mode(void);
     if (!chosen) return next;
     if (next == p_ladder_select || next == p_gamelogic) return chosen == 2 ? p_sight_mode : p_might_mode;
+    if (next == (MainProcEntryFn)p_main_menu) *native_menu_mode() = 0x2C5 + chosen;       /* its line in Kontent (tests in screens.cpp) */
     if (next == (MainProcEntryFn)p_main_menu || next == p_attract_mode) chosen = 0;
     return next;
 }

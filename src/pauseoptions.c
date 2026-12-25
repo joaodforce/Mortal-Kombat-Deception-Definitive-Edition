@@ -1,5 +1,5 @@
 /* OPTIONS in the pause menu: what can change while playing and leaves the game itself as it is, under the same topics as in Game
-   Options (OptionsMenu in screens.cpp): first the list of them, then a page for each. It lies at the side, over the
+   Options (ListMenus in screens.cpp): first the list of them, then a page for each. It lies at the side, over the
    paused picture without the menu's dimming, so that each change shows at once. It is saved when the page closes.
    Everything here but the drawing is part of the game and goes by the buttons alone. So online it runs on both computers alike and
    can be gone back over; only the one of the player who paused shows the page and changes anything. */

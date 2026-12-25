@@ -30,7 +30,6 @@
 #include "online.h"
 #include "rewind.h"
 extern void online_page_wanted(int on);
-extern int minigames_step(void);
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -41,7 +40,7 @@ extern int mode_of_play, target_game_mode, display_off, exec_tick_ctr, game_tick
 extern void set_process_as_scriptable(MkProc* p), number_functions_as_ps2(void), scripts_start(void), native_fill_move_tables(void),
     init_screen_engine(void), init_sounds(void), init_switch_log(void), init_port_info_struct(void), init_bet_info_struct(void),
     init_player_switch_maps(void), reset_game_state(void), push_game_state(int state), open_everything(void), name_voices(void);
-extern float p_online_page(void), p_minigames_page(void), p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
+extern float p_online_page(void), p_credits_screen(void), p_champion_screen(void), p_atm_loop(void), p_konquest_mode(void), p_krypt_mode(void), p_kontent(void), p_puzzle_fighter(void), p_mk_chess(void), p_mk_chess_continue(void), p_bg_pselect(void), p_pz_pselect(void);
 extern int init_memcard(void), screen_width, screen_height;
 extern float p_soundtrack(void), p_bg_pselect(void), p_game_options(void), p_controller_config(void);
 
@@ -123,7 +122,7 @@ static MainProcEntryFn there_is(MainProcEntryFn entry) {
 
 /* The screens with a background that goes on to the sides (Places in screens.cpp). The others stay 4:3. */
 static int fills_screen(MainProcEntryFn entry) {
-    static const MainProcEntryFn all[] = {p_main_menu, p_online_page, p_minigames_page, p_motor_select, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
+    static const MainProcEntryFn all[] = {p_main_menu, p_online_page, p_motor_select, p_game_options, p_controller_config, p_create_profile, p_view_profile, p_delete_profile, p_pselect, p_bg_pselect, p_pz_pselect, p_soundtrack, p_kontent, p_credits_screen};
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (all[i] == entry) return 1;
     return 0;
 }
@@ -137,7 +136,7 @@ static void begin(MainProcEntryFn entry) {
     int fills = fills_screen(entry);
     screen_shape(wide_screen ? shape_now() : fills ? fminf(shape_now(), 16 / 9.0f) : 4 / 3.0f);      /* before anything is placed on it */
     menus_fill(fills);
-    online_page_wanted(entry == p_online_page || entry == p_minigames_page);
+    online_page_wanted(entry == p_online_page);
     init_screen_engine();
     init_sounds();
     reset_game_state(); push_game_state(1);
@@ -251,7 +250,6 @@ void flow_step(void) {
     if (rematch) { if (match_again()) changed = 1; rematch = 0; return; }
     if (next == 0 && running && !together && shortcut_step(flow_place(), running == p_main_menu)) next = p_main_menu;
     if (next == 0 && running == p_online_page && !together) { lobby_step(); if (lobby_left()) next = p_main_menu; }
-    if (next == 0 && running == p_minigames_page && minigames_step()) next = p_main_menu;
     if (next == 0 && running == p_main_menu && !together && renderer_height()) {      /* the window has another shape now: the main menu is placed again for it */
         float laid = fminf((float)renderer_width() / renderer_height(), 16 / 9.0f) / screen_laid_for();
         if (laid < 0.99f || laid > 1.01f) next = p_main_menu;

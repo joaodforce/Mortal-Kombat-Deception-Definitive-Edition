@@ -369,7 +369,8 @@ The original has one page, Gameplay, for everything that is not sound, picture o
 
 - `option_topic` in `settings.c` says which page a setting is on. A new setting needs a line there and in `extra_options` (`src/screens.cpp`).
 - It is still the original's page. It shows only the topic's lines, and Reset only resets those. Where and how settings are saved has not changed.
-- The list in Game Options is shared with Kombat, Kontent and Profiles in the main menu, so its lines get events of their own for Game Options (`OptionsMenu` in `src/screens.cpp`). Each says below the list what is behind it, and coming back from a page, its line is chosen again.
+- The list in Game Options is shared with Kombat, Kontent and Profiles, so its lines get events of their own for Game Options (`ListMenus` in `src/screens.cpp`). Each says below the list what is behind it, and coming back from a page, its line is chosen again.
+- Profiles is the last line of Game Options and no longer one of the main menu. It shows the original's list with Create, View and Delete Profile, and the back button leads from there to Game Options.
 
 These lines are not in the original:
 
@@ -460,7 +461,7 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 
 ### Minigames: Test Your Might and Test Your Sight
 
-*Mortal Kombat: Deadly Alliance* (2002), the game before this one, has both. Its disc is optional. With it, the main menu has the line MINIGAMES, which opens a page with the two (`src/minigames.c`); without it, that line is not there.
+*Mortal Kombat: Deadly Alliance* (2002), the game before this one, has both. Its disc is optional. With it, the two are lines of Kontent, above Kredits (`tests` in `src/screens.cpp`); without it, those lines are not there. For a while they had a page of their own, Minigames, in the main menu.
 
 - **From its disc.** Both games keep their files almost alike. `tools/deadly_alliance.py` brings the rooms, objects, crowds, movements and sounds up to Deception's format, in `data/tymight.ssf`, `data/tysight.ssf` and a bank of sounds for each. Only the USA PS2 disc is read so far.
 - **What is shown over them.** Both have Deadly Alliance's own display: the bars with their skulls, the wooden boards, the clock, the signs and the large words, at the places its program has (`src/might.c`, `src/sight.c`). For a while they had Deception's bars, ring and letters, but the originals suit them better. The pause menu, the pictures of the buttons, the dust and the flames in the rooms are this game's.
