@@ -1057,7 +1057,7 @@ void motor_place(const MotorWorld* w, Race* r, int i, V3 at, float heading) {
 }
 void motor_start(const MotorWorld* w, Race* r) {
     for (int i = 0; i < r->views; i++) { MotorEye* e = &r->eye[i]; memset(e, 0, sizeof *e); e->kart = i; e->row = r->views - 1 + i + (r->wide ? CAMERAS_WIDE : 0); const float* c = motor_camera(w, e); memcpy(e->own, c, sizeof e->own); e->follows = c[6]; e->far = c[8]; e->seen_x = e->own[3]; motor_look(w, r, e); }
-    motor_dangers_start(w, r); r->picks_step = w->rules->u1A8[2]; r->rumbles_at = 0;
+    motor_dangers_start(w, r); motor_koins_start(w, r); r->picks_step = w->rules->u1A8[2]; r->rumbles_at = 0;
     for (int i = 0; i < MOTOR_COLUMNS; i++) r->column[i] = (MotorColumn){ -1, w->track->lava ? -(60 * w->track->lava->first_wait * (float)dice(r) / 65535.0f) : 0, -10000 };
 }
 void motor_step(const MotorWorld* w, Race* r) {

@@ -25,7 +25,7 @@ typedef struct Thing { MkObj* o; int bones, tag[BONES]; RwMatrix bone[BONES]; } 
 typedef struct Shown { Thing t; int number, serial, part, old; V3 pos, ang, size; } Shown;       /* part: 0 the thing itself, 1 what goes with it: the spear's rope, the bomb's shadow, the ring around the lightning */
 static struct {
     unsigned char* file;
-    Thing pickup[3]; MkObj* lava[MOTOR_COLUMNS];
+    Thing pickup[2], koin[KOIN_KINDS]; MkObj* lava[MOTOR_COLUMNS];
     Shown shot[SHOWN]; int shots;
     struct { Shown shadows; float apart; } kart[MOTOR_KARTS];
     uint32_t dice;
@@ -69,14 +69,35 @@ static Thing thing(const char* name, int id, int from_track, unsigned int lit) {
 static RwMatrix* bone(Thing* t, int number) { static RwMatrix none; for (int i = 0; i < t->bones; i++) if (t->tag[i] == number) return &t->bone[i]; return &none; }
 static void poses(Thing* t) { for (int i = 0; i < BONES; i++) nowhere(&t->bone[i]); if (t->o && t->bones) { arena_pose(t->o, t->bone); V3 zero = { 0, 0, 0 }, one = { 1, 1, 1 }; put(t->o, zero, zero, one); } }
 
+/* The disc's koin is red. What is red in its picture gets another kind's colour, as light and dark as it was; the rim's grey metal stays. */
+static void dye(const Thing* t, int kind) {
+    static const float colour[KOIN_KINDS][2][3] = {         /* of where it is dark, and of where it shines */
+        [KOIN_PLATINUM] = {{150, 154, 162}, {250, 252, 255}}, [KOIN_ONYX] = {{34, 32, 36}, {112, 108, 116}}, [KOIN_SAPPHIRE] = {{20, 40, 190}, {110, 160, 255}},
+        [KOIN_JADE] = {{10, 130, 30}, {110, 240, 120}}, [KOIN_GOLD] = {{190, 120, 8}, {255, 218, 90}}};
+    if (!t->o || kind == KOIN_RUBY) return;
+    for (MkPtr* p = first_mkptr(&t->o->sobj_list); p; p = next_mkptr(p)) {
+        RpGeometry* g = ((MkSobj*)p->hdr)->atomic->geometry;
+        for (int i = 0; i < g->matList.numMaterials; i++) {
+            RwTexture* x = g->matList.materials[i]->texture; if (!x || !x->raster || !x->raster->unk04) continue;
+            unsigned char* c = x->raster->unk04;
+            for (int n = x->raster->unk0C * x->raster->unk10; n-- > 0; c += 4) {
+                int grey = c[1] < c[2] ? c[1] : c[2]; float red = (c[0] - grey) / 255.0f, white = grey / 255.0f; if (c[0] < 24 || c[0] - grey < c[0] / 4) continue;
+                float shine = fminf(1, white * 3), all = red + white;
+                for (int k = 0; k < 3; k++) c[k] = (unsigned char)fminf(255, all * (colour[kind][0][k] + (colour[kind][1][k] - colour[kind][0][k]) * shine));
+            }
+        }
+    }
+}
+
 void motorthings_load(unsigned char* file, const MotorWorld* w, const Race* r) {
-    static const char* const lies[3] = { "RBOLT", "RSTAR", "RKOIN" };
+    static const char* const lies[2] = { "RBOLT", "RSTAR" };
     static const struct { int number, part, most; const char* name; } models[] = { { WEAPON_BLADE, 0, 2, "BBLADE" }, { WEAPON_BLADE_BACK, 0, 2, "BBLADE" }, { WEAPON_PUDDLE, 0, 2, "GRNGOO" }, { WEAPON_VOMIT, 0, 1, "VOMITP" },
         { WEAPON_BOMB, 0, 1, "CBOMB" }, { WEAPON_BOMB, 1, 1, "CBSHDW" }, { WEAPON_FANS, 0, 1, "KSHIELD" }, { WEAPON_LIGHTNING, 0, 1, "ESHIELD" }, { WEAPON_LIGHTNING, 1, 1, "ERING" },
         { WEAPON_SPEAR, 0, 1, "SPEAR" }, { WEAPON_SPEAR, 1, 1, "SROPE" }, { WEAPON_PULL, 0, 1, "SPEAR" }, { WEAPON_PULL, 1, 1, "SROPE" }, { WEAPON_ICE, 0, 2, "ICEBALL" } };
     static const int whose[] = { 0, 0, 3, 1, 2, 2, 5, 7, 7, 8, 8, 8, 8, 9 };
     memset(&s, 0, sizeof s); s.file = file; s.dice = 0x4B415254; int id = THING, tried = getenv("MKD_MOTOR_FIRE") != 0;       /* a test may have the first driver fire what is somebody else's */
-    for (int i = 0; i < 3; i++) { s.pickup[i] = thing(lies[i], id++, 0, BY_PAINT); poses(&s.pickup[i]); }
+    for (int i = 0; i < 2; i++) { s.pickup[i] = thing(lies[i], id++, 0, BY_PAINT); poses(&s.pickup[i]); }
+    for (int i = 0; i < KOIN_KINDS; i++) { s.koin[i] = thing("RKOIN", id++, 0, BY_PAINT); dye(&s.koin[i], i); poses(&s.koin[i]); }
     for (size_t m = 0; m < sizeof models / sizeof *models; m++) for (int i = 0; i < r->count; i++) if (r->kart[i].kind == whose[m] || (tried && i == 0)) for (int n = 0; n < models[m].most && s.shots < SHOWN; n++) {
         Shown* q = &s.shot[s.shots++]; q->t = thing(models[m].name, id++, 0, models[m].number == WEAPON_PUDDLE || models[m].number == WEAPON_VOMIT ? BY_KARTS : BY_TRACK); q->number = models[m].number; q->part = models[m].part; show(q->t.o, 0);
         int over = models[m].number; if (over == WEAPON_BLADE || over == WEAPON_BLADE_BACK || over == WEAPON_FANS || over == WEAPON_LIGHTNING) for (MkPtr* p = first_mkptr(&q->t.o->sobj_list); p; p = next_mkptr(p)) { sobj_set_priority((MkSobj*)p->hdr, 0x2D); if (over == WEAPON_LIGHTNING) ((MkSobj*)p->hdr)->flags.bit09_7 = 1; }      /* these are drawn over flames and smoke */
@@ -92,10 +113,16 @@ void motorthings_load(unsigned char* file, const MotorWorld* w, const Race* r) {
 }
 
 static void show_pickups(const MotorWorld* w, const Race* r) {
-    int n[3] = { 0, 0, 0 };
+    int n[3] = { 0, 0, 0 }; for (int i = 0; i < KOIN_KINDS; i++) show(s.koin[i].o, 0);
     for (int i = 0; i < w->track->pickups; i++) {
-        const MotorPickup* p = &w->track->pickup[i]; Thing* t = &s.pickup[p->kind]; ++n[p->kind];
-        V3 to = p->at, ang = { 0, r->picks_turn, 0 }; to.y += r->picks_high; at(bone(t, n[p->kind]), to, ang, 1);
+        const MotorPickup* p = &w->track->pickup[i]; Thing* t = 0; float size = 1; int number = ++n[p->kind];
+        if (p->kind != PICK_KOIN) t = &s.pickup[p->kind];
+        else for (int k = 0; k < KOIN_KINDS; k++) {        /* a model for each kind, with a bone for every spot */
+            const MotorKoin* c = &r->koin[number - 1]; if (number > r->koins || c->kind != k) { nowhere(bone(&s.koin[k], number)); continue; }
+            t = &s.koin[k]; show(t->o, 1); size = fminf(1, fminf((float)(r->tick - c->since), (float)(int)(c->until - r->tick)) / KOIN_GROWS);
+        }
+        if (!t) continue;
+        V3 to = p->at, ang = { 0, r->picks_turn, 0 }; to.y += r->picks_high; at(bone(t, number), to, ang, fmaxf(size, 0.01f));
     }
 }
 

@@ -29,6 +29,7 @@ static struct {
     struct { MkPfx* of; RwMatrix at[8]; } many[KINDS];
     struct { int serial; unsigned int handle; MotorBody was; } shot[MOTOR_SHOTS]; struct { unsigned int mist, cap, spray; } column[MOTOR_COLUMNS];
     unsigned int zap; int zapping; Given zzt;
+    int koin[MOTOR_VIEWS];      /* what kind each player took last */
 } e;
 
 static unsigned int effect(const char* form, int number) {
@@ -135,6 +136,13 @@ void motorfx_kart(int i, const MotorKind* kind, int which, MkObj* car, const V3 
     if ((p = e.zap ? pfx_from_handle(e.zap) : 0) && (e.kart[i].zapped = pfx_create_clone(p))) { PfxClone* c = e.kart[i].zapped; c->bind_hdr = &car->hdr; c->bind_inst = car->hdr.instance; c->matrix_copy = &e.kart[i].zap; e.kart[i].zap.pos.y = -10000; }
 }
 static void again(Given* g) { turn_on(g, 0); turn_on(g, 1); }
+/* The cloud around who takes a koin is red, as the original's koins are: here it has the koin's own colour. particles.c asks for each effect. */
+const unsigned char* motorfx_dye(const PfxVm* vm) {
+    static const unsigned char colour[KOIN_KINDS][3] = {[KOIN_PLATINUM] = {150, 155, 170}, [KOIN_ONYX] = {26, 20, 36}, [KOIN_SAPPHIRE] = {30, 80, 255}, [KOIN_JADE] = {20, 220, 50}, [KOIN_GOLD] = {255, 170, 20}};
+    if (!motor_on()) return 0;
+    for (int i = 0; i < MOTOR_VIEWS; i++) if (e.koin[i] != KOIN_RUBY) { const MkPfx* p = e.kart[i].took[PICK_KOIN].handle ? pfx_from_handle(e.kart[i].took[PICK_KOIN].handle) : 0; if (p && &p->vm == vm) return colour[e.koin[i]]; }
+    return 0;
+}
 
 /* Into the water, the lava or whatever there is under this track. */
 static void splash(int track, V3 at, float ground) {
@@ -159,6 +167,7 @@ void motorfx_show(int i, const MotorWorld* w, const Race* r, const MotorKind* ki
     for (int j = 0; j < 3; j++) { Given* g = &e.kart[i].took[j]; put(&g->at, 0, &k->body, none, k->body.ang); }
     for (int s = 0; s < r->said_count; s++) if (r->said[s].kart == i) {
         const MotorSaid* m = &r->said[s];
+        if (m->what == SAY_PICK && m->other == PICK_KOIN && i < MOTOR_VIEWS) e.koin[i] = (int)m->how % KOIN_KINDS;
         if (m->what == SAY_PICK && m->other < 3) again(&e.kart[i].took[m->other]);
         if (m->what == SAY_HIT && m->other != 0xFF && (m->how == WEAPON_BLADE || m->how == WEAPON_BLADE_BACK)) again(struck);
         if (m->what == SAY_HIT && m->other != 0xFF && m->how == WEAPON_ICE) { begin("kihit", k->car.pos, none); if (!e.kart[i].mist) e.kart[i].mist = begin("kimist", k->car.pos, none); }

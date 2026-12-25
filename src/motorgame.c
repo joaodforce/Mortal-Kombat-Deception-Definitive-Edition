@@ -50,7 +50,7 @@ extern RwCamera* Camera;
 extern void preload_screen_data(const char* name, int slot), fade_from_black(int frames, int flag), fade_to_black(int frames, int flag);
 extern void motordriver_load(AnimScript** clips, const void* paces, const void* moves), motordriver_kart(int i, MkObj* figure, AnimPdata* a), motordriver_step(const MotorWorld* w, const Race* r);
 extern V3 motordriver_stands(const MotorWorld* w, const Race* r, int i);
-extern void motorsound_load(const char* track), motorsound_step(const MotorWorld* w, const Race* r), motorsound_tune(int which), snd_stop_all(void), setup_sound_banks(int mode), wait_for_sound_banks_to_load(void);
+extern void save_both_profiles(int mode), award_koins_to_player(int player, int amount, int kind), motorsound_load(const char* track), motorsound_step(const MotorWorld* w, const Race* r), motorsound_tune(int which), snd_stop_all(void), setup_sound_banks(int mode), wait_for_sound_banks_to_load(void);
 extern int motorwreck_black(const Kart* k), motorwreck_flies(int kart);
 extern void motorwreck_load(const MotorWorld* w, const Race* r, AnimScript** clips), motorwreck_kart(int i, MkObj* car, const RwMatrix* car_pose, MkObj* driver, AnimPdata* his, const int* his_bones), motorwreck_step(const MotorWorld* w, const Race* r);
 extern void motorscene_load(const MotorWorld* w, const Race* r), motorscene_step(const MotorWorld* w, const Race* r), motorscene_strips(MkObj* o);
@@ -85,6 +85,7 @@ int motor_paused_by(void) { return !g.on || !fight_paused() ? 0 : input_gone(0) 
 
 static const char* const TRACKS[] = {"linkuei", "volcano", "jungle", "desert", "motortown"};
 GcPadSlot* fight_pad(int which);          /* fight.c */
+static OUTLIVES int unsaved;        /* koins that are not in the saved profiles yet */
 static OUTLIVES int chosen, picks[MOTOR_VIEWS] = {8, -1, -1, -1}, next_driver, track;
 int motor_track(int which) { if (which >= 0) track = which; return track; }
 void motor_picks(int seat, int which) { picks[seat] = which; }
@@ -97,6 +98,7 @@ void motor_begin(void) { chosen = 1; }
 MainProcEntryFn motor_instead(MainProcEntryFn next) {
     extern float p_attract_mode(void);
     if (!chosen) return next;
+    if (unsaved && next != p_motor_mode) { unsaved = 0; save_both_profiles(2); }
     if (next == p_motor_select && getenv("MKD_MOTOR_RACE")) return p_motor_mode;       /* for tests: at once */
     if (next == (MainProcEntryFn)p_pselect) return p_motor_select;         /* the pause menu's PLAYER SELECT */
     if (next == (MainProcEntryFn)p_main_menu || next == p_attract_mode) { chosen = 0; for (int i = 1; i < MOTOR_VIEWS; i++) picks[i] = -1; }
@@ -364,6 +366,16 @@ static void fires_itself(Race* r) {
     for (; all && sscanf(all, "%d:%d:%d%n", &when, &who, &what, &n) == 3; all += n + (all[n] == ',')) if (when == (int)r->tick && who < r->count) motor_struck(&g.world, r, &r->kart[who], what);
 }
 
+/* The koins that a player has just taken go to his profile at once, and are saved when the race is left. Only the first two players have profiles. */
+static void pay(const Race* r) {
+    for (int i = 0; i < r->said_count; i++) {
+        const MotorSaid* m = &r->said[i]; if (m->what != SAY_PICK || m->other != PICK_KOIN || m->kart >= r->views) continue;
+        int seat = g.seat[m->kart], koins = (int)m->how; if (seat > 1) continue;
+        award_koins_to_player(seat, koins / KOIN_KINDS, koins % KOIN_KINDS); unsaved = 1;
+        if (getenv("MKD_KOINS")) printf("koins %u: seat %d takes %d of kind %d, has %u\n", r->tick, seat, koins / KOIN_KINDS, koins % KOIN_KINDS, (seat ? p2_profile : p1_profile).common.koins[koins % KOIN_KINDS]);
+    }
+}
+
 static uint32_t the_dice(void) { return getenv("MKD_SEED") ? (uint32_t)atoi(getenv("MKD_SEED")) : (uint32_t)time(0) * 2654435761u; }
 static float p_buttons(void) {      /* goes on while everything else stands still */
     if (hud_paused()) return 1;
@@ -455,7 +467,7 @@ float p_motor_mode(void) {
         motor_step(&g.world, r);
         for (int i = 0; i < fired && r->said_count < (int)(sizeof r->said / sizeof *r->said); i++) r->said[r->said_count++] = kept[i];      /* a test's shots are heard too */
         if (getenv("MKD_SAID")) for (int i = 0; i < r->said_count; i++) if (r->said[i].what >= SAY_WARNS) printf("said %u: kart %d what %d other %d how %g at %.1f %.1f %.1f\n", r->tick, r->said[i].kart, r->said[i].what, r->said[i].other, r->said[i].how, r->kart[r->said[i].kart].body.pos.x, r->kart[r->said[i].kart].body.pos.y, r->kart[r->said[i].kart].body.pos.z);
-        motorsound_step(&g.world, r); motordriver_step(&g.world, r);
+        pay(r); motorsound_step(&g.world, r); motordriver_step(&g.world, r);
         MotorSays says = motorhud_step(&g.world, r, shown, heads);
         if (says == HUD_GO) motor_go(&g.world, r);
         if (says == HUD_END) break;

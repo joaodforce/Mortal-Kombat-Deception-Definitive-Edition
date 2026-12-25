@@ -474,6 +474,16 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 - **Two players** stand side by side. The second one joins at character select, as in arcade mode.
 - `might_begin()` or `sight_begin()` and the select screen are all it takes to start one, so that they can be opened from other places later.
 
+### Motor Kombat's koins
+
+Armageddon has one kind of money, so its koins are all red, and each spot on a track always has the same one. Here they are the six kinds that the Krypt takes:
+
+- **The koin** is Armageddon's own model. The red in its picture is turned into the colour of each kind when a race begins, and so is the cloud around whoever takes one (`dye` in `src/motorthings.c`, `motorfx_dye` in `src/motorfx.c`). Nothing new is kept on disk.
+- **Where and when.** They lie only on the original's spots, six to nine on a track. Which of them have one is up to chance: a koin that is taken is gone for everybody, and another one comes 8 to 20 seconds later. One that nobody takes makes room for another after a while, but never while a player is close.
+- **Which and how much.** Jade, sapphire and ruby come a quarter of the time each, gold, platinum and onyx one time in twelve each. Each is worth 5 to 100.
+- **Whose.** The computer's drivers leave them alone. The first and the second player's go to their profiles at once, and are saved when the race ends or is left. The third and the fourth have no profile, so theirs only count for the display.
+- They have a chance of their own in the race's state (`koin_seed`), so the race itself still goes exactly as the original's.
+
 ### Deadly Alliance's stages
 
 The same disc adds fifteen stages to the arena choice, after Deception's own: House of Pekara, Wu Shi Academy, the Palace Grounds, Shang Tsung's Palace, the Lost Tomb, the Nethership, the Acid Bath, the Lin Kuei Temple, the Lava Shrine, the Dragonfly, the Drum Arena, the Lung Hai Temple, the Sarna Ruins, Moloch's Lair and the Portal. Those that Deception already has, such as Kuatan Palace, are left out. Deception has a Portal too, but another place, so this one is called DEADLY ALLIANCE PORTAL. Without the files they are not listed.

@@ -565,11 +565,37 @@ void motor_press(const MotorWorld* w, Race* r, Kart* k) {
     k->armed = 0; MotorShot* s = motor_fire(w, r, k, (int)w->kinds[k->index]->u04); if (!s) return;
     int number = s->number; k->fire_from = in(r, w->weapons[number].pause); if (number == WEAPON_BLADE) motor_fire(w, r, k, WEAPON_BLADE_BACK);
 }
+/* Koins come and go on the spots that the original has for them. There every spot always has the same, and never is without. */
+static int koin_dice(Race* r, int from, int to) { r->koin_seed = r->koin_seed * 1103515245u + 12345u; return from + (int)((r->koin_seed >> 16 & 0x7FFF) % (uint32_t)(to - from + 1)); }
+static void koin_comes(Race* r, MotorKoin* c) {
+    static const int odds[KOIN_KINDS] = { [KOIN_JADE] = 3, [KOIN_SAPPHIRE] = 3, [KOIN_RUBY] = 3, [KOIN_GOLD] = 1, [KOIN_PLATINUM] = 1, [KOIN_ONYX] = 1 };        /* of 12 */
+    int all = 0, kind = 0; for (int i = 0; i < KOIN_KINDS; i++) all += odds[i];
+    for (int n = koin_dice(r, 0, all - 1); n >= odds[kind]; kind++) n -= odds[kind];
+    c->kind = kind; c->worth = koin_dice(r, 5, 100); c->since = r->tick; c->until = r->tick + 60 * koin_dice(r, 25, 50);
+}
+static void koin_goes(Race* r, MotorKoin* c, int from, int to) { c->kind = -1; c->since = r->tick; c->until = r->tick + 60 * koin_dice(r, from, to); }
+void motor_koins_start(const MotorWorld* w, Race* r) {
+    r->koin_seed = r->seed ^ 0x4B4F494E; r->koins = 0;
+    for (int i = 0; i < w->track->pickups; i++) if (w->track->pickup[i].kind == PICK_KOIN && r->koins < MOTOR_KOINS) {
+        MotorKoin* c = &r->koin[r->koins++]; if (koin_dice(r, 1, 3) > 1) koin_comes(r, c); else koin_goes(r, c, 5, 25);
+    }
+}
+/* None goes while a player is near enough to be after it. */
+static void koins_step(const MotorWorld* w, Race* r) {
+    enum { NEAR = 80 }; int n = 0;
+    for (int i = 0; i < w->track->pickups && n < r->koins; i++) if (w->track->pickup[i].kind == PICK_KOIN) {
+        MotorKoin* c = &r->koin[n++]; int wanted = 0;
+        if (c->kind >= 0 && r->tick + KOIN_GROWS == c->until) for (int j = 0; j < r->count; j++) wanted |= r->kart[j].here && dist2(w->track->pickup[i].at, r->kart[j].car.pos) < NEAR * NEAR;
+        if (wanted) c->until += 60;
+        if (r->tick >= c->until) { if (c->kind < 0) koin_comes(r, c); else koin_goes(r, c, 3, 12); }
+    }
+}
+static MotorKoin* koin_at(const MotorTrack* t, Race* r, int at) { int n = 0; for (int i = 0; i < at; i++) n += t->pickup[i].kind == PICK_KOIN; return n < r->koins ? &r->koin[n] : 0; }
 static void take(const MotorWorld* w, Race* r, Kart* k, int at) {
     const MotorPickup* p = &w->track->pickup[at]; uint32_t again = in(r, w->rules->u1A8[4]);
     if (p->kind == PICK_BOLT) { if (k->boosting || k->speed < 0 || r->tick < k->bolt_from) return; motor_fire(w, r, k, WEAPON_BOOST); k->bolt_from = again; }
     else if (p->kind == PICK_STAR) { if (k->armed || r->tick < k->star_from) return; k->armed = 1; if (k->here) k->star_from = again; }
-    else { if (k->last_koin == at) return; k->last_koin = at; k->koins += p->worth; }
+    else { MotorKoin* c = koin_at(w->track, r, at); k->won[c->kind] += c->worth; tell(r, k->index, SAY_PICK, p->kind, (float)(c->worth * KOIN_KINDS + c->kind)); koin_goes(r, c, 8, 20); return; }
     tell(r, k->index, SAY_PICK, p->kind, (float)at);
 }
 void motor_pickups(const MotorWorld* w, Race* r) {
@@ -577,7 +603,9 @@ void motor_pickups(const MotorWorld* w, Race* r) {
     if (!(r->picks_step > 0)) { if (r->picks_high < 0) { r->picks_high = 0; r->picks_step *= -1; } } else if (!(r->picks_high <= w->rules->u1A8[1])) { r->picks_high = w->rules->u1A8[1]; r->picks_step *= -1; }
     r->picks_turn += w->rules->u1A8[3]; if (!(r->picks_turn <= TURN)) r->picks_turn -= TURN;
     if (r->over) return;
+    koins_step(w, r);
     for (int i = 0; i < t->pickups; i++) for (int j = 0; j < r->count; j++) {
+        if (t->pickup[i].kind == PICK_KOIN) { const MotorKoin* k = koin_at(t, r, i); if (!k || k->kind < 0) break; if (!r->kart[j].here) continue; }        /* the computer's drivers leave them to the players */
         const MotorPickup* p = &t->pickup[i]; V3 c = r->kart[j].car.pos; float h = p->at.y - c.y; if (!(dist2(p->at, c) < p->reach) || !(h * h < p->reach)) continue;
         take(w, r, &r->kart[j], i); break;
     }

@@ -72,5 +72,5 @@ extern void motor_blown(const MotorWorld* w, Race* r, Kart* k);        /* up int
 extern MotorShot* motor_fire(const MotorWorld* w, Race* r, Kart* k, int number);
 extern void motor_boost_ends(const MotorWorld* w, Race* r, Kart* k), motor_thrown(const MotorWorld* w, Race* r, Kart* k, const Kart* by, int side), motor_tilts(const MotorWorld* w, Race* r, Kart* k);
 extern int motor_suffers(const MotorWorld* w, Race* r, Kart* k);        /* what has befallen it goes on: 0 when that is none of the weapons' doing */
-extern void motor_press(const MotorWorld* w, Race* r, Kart* k), motor_shots(const MotorWorld* w, Race* r), motor_pickups(const MotorWorld* w, Race* r), motor_hits(const MotorWorld* w, Race* r), motor_columns(const MotorWorld* w, Race* r), motor_drift(const MotorWorld* w, Race* r);
+extern void motor_press(const MotorWorld* w, Race* r, Kart* k), motor_shots(const MotorWorld* w, Race* r), motor_pickups(const MotorWorld* w, Race* r), motor_hits(const MotorWorld* w, Race* r), motor_columns(const MotorWorld* w, Race* r), motor_koins_start(const MotorWorld* w, Race* r), motor_drift(const MotorWorld* w, Race* r);
 #endif

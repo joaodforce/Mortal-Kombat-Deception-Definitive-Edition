@@ -31,6 +31,9 @@ enum { MOTOR_WAYS = 3, TELL_FIRE = 0x0E, TELL_FIRE_LAST = 0x1D, TELL_SLOW = 0x1E
 typedef struct MotorTell { int way, gate, what; union { int i; float f; } a[5]; } MotorTell;
 /* What lies about to be taken: a speed up, the driver's own weapon, or koins. */
 enum { PICK_BOLT, PICK_STAR, PICK_KOIN };
+/* Armageddon has one kind of koin; here they are Deception's six, by its own numbers. */
+enum { KOIN_PLATINUM, KOIN_ONYX, KOIN_SAPPHIRE, KOIN_JADE, KOIN_RUBY, KOIN_GOLD, KOIN_KINDS };
+enum { MOTOR_KOINS = 16, KOIN_GROWS = 20 };
 typedef struct MotorPickup { int kind; float reach, keeps_height; int u0C, bone; V3 at; int worth; } MotorPickup;
 /* Columns of lava that rise out of the lake, one after another at places of a list. Times are in ticks but for the waits, which are in seconds. */
 typedef struct MotorSpot { int id; V3 at; int u10; } MotorSpot;
@@ -187,8 +190,7 @@ typedef struct Kart {
     int place;                  /*@14C*/
     uint32_t wrong_way_at;      /*@158*/
     uint32_t fire_from, star_from, bolt_from;   /*@188 1A0 1A4*/        /* not before then again */
-    int last_koin;              /*@1A8*/
-    int koins;
+    int won[KOIN_KINDS];        /* how much of each kind of koin */
     float boost_more, boost_gain;       /*@1AC 1B0*/
     int fall;                   /* which of the track's four ways of falling; FALL_LEAP: a leap's; -1: none yet */
     float speed;                /*@270*/
@@ -264,7 +266,7 @@ typedef struct MotorEye { MotorFilm film; int kart, row, was_back;      /* row: 
 enum { SAY_CRASH, SAY_BUMP, SAY_SCRAPE, SAY_RAM, SAY_LAND, SAY_LAND_HARD, SAY_START, SAY_SCREAM, SAY_LAVA, SAY_LAP, SAY_LAST_LAP, SAY_FINISH, SAY_WRONG_WAY, SAY_AGAIN, SAY_KNOCK, SAY_BESIDE, SAY_PUSHED, SAY_GO, SAY_PLACE, SAY_WALL,
     SAY_PICK, SAY_FIRE, SAY_HIT, SAY_BURST, SAY_BOUNCE, SAY_LANDS, SAY_RETURNS, SAY_ENDS, SAY_WARNS, SAY_ERUPTS, SAY_RUMBLE,
     SAY_LEAPS, SAY_FENCE, SAY_SPLAT, SAY_GONG, SAY_ICICLES, SAY_SHATTERS, SAY_FLAT, SAY_POUNDS, SAY_ROLLER, SAY_SWINGS, SAY_BIRDS, SAY_DIES /* how: which of the track's texts tells of it */ };
-typedef struct MotorSaid { uint8_t kart, what, other; float how; } MotorSaid;
+typedef struct MotorSaid { uint8_t kart, what, other; float how; } MotorSaid;      /* SAY_PICK of a koin: how is its worth times KOIN_KINDS, and its kind */
 
 /* Something that is under way: a thing that flies, one that does harm where it is, a shield or a speed up. They stand in the order they were made in. */
 typedef struct MotorShot {
@@ -280,6 +282,7 @@ typedef struct MotorShot {
     MotorBody frame, model;     /* where it is, and what is seen of it */
 } MotorShot;
 typedef struct MotorPuddle { V3 at, to; float size, most; } MotorPuddle;        /* of what a driver throws up, from where he did */
+typedef struct MotorKoin { int kind, worth; uint32_t since, until; } MotorKoin;       /* one of the spots for them, in the track's order. kind -1: none lies there; until: then one goes or comes */
 typedef struct MotorColumn { int spot; float timer, high; } MotorColumn;        /* spot -1: none now */
 
 enum { MOTOR_HEAVY = 4, MOTOR_ICICLES = 24 };
@@ -305,6 +308,7 @@ typedef struct Race {
     MotorShot shot[MOTOR_SHOTS]; int shots, serial, speared;
     MotorPuddle puddle[MOTOR_KARTS][MOTOR_PUDDLES];
     float picks_turn, picks_high, picks_step;   /* the pickups go round and up and down */
+    MotorKoin koin[MOTOR_KOINS]; int koins; uint32_t koin_seed;        /* with a chance of their own, so that the race goes as it would without them */
     uint32_t broken;            /* which parts of the fences are gone */
     int gong; MotorSwing swing; MotorIcicle icicle[MOTOR_ICICLES];     /* it rings, and what that shakes loose */
     MotorHeavy heavy[MOTOR_HEAVY]; int next_heavy; MotorRoller roller;  /* of the jungle and the desert */

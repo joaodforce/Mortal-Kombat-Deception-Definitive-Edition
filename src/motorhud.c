@@ -54,6 +54,7 @@ typedef struct Part {
     Line clock, laps, lap_now;
     uint32_t first_again, fatal_at;
     struct { Line name; int strength, x, y; } other[MOTOR_VIEWS];     /* who the kart ahead is */
+    ScreenObj* koin; Line worth; int koin_for;          /* the last one taken */
 } Part;
 static struct {
     unsigned char* data; Member* m; unsigned int count;
@@ -69,7 +70,7 @@ static struct {
     int ended;                  /* ticks since the race was over */
     const char* texts; int texts_size; const int* deaths; int death_ways;
     ScreenObj *box, *skull; Line message, boost; int message_for, flashes, rests; float flash; uint32_t message_again;
-    ScreenObj *flag, *ring, *medal, *board, *head[8]; Line won, wins_word, mine, row[8];
+    ScreenObj *flag, *ring, *medal, *board, *head[8], *purse[KOIN_KINDS]; Line won, wins_word, mine, row[8], whose[MOTOR_VIEWS], sum[MOTOR_VIEWS][KOIN_KINDS];
 } h;
 
 static RwTexture* picture(const char* name) {
@@ -189,12 +190,46 @@ static void leave_line(Line* l) {
     int by = l->o->x < screen_width / 2 ? -4 : 4; l->o->x += by; l->o->render_x += by;
     if (l->o->x < -200 || l->o->x > screen_width + 200) { pull_string_obj(l->o); destroy_string_obj(l->o); l->o = 0; }
 }
+/* ---- The koins, by the pictures that the rest of the game has for them ---- */
+extern const char* ladder_koin_type_to_string(int type);
+static ScreenObj* koin_picture(int kind, float x, float y, float size) {        /* its middle, in this file's numbers from the top */
+    ScreenObj* o = load_named_2d_pfxobj_xy(0x10005, OID + 2, ladder_koin_type_to_string(kind), 0, 0, 0, 55); if (o == 0) return 0;
+    o->flag_bits.scaled = 1; o->scale_x = size; o->scale_y = size * TALLER;
+    o->x = (int)(x - o->pfx2d->tex_w * size / 2); o->y = (int)((HIGH - y - o->pfx2d->tex_h * size / 2) * TALLER); return o;
+}
+/* What was taken stands below the kart for a moment. */
+static void koin_taken(int view, int kind, int worth) {
+    enum { FOR = 80 }; Part* p = &h.part[view]; const float* s = motor_place_of(view); char text[16];
+    float x = middle_x(view), y = HIGH * (s[1] + s[3] * 0.82f), size = h.views > 1 ? 0.8f : 1;
+    away(&p->koin); wipe(&p->worth); p->koin = koin_picture(kind, x - 20 * size, y, size); p->koin_for = FOR;
+    snprintf(text, sizeof text, "%d", worth); write_line(&p->worth, NAMES, text, x, HIGH - y - 7, 1, 0, LEFT, 54);
+}
+static void koin_fades(Part* p) {
+    if (p->koin_for <= 0) return;
+    float to = --p->koin_for / 20.0f; if (p->koin_for == 0) { away(&p->koin); wipe(&p->worth); return; }
+    seen(p->koin, to); for (PfxFontInstance* i = p->worth.o ? &p->worth.o->pfx.instance0 : 0; i; i = i->next) i->rgba[3] = (unsigned char)(255 * fminf(1, to));
+}
+/* And after the race, what each player has got in all. */
+static void purses(const Race* r, const char* const* names) {
+    int any[KOIN_KINDS] = {0}, kinds = 0, rows = 0, row = 0; char text[16];
+    for (int v = 0; v < r->views; v++) { int all = 0; for (int k = 0; k < KOIN_KINDS; k++) { int n = r->kart[r->eye[v].kart].won[k]; any[k] |= n; all |= n; } rows += all != 0; }
+    for (int k = 0; k < KOIN_KINDS; k++) kinds += any[k] != 0;
+    if (kinds == 0) return;
+    float left = screen_width - 24 - 44.0f * kinds, top = HIGH - 20 - 22.0f * rows;
+    for (int k = 0, at = 0; k < KOIN_KINDS; k++) if (any[k]) h.purse[k] = koin_picture(k, left + 44 * at++ + 22, top - 14, 0.8f);
+    for (int v = 0; v < r->views; v++) {
+        const Kart* k = &r->kart[r->eye[v].kart]; int all = 0, at = 0; for (int i = 0; i < KOIN_KINDS; i++) all |= k->won[i]; if (!all) continue;
+        float y = HIGH - top - 22 * ++row + 4; if (r->views > 1) write_line(&h.whose[v], NAMES, names[r->eye[v].kart], left - 6, y, 1, 2, LEFT, 54);
+        for (int i = 0; i < KOIN_KINDS; i++) if (any[i]) { at++; if (k->won[i]) { snprintf(text, sizeof text, "%d", k->won[i]); write_line(&h.sum[v][i], NAMES, text, left + 44 * at - 22, y, 1, 1, LEFT, 54); } }
+    }
+}
+
 static void hush(void);
 static void all_leave(void) {
     hush(); leave_line(&h.boost); leave(&h.line); leave(&h.line_end); leave(&h.dial); leave(&h.needle);
     for (int i = 0; i < 4; i++) { leave(&h.digit[i]); leave_line(&h.name[i]); }
     for (Part* p = h.part; p < h.part + h.views; p++) {
-        away(&p->fatal[0]); away(&p->fatal[1]); p->fatal_at = 0; leave(&p->weapon); leave(&p->rank); leave(&p->lap); leave(&p->slash); leave(&p->frame);
+        away(&p->fatal[0]); away(&p->fatal[1]); p->fatal_at = 0; away(&p->koin); wipe(&p->worth); leave(&p->weapon); leave(&p->rank); leave(&p->lap); leave(&p->slash); leave(&p->frame);
         for (int i = 0; i < 4; i++) leave(&p->bump[i]);
         for (int i = 0; i < MOTOR_VIEWS; i++) wipe(&p->other[i].name);
         leave_line(&p->clock); leave_line(&p->laps); leave_line(&p->lap_now);
@@ -226,6 +261,7 @@ static int ending(const Race* r, const char* const* names, const char* const* he
     }
     if (t >= TOLD && t <= TOLD + 20) { float to = 0.05f * (t - TOLD); seen(h.ring, to); seen(h.medal, to); paint(&h.mine, 192, 32, 32, to); paint(&h.won, 192, 32, 32, 1 - to); paint(&h.wins_word, 192, 32, 32, 1 - to); if (h.views > 1 && h.flag) { seen(h.flag, 1 - to); if (to >= 1) away(&h.flag); } }
     if (t < BOARD) return 0;
+    if (t == BOARD) purses(r, names);
     if (t == BOARD) { h.board = put("EOM_FBOX", 0, 423, 1, LEFT, 60); if (h.board) h.board->x = -h.board->pfx2d->tex_w; }
     if (h.board == 0) return t > BOARD + 400;
     if (h.board->x < 0) { h.board->x = (int)fminf(0, (float)h.board->x + 6); h.leaves = t; return 0; }
@@ -312,6 +348,7 @@ static void tell_one(const MotorWorld* w, const Race* r, int view) {
         if (m->what == SAY_BURST || (m->what == SAY_LAVA && m->how == 2) || ((m->what == SAY_FLAT || m->what == SAY_SPLAT) && w->track->id != TRACK_MOTORTOWN)) p->fatal_at = r->tick + 40;
         if (m->what == SAY_AGAIN) { p->fatal_at = 0; away(&p->fatal[0]); away(&p->fatal[1]); }
         if (m->what == SAY_WRONG_WAY) sign(SIGN_BACK, view, r->tick);
+        if (m->what == SAY_PICK && m->other == PICK_KOIN) koin_taken(view, (int)m->how % KOIN_KINDS, (int)m->how / KOIN_KINDS);
     }
     if (p->fatal_at && r->tick >= p->fatal_at) {
         p->fatal_at = 0; away(&p->fatal[0]); away(&p->fatal[1]); p->fatal[0] = put_fatality(view, "FATALITY_A"); p->fatal[1] = put_fatality(view, "FATALITY_B");
@@ -386,7 +423,7 @@ static void step_one(const MotorWorld* w, const Race* r, int view) {
     Part* p = &h.part[view]; const Layout* l = p->at; int me = r->eye[view].kart; const Kart* k = &r->kart[me]; char text[32];
     snprintf(text, sizeof text, "%d", (k->lap < 0 ? 0 : k->lap < r->laps ? k->lap : r->laps - 1) + 1); write_line(&p->lap_now, LAP, text, (float)l->number[0], (float)(HIGH - l->number[1] + 16), l->number_size, 0, l->lap_side, 55);
     snprintf(text, sizeof text, "%d", r->laps); write_line(&p->laps, l->laps_font, text, (float)l->laps[0], (float)(HIGH - l->laps[1] + 16), 1, 0, l->lap_side, 55);
-    light_bump(p, w->kinds[me], r, k); tell_one(w, r, view); name_others(w, r, view);
+    koin_fades(p); light_bump(p, w->kinds[me], r, k); tell_one(w, r, view); name_others(w, r, view);
     if (r->going) {
         uint32_t t = r->tick - r->start;
         if (l->clock[0] && (t % 6 == 0 || p->clock.o == 0)) { snprintf(text, sizeof text, "%.2u:%.2u:%.2u", t / 3600 % 100, t / 60 % 60, t % 60); write_line(&p->clock, CLOCK, text, (float)l->clock[0], (float)(HIGH - l->clock[1]), l->clock_size, 2, RIGHT, 55); }

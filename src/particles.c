@@ -20,6 +20,7 @@
 
 extern RwCamera* Camera;
 extern int puzzle_side(void);
+extern const unsigned char* motorfx_dye(const PfxVm* vm);       /* what a red effect of Motor Kombat's is to be instead */
 extern void might_draw(void), stage_draw(void);
 extern void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 
@@ -44,6 +45,7 @@ void particle_render(PfxVm* vm) {
     const char* frame = vm->texture_anim.frame_count && vm->render_flags & 0x100 ? pfx_get_field(vm, -2, 0x104) : 0;
     PfxVec3 up, side, light = {0};
     int red = vm->render_texture && !strcmp(vm->render_texture->mask, RED_LIGHTNING);
+    const unsigned char* dye = motorfx_dye(vm);
     if (place == 0) return;
     pfx_get_billboard_vector(vm, &up, &side);
     if (!flat) {
@@ -57,6 +59,7 @@ void particle_render(PfxVm* vm) {
         float u = 0, v = 0, wide = 1, high = 1;
         PfxColor turned = *c;
         if (red && c->b > c->r) { turned.r = c->b; turned.b = c->r; c = &turned; }
+        if (dye) { turned.r = c->r * dye[0] / 255; turned.g = c->r * dye[1] / 255; turned.b = c->r * dye[2] / 255; c = &turned; }
         SpriteVertex q[4];
         if (vm->texture_anim.frame_count) {
             const PfxTextureFrame* f = frame ? (const PfxTextureFrame*)(frame + i * step)
