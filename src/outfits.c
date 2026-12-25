@@ -596,8 +596,10 @@ RwTexture* outfit_picture(int fighter, int look) {
     enum { SLOT = 0x170075 };
     static OUTLIVES unsigned char* pixels[13];
     static OUTLIVES int w[13], h[13];
+    static RwTexture* made[sizeof pixels / sizeof *pixels];         /* once each: nothing lets go of a picture here, and one may change outfits for as long as one likes */
     int n = number(fighter, look);
     if (n < 0) return 0;
+    if (made[n]) return made[n];
     if (pixels[n] == 0 && n == 12) pixels[n] = monster_picture(&w[n], &h[n]);
     else if (pixels[n] == 0) {
         char top[40];
@@ -613,7 +615,7 @@ RwTexture* outfit_picture(int fighter, int look) {
     r->unk04 = pixels[n]; r->unk18 = w[n] * 4; r->unk28 = w[n]; r->unk2C = h[n];
     RwTexture* t = RwTextureCreate(r);
     t->filter_flags = 0x1102;
-    return t;
+    return made[n] = t;
 }
 
 /* Whose outfit a button changes: in practice one player chooses for both, first the own fighter. -1: nobody's now */

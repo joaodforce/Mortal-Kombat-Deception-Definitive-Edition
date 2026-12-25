@@ -8606,7 +8606,7 @@ index aa136118..fd0a422d 100644
          if (flight_sound != 0) {
              proj_pdata->flight_sound = flight_sound;
 diff --git a/src/game/pselect.c b/src/game/pselect.c
-index 5afc6cb1..e327558e 100644
+index 5afc6cb1..ce91539a 100644
 --- a/src/game/pselect.c
 +++ b/src/game/pselect.c
 @@ -1,3 +1,7 @@
@@ -8879,7 +8879,63 @@ index 5afc6cb1..e327558e 100644
              if (pselect_mode == 0) {
                  start_loading_alternate_body(plyr->plyr_num);
              }
-@@ -1705,7 +1808,11 @@ int pselect_get_body_texture_index(int player) {
+@@ -1636,12 +1739,23 @@ void pselect_player_selected(PlyrInfo* plyr) {
+     }
+ }
+ 
++#ifdef MKD_NATIVE
++#define NATIVE_BODIES (sizeof pselect_char_tbl / sizeof *pselect_char_tbl)
++static struct NativeSecondBody {
++    char* section;
++    RwTexture* color;
++    RwTexture* alpha;
++} native_second_bodies[NATIVE_BODIES];
++#endif
+ static float p_load_alternate_body(void) {
+     struct AltBodyPdata* pdata;
+     RwTexture** color_out;
+     char* sec_name;
+     int slot;
+     RwTexture** alpha_out;
++#ifdef MKD_NATIVE
++    struct NativeSecondBody* kept;
++#endif
+ 
+     pdata = (struct AltBodyPdata*)apdata;
+     if (pdata->player == 0) {
+@@ -1656,6 +1770,17 @@ static float p_load_alternate_body(void) {
+         slot = PSELECT_ALT_SLOT_P2;
+     }
+ 
++#ifdef MKD_NATIVE
++    /* Unloading a slot leaves its pictures in memory, so each outfit is read once and then used again. */
++    for (kept = native_second_bodies; kept < native_second_bodies + NATIVE_BODIES && kept->section != 0 && kept->section != sec_name; kept++) {
++    }
++    if (kept < native_second_bodies + NATIVE_BODIES && kept->section != 0) {
++        *color_out = kept->color;
++        *alpha_out = kept->alpha;
++        refresh_active_screen();
++        return sleep_ticks_neg_one;
++    }
++#endif
+     load_ssf(pselect_file_table);
+     unload_section_slot(slot);
+     add_art_section_by_name_async(slot, sec_name);
+@@ -1664,6 +1789,13 @@ static float p_load_alternate_body(void) {
+     *color_out = load_named_tga_from_slot(slot, STR_BODY_ALT);
+     if (*color_out != 0) {
+         *alpha_out = load_named_alpha_texture_from_slot(slot, STR_BODY_ALT);
++#ifdef MKD_NATIVE
++        if (kept < native_second_bodies + NATIVE_BODIES) {
++            kept->section = sec_name;
++            kept->color = *color_out;
++            kept->alpha = *alpha_out;
++        }
++#endif
+         refresh_active_screen();
+     }
+     return sleep_ticks_neg_one;
+@@ -1705,7 +1837,11 @@ int pselect_get_body_texture_index(int player) {
      int pos;
  
      if (pselect_mode == 0) {
@@ -8891,7 +8947,7 @@ index 5afc6cb1..e327558e 100644
              return player == 0 ? 0x1b : 0x1c;
          }
      }
-@@ -1726,6 +1833,13 @@ int pselect_get_selbox_pos(int player) {
+@@ -1726,6 +1862,13 @@ int pselect_get_selbox_pos(int player) {
      return 0;
  }
  
@@ -8905,7 +8961,7 @@ index 5afc6cb1..e327558e 100644
  void pselect_update_selbox_pos(int player, int new_pos) {
      int* pos_p;
      int n_cells;
-@@ -1813,6 +1927,11 @@ void pselect_update_selbox_pos(int player, int new_pos) {
+@@ -1813,6 +1956,11 @@ void pselect_update_selbox_pos(int player, int new_pos) {
      }
  
      *pos_p = new_pos;
