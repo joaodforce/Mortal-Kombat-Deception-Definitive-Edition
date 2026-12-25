@@ -8,6 +8,7 @@ import hashlib, struct, sys
 from deadly_alliance import Iso, R, Script, section
 INDEX = '558b9af6168f591f740ddea07c07fcab691bf365'      # of the list of files on it
 TRACKS = ['volcano']            # and desert, jungle, linkuei, motortown, once the game can drive on them
+TELLS = (0x1E, 0x21, 0x22, 0x28)        # slow down, take that way, take another way, film the end of the race so
 def stop(text): sys.exit('Armageddon: ' + text)
 
 def members(b):                                     # -> their kind, name and content
@@ -22,10 +23,23 @@ class Tables:                                       # a script's tables by name
             at += 4 * n; out = []
             for _ in range(n): r = struct.unpack_from('<5I', b, at); at += 20; out.append((r, struct.unpack_from('<%dI' % r[4], b, at))); at += 4 * r[4]
             return out, at
-        _, at = records(places, at); self.all, at = records(tables, at)
+        self.does, at = records(places, at); self.all, at = records(tables, at)
         self.names, self.text, self.kinds = b[at:at + names], b[at + names:at + names + text], b[at + names + text:at + names + text + kinds]
         self.cells = b[at + names + text + kinds:at + names + text + kinds + cells]
+        self.code = b[at + names + text + kinds + cells:]
         self.number = {self.names[r[0] - 1:self.names.index(b'\0', r[0] - 1)].decode(): i for i, (r, _) in enumerate(self.all)}
+    def told(self):                                 # what is said at each gate: which of the three ways, the gate from 0, the function's number, and up to five numbers
+        out = []
+        for (name, first, size, _, _), _ in self.does:
+            name = self.names[name - 1:self.names.index(b'\0', name - 1)].decode()
+            if not name.startswith('node_'): continue
+            at, end = 4 * first, 4 * first + size; way, gate = int(name[5:-3]) - 1, int(name[-3:]) - 1
+            while at < end:
+                does, count = struct.unpack_from('<2I', self.code, at); count &= 0xFFFF
+                if not does: break
+                if does >> 24 == 8 and does & 0xFF in TELLS: out.append([way, gate, does & 0xFF] + (list(struct.unpack_from('<%dI' % count, self.code, at + 8)) + [0] * 5)[:5])
+                at += 8 + 4 * count
+        return out
     def rows(self, which, plain=False):             # numbers as they are; a table that is led to by its place in the list, from 0. plain: only what is a number
         (_, at, first, rows, _), leads = self.all[self.number[which] if isinstance(which, str) else which]
         kinds = self.kinds[at + 4:at + 4 + self.kinds[at + 3]]; n = len(kinds)
@@ -72,7 +86,7 @@ def track(name, parts):                             # -> the two sections of a t
     falls = old.rows(about[10]); dangers = []
     for row in until(old.rows(about[18]), 1) if about[18] is not None else []:
         dangers.append(([v[0] for v in until(old.rows(row[1]))] + [0] * 4)[:4] + [row[2], row[5]])
-    more = [(6, 'MOTOR_TRACK', words([about[0], about[16], len(dangers)], *falls[:4], *dangers))]
+    more = [(6, 'MOTOR_TRACK', words([about[0], about[16], len(dangers)], *falls[:4], *dangers)), (6, 'MOTOR_TELLS', words(*old.told()))]
     items = [(kind, n, gates(x) if n.startswith('KNAV') else x) for kind, n, x in items]
     out = art(items) + more; out.sort(key=lambda member: member[0] == 3)
     return (1, section(number, out, 256)), (2, s.bytes())

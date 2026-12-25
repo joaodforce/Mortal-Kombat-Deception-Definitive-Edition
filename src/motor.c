@@ -45,8 +45,13 @@ static float most(float a, float b) { return a > b ? a : b; }
 static float toward(float v, float to, float step) { if (v < to) { v += step; return v > to ? to : v; } v -= step; return v < to ? to : v; }
 
 static void say(Race* r, const Kart* k, int what, float how) {
-    if (r->said_count < 32) r->said[r->said_count++] = (MotorSaid){ (uint8_t)k->index, (uint8_t)what, how };
+    if (r->said_count < 64) r->said[r->said_count++] = (MotorSaid){ (uint8_t)k->index, (uint8_t)what, 0, how };
 }
+
+/* ---- Chance ---- */
+static uint32_t dice(Race* r) { r->seed = r->seed * 1103515245u + 12345u; return r->seed >> 16 & 0xFFFF; }
+static int chance(Race* r, float percent) { return (float)dice(r) / 65535.0f <= percent * 0.01f; }
+static float about(Race* r, float by) { return 2 * by * (float)dice(r) / 65535.0f - by; }
 
 /* The axes of a thing that is turned by z, then x, then y. The original keeps angles in steps of a millionth of a turn. */
 static void axes(V3 ang, float* right, float* up, float* ahead) {
@@ -146,7 +151,7 @@ static int gate_near(const MotorTrack* t, V3 p) {
 
 /* ---- A kart as it is seen ---- */
 /* Something has happened to it that the driver can do nothing about. */
-static int is_hit(const Kart* k) { return k->sunk || k->spin_on || k->spun || k->spin_a || k->blown_up || k->spin_b; }
+static int is_hit(const Kart* k) { return k->sunk || k->spin_on || k->pushed || k->spin_a || k->blown_up || k->spin_b; }
 
 static Kart* rival_near(Race* r, const Kart* k, int ramming, float within) {
     Kart* found = 0; if (ramming) within = FLT_MAX;
@@ -294,9 +299,9 @@ static float steer(const MotorWorld* w, Race* r, Kart* k, int coasting, float st
 }
 
 /* The lunge to a side that shoves another kart away. */
-static void ram(const MotorWorld* w, Race* r, Kart* k) {
-    const MotorKind* d = w->kinds[k->index]; int left = held(r, k, PAD_RAM_LEFT), right = held(r, k, PAD_RAM_RIGHT);
-    if (k->does || k->air != 0 || k->rise != 0 || k->ramming || k->stopped || !(k->speed > 0) || r->tick < k->spin_until || left == right) {
+static void ram(const MotorWorld* w, Race* r, Kart* k, int left, int right) {
+    const MotorKind* d = w->kinds[k->index];
+    if (k->does || k->air != 0 || k->rise != 0 || k->ramming || k->shielded || !(k->speed > 0) || r->tick < k->spin_until || left == right) {
         if (r->tick >= k->ram_until && k->ram == 0) k->ramming = 0;
         return;
     }
@@ -308,7 +313,8 @@ static void ram(const MotorWorld* w, Race* r, Kart* k) {
 /* Along the ground and off the walls. */
 static void roll_on(const MotorWorld* w, Race* r, Kart* k, float turn) {
     const MotorTrack* t = w->track; const MotorRules* u = w->rules; const MotorKind* d = w->kinds[k->index]; float go = k->speed + k->push;
-    k->along_wall = 0; k->held_by = -1;
+    const Kart* by = k->held_until >= r->tick && k->held_by >= 0 && k->held_by != k->index ? &r->kart[k->held_by] : 0;       /* a lunge has caught it, and takes it along */
+    k->along_wall = 0; if (by) go = least(by->speed, 1) + by->push; else k->held_by = -1;
     if (go == 0 && k->push_side == 0) {
         k->scrape = 0;
         if (k->does) { const MotorFace* f = wall_near(t, k, k->body.pos, 4 * (k->top + most(k->push, 0)), 0, MOTOR_WALLS); k->no_wall = !f; if (f) k->wall_far = reach_to(f, k->body.pos); }
@@ -325,13 +331,33 @@ static void roll_on(const MotorWorld* w, Race* r, Kart* k, float turn) {
         float a = i < 2 ? d->front : -d->back, s = i & 1 ? -d->half_width : d->half_width;
         corner[i] = (V3){ o.x + ahead[0] * a + side[0] * s, o.y + ahead[1] * a + side[1] * s, o.z + ahead[2] * a + side[2] * s };
     }
-    ahead = k->body.ahead; side = k->body.right;
+    float body_ahead[3], body_side[3]; memcpy(body_ahead, k->body.ahead, 12); memcpy(body_side, k->body.right, 12); ahead = body_ahead; side = body_side;
+    float way[3]; V3 from = k->body.pos, to, hit = { 0, 0, 0 };
+    if (by && r->tick < k->held_until) {
+        float f = k->here ? 0.5f : 1; const float *b = by->car.ahead, *c = by->car.right; to = (V3){ by->car.pos.x + k->held_off.x * f, by->car.pos.y + k->held_off.y * f, by->car.pos.z + k->held_off.z * f };
+        memcpy(way, b, 12);
+        if (by->index >= k->index) {    /* which has yet to move in this step */
+            float a = least(go * r->reach, 1.75f), s = least(by->push_side * r->reach, 1.75f); from = to;
+            for (int i = 0; i < 3; i++) way[i] = b[i] * a + c[i] * s;
+            to = (V3){ to.x + way[0], to.y + way[1], to.z + way[2] };
+        }
+        goto going;
+    }
+    if (by) {                           /* and lets it go */
+        go = least(by->speed + k->push, 1.75f); k->heading = k->body.ang.y = by->heading;
+        if (ahead[2] * by->body.ahead[2] + ahead[0] * by->body.ahead[0] < 0) {
+            k->body.ang.y += PI; k->heading += PI; if (k->speed > 0) k->speed = -k->speed;
+            by = 0; k->push_side = -k->push_side; k->push = -k->push;
+        }
+        motor_axes(&k->body);
+    }
     float sign = go < 0 ? -1.0f : 1.0f; go *= sign;
     float a = go * r->reach, s = k->push_side * r->reach;
-    float way[3] = { ahead[0] * sign * a + side[0] * s, ahead[1] * sign * a + side[1] * s, ahead[2] * sign * a + side[2] * s };
-    V3 from = k->body.pos, to = { from.x + way[0], from.y + way[1], from.z + way[2] }, hit = { 0, 0, 0 };
+    for (int i = 0; i < 3; i++) way[i] = ahead[i] * sign * a + side[i] * s;
+    to = (V3){ from.x + way[0], from.y + way[1], from.z + way[2] };
     if (k->spin_until == r->tick) k->spin_until--;
     k->push_side = near_zero(k->push_side * u->push_keeps); k->push = near_zero(k->push * u->push_keeps);
+going:;
     float f = 1 / sqrtf(way[1] * way[1] + way[0] * way[0] + way[2] * way[2]); way[0] *= f; way[1] *= f; way[2] *= f;
     int afresh = 0;
     if (t->id == TRACK_VOLCANO && k->body.pos.z < 20 && k->body.pos.x > -35 && k->body.pos.x < 35) {        /* across the lava: no cheating through the wall */
@@ -362,6 +388,10 @@ static void roll_on(const MotorWorld* w, Race* r, Kart* k, float turn) {
             if (k->here && r->tick >= *until) { say(r, k, hard ? SAY_CRASH : SAY_BUMP, go); *until = r->tick + (hard ? 90 : 55); }
         }
         go *= 0.5f; k->speed *= 0.75f;
+        if (!k->here) {                 /* one of the computer's that has been against walls for a while may have lost its way */
+            if (!k->stuck_until) { if (n.z * t->gate[k->gate].way.z + n.x * t->gate[k->gate].way.x < 0.85f) k->stuck_until = r->tick + 360; }
+            else if (k->stuck_until < r->tick) { k->stuck_until = 0; k->gate = gate_near(t, k->body.pos); }
+        }
         to = (V3){ hit.x + n.x * depth, hit.y + n.y * depth, hit.z + n.z * depth };
         if (k->speed < 0.1f) k->scrape = most(k->scrape - 0.04f, 0);
         k->rev = u->rev_idle;
@@ -387,7 +417,8 @@ static void roll_on(const MotorWorld* w, Race* r, Kart* k, float turn) {
     face = flat(side, n);
     if (face < -0.75f) { if (k->push_side > 0) k->push_side = -k->push_side; } else if (face > 0.75f && k->push_side < 0) k->push_side = -k->push_side;
 moved:
-    if (k->speed > 0) k->speed = go; else if (k->speed < 0) k->speed = -go;
+    if (!by || k->spin_until < r->tick) { if (k->speed > 0) k->speed = go; else if (k->speed < 0) k->speed = go = -go; else go = fabsf(k->push_side); }
+    if (by && r->tick >= k->held_until) k->speed = go;
     k->body.pos = to; k->heading += turn;
 done:
     if (k->heading < -PI) k->heading += TURN; else if (k->heading > PI) k->heading -= TURN;
@@ -512,6 +543,10 @@ static V3 seen_falling(const MotorKind* d, Kart* k) {
     return p;
 }
 
+/* For a moment nobody can harm it, and it blinks. */
+enum { BLINKS = 25, BLINKS_PUSHED = 13, BLINK_SHOWN = 10, BLINK_HIDDEN = 4 };
+static void shield(const Race* r, Kart* k, int blinks) { k->shielded = 1; k->hidden = 0; k->aims_ahead = 1; k->blinks = blinks; k->blink_until = r->tick + BLINK_SHOWN; }
+
 static void eye_settle(const MotorWorld* w, Race* r, Kart* k);
 /* Back on the track, where it last stood. */
 static void again(const MotorWorld* w, Race* r, Kart* k) {
@@ -521,9 +556,9 @@ static void again(const MotorWorld* w, Race* r, Kart* k) {
     if (k->safe_face) { int list = (k->safe_face - 1) >> 16, at = (k->safe_face - 1) & 0xFFFF; const MotorFaces* f = list & 0x4000 ? &t->specials[list & 0x3FFF] : &t->roads[list / MOTOR_ROADS][list % MOTOR_ROADS]; k->body.pos = f->at[at].middle; }
     else k->body.pos = (V3){ g->on.x, k->safe.y, g->on.z };
     k->body.pos.y += 1; k->heading = motor_atan(g->way.x, g->way.z); k->body.ang = (V3){ 0, k->heading, 0 }; motor_axes(&k->body);
-    k->in_danger = 0; k->spin_on = k->spun = k->spin_a = k->blown_up = k->spin_b = 0; k->sunk = 0; k->does = DOES_DRIVE; k->danger_more = 0; k->top = w->kinds[k->index]->top; k->stopped = k->boosting = k->carried = k->levels_camera = 0;
+    k->in_danger = 0; k->spin_on = k->pushed = k->spin_a = k->blown_up = k->spin_b = 0; k->sunk = 0; k->does = DOES_DRIVE; k->danger_more = 0; k->top = w->kinds[k->index]->top; k->shielded = k->hidden = k->boosting = k->carried = k->levels_camera = 0;
     k->push = k->push_side = k->lean_x = k->lean_y = k->lean_z = 0;
-    place(w, k, k->body.pos, 0.02f + k->body.ground); eye_settle(w, r, k); say(r, k, SAY_AGAIN, 1);
+    place(w, k, k->body.pos, 0.02f + k->body.ground); eye_settle(w, r, k); shield(r, k, BLINKS); say(r, k, SAY_AGAIN, 1);
 }
 
 static void shake_eye(Race* r, const Kart* k, int times, int every, float x) {
@@ -556,6 +591,7 @@ static void fall(const MotorWorld* w, Race* r, Kart* k) {
 }
 
 /* Which gate of the lap comes next, the laps, and whether it goes the wrong way. */
+static void finish(const MotorWorld* w, Race* r, Kart* k);
 static void laps(const MotorWorld* w, Race* r, Kart* k) {
     const MotorTrack* t = w->track; if (k->gate < 0) k->gate = gate_near(t, k->body.pos);
     int was = k->gate, found = 0; V3 p = k->body.pos; const MotorGate* g = 0;
@@ -579,7 +615,7 @@ static void laps(const MotorWorld* w, Race* r, Kart* k) {
                     if (k->lap >= 2) { uint32_t v = r->tick - k->lap_start; if (v < k->lap_best) k->lap_best = v; } else k->lap_best = r->tick - r->start;
                     k->lap_start = r->tick; say(r, k, SAY_LAP, (float)k->lap);
                 }
-            } else if (!k->finished) { k->finished = 1; say(r, k, SAY_FINISH, 1); }
+            } else if (!k->finished) { k->finished = 1; say(r, k, SAY_FINISH, 1); finish(w, r, k); }
         }
     }
     if (back && k->lap >= k->lap_next) { k->gate_most = 0; k->lap--; k->line_crossed = 1; }
@@ -640,29 +676,273 @@ static int pedals(const MotorWorld* w, Race* r, Kart* k) {
     return coasting;
 }
 
+/* A step along the track, once it is known how fast and how far round. */
+static void move(const MotorWorld* w, Race* r, Kart* k, float turn) {
+    k->part_next = part_at(w->track, k->body.pos, k->part);
+    if (k->part_next < 0) { again(w, r, k); k->part_next = most(part_at(w->track, k->body.pos, k->part), 0); }
+    roll_on(w, r, k, turn);
+    stand(w, r, k);
+    k->part = k->part_next;
+}
+
+/* Pushed away by another's lunge: it slides wherever that sends it, and then nobody can harm it for a moment. */
+static void settle(const MotorWorld* w, Kart* k) {
+    float most_turn = w->kinds[k->index]->turn_most;
+    k->turned -= PI * (float)(int)(k->turned / PI); k->turned = most(least(k->turned, most_turn), -most_turn);
+    k->does = DOES_DRIVE; motor_axes(&k->body); k->lean_x = k->lean_y = k->lean_z = 0; place(w, k, k->body.pos, 0.02f + k->body.ground); k->squeal = 0; k->rev = w->rules->rev_idle; k->loud = 1;
+}
+static void slide(const MotorWorld* w, Race* r, Kart* k) {
+    if (k->spin_until < r->tick && k->air < 10) {
+        settle(w, k); k->spin_on = k->pushed = k->spin_a = k->blown_up = k->spin_b = 0; k->tilt = 0;
+        shield(r, k, BLINKS_PUSHED); return;
+    }
+    if (k->slide_free < r->tick) {
+        float keeps = w->rules->pushed_keeps; k->push_side = near_zero(k->push_side * keeps); k->push = near_zero(k->push * keeps); k->speed = near_zero(k->speed * keeps);
+    }
+    move(w, r, k, 0); if (k->does == DOES_DRIVE) k->does = DOES_SLIDE;
+    if (k->does == DOES_SLIDE) { motor_axes(&k->body); place(w, k, k->body.pos, k->air <= 5 ? 0.02f + k->body.ground : -1000); return; }
+    MotorDoes does = k->does; settle(w, k); k->does = does;
+}
+/* What goes on by itself on every kart: it tilts over from a push, and blinks while it is shielded. */
+void motor_after(const MotorWorld* w, Race* r, Kart* k) {
+    const MotorKind* d = w->kinds[k->index];
+    if (k->tilting) {
+        if (k->does != DOES_SLIDE || k->tilting == 1 && (k->slide_free < r->tick || k->speed < 0)) k->tilting = 2;
+        if (k->tilting == 2 && k->tilts <= 0) k->tilting = 0;
+        else { k->tilts = k->tilting == 1 ? least(k->tilts + d->pushed_tilt_up, d->pushed_tilt) : most(k->tilts - d->pushed_tilt_down, 0); k->tilt = k->spins_left ? k->tilts : -k->tilts; }
+    }
+    if (k->shielded) {
+        if (!k->does && r->tick < k->blink_until) return;
+        if (!k->does && --k->blinks >= 0) { k->hidden = !(k->blinks & 1); k->blink_until = r->tick + (k->hidden ? BLINK_HIDDEN : BLINK_SHOWN); } else k->shielded = k->hidden = 0;
+    }
+}
+
+/* The race is over for a player: from here on the computer drives. */
+static void retire(const MotorWorld* w, Kart* k) {
+    k->retires = k->does != DOES_DRIVE; if (k->retires) return;
+    k->here = 0; k->squeal = k->scrape = 0; k->rise = 0; k->gate = gate_near(w->track, k->body.pos); k->top = w->kinds[k->index]->top;
+}
+static void finish(const MotorWorld* w, Race* r, Kart* k) {     /* whoever is first ends it for all */
+    if (r->over) return;
+    r->over = 1; r->winner = k->index; for (int i = 0; i < r->count; i++) retire(w, &r->kart[i]);
+}
+
+/* What befalls a kart that its driver cannot help. */
+static int helpless(const MotorWorld* w, Race* r, Kart* k) {
+    if (k->does == DOES_DRIVE) return 0;
+    if (k->does == DOES_FALL) fall(w, r, k); else if (k->does == DOES_SINK) sink(w, r, k); else slide(w, r, k);
+    if (k->does == DOES_DRIVE && k->retires) retire(w, k);
+    return 1;
+}
+static void drive_on(const MotorWorld* w, Race* r, Kart* k) {
+    move(w, r, k, k->turn); motor_axes(&k->body);
+    V3 p = seen_at(w, r, k); place(w, k, p, 0.02f + k->body.ground);
+}
+
 void motor_drive(const MotorWorld* w, Race* r, Kart* k) {
-    k->looks_back = !is_hit(k) && held(r, k, PAD_LOOK_BACK);
-    if (k->does == DOES_FALL) { fall(w, r, k); return; }
-    if (k->does == DOES_SINK) { sink(w, r, k); return; }
+    k->was = k->body.pos; k->looks_back = !is_hit(k) && held(r, k, PAD_LOOK_BACK);
+    if (helpless(w, r, k)) return;
     int coasting = pedals(w, r, k); const MotorKind* d = w->kinds[k->index]; float stick = r->pad[k->index].steer;
     shake(d, k);
     k->turn = steer(w, r, k, coasting, stick);
     wheels_and_body(w, r, k, stick);
-    ram(w, r, k);
-    k->part_next = part_at(w->track, k->body.pos, k->part);
-    if (k->part_next < 0) { again(w, r, k); k->part_next = most(part_at(w->track, k->body.pos, k->part), 0); }
-    roll_on(w, r, k, k->turn);
-    stand(w, r, k);
-    k->part = k->part_next;
-    motor_axes(&k->body);
-    V3 p = seen_at(w, r, k); place(w, k, p, 0.02f + k->body.ground);
+    ram(w, r, k, held(r, k, PAD_RAM_LEFT), held(r, k, PAD_RAM_RIGHT));
+    drive_on(w, r, k);
     laps(w, r, k);
+}
+
+/* ---- The computer's drivers ---- */
+/* At every gate the track may have something to tell them. */
+static void told(const MotorWorld* w, Race* r, Kart* k) {
+    const MotorTrack* t = w->track; if (r->over || k->told == k->gate) return;
+    k->told = k->gate; int way = k->way;
+    for (int i = 0; i < t->tells; i++) {
+        const MotorTell* s = &t->tell[i]; if (s->way != way || s->gate != k->gate || s->what == TELL_CAMERA) continue;
+        int me = s->a[0].i == -1 || s->a[0].i == k->kind;
+        if (s->what == TELL_OTHER_WAY) {
+            for (int tries = 0; tries < 10; tries++) { int n = (int)(dice(r) * 3 >> 16); if (n == k->way) continue; if (me && chance(r, s->a[1].f) && t->way[n]) k->way = n; break; }
+        } else if (s->what == TELL_WAY) { if (me && chance(r, s->a[1].f) && s->a[2].i >= 0 && s->a[2].i < MOTOR_WAYS && t->way[s->a[2].i]) k->way = s->a[2].i; }
+        else if (s->what == TELL_SLOW && me && chance(r, s->a[1].f)) {
+            float less = least(s->a[2].f * 0.01f, 1); if (less > 0) { k->slow_to = 1 - less; k->slow_until = r->tick + (uint32_t)(int)(s->a[3].f + about(r, s->a[4].f)); }
+        }
+    }
+}
+
+/* How fast it may go: nearer the best player than so many gates it goes at its own pace, otherwise it hurries or waits. */
+static void keep_near(const MotorWorld* w, Race* r, Kart* k) {
+    const MotorRules* u = w->rules; const MotorKind* d = w->kinds[k->index]; const Kart* o = 0;
+    for (int i = 0; i < r->count && !o; i++) if (r->kart[r->order[i]].here) o = &r->kart[r->order[i]];
+    if (!o) return;
+    if (r->over) { k->top = d->top; return; }
+    if (k->boosting) { k->top = 1 + k->boost_more * (1 - (k->kind == 6 ? r->mean_top : d->top)); return; }
+    if (k->dip != 0) k->dip = least(k->dip + d->dip_step, 0);
+    MotorChase c = u->chase[r->level]; if (k->here) c = (MotorChase){ 1, 1, 1, 0.07f, 0 };
+    float to = d->top * c.top;
+    if (o == k) {
+        const MotorRev* up = w->rev_up; while (k->rev > up->to) up++;
+        k->rev = least(k->rev + up->step, u->rev_top); if (k->rev > u->loud_from) k->loud = most(k->loud - u->loud_down, u->loud_least);
+    } else {
+        int gates = w->track->gates, me = k->gate + gates * k->lap, best = o->gate + gates * o->lap; if (k->slot >= -3 && k->slot < 4) me += k->slot;
+        if (best >= me + c.ahead) to *= 1 + c.step * (float)(best + 1 - (me + c.ahead)); else if (me - c.behind >= best) to *= 1 + c.step * (float)(best - 1 - (me + c.behind));
+    }
+    to = most(least(to, 1.6f * d->top), 0.75f * d->top);
+    k->top = k->top <= to ? 0.01f + k->top : k->top - 0.01f;
+}
+
+void motor_think(const MotorWorld* w, Race* r, Kart* k) {
+    const MotorTrack* t = w->track; const MotorRules* u = w->rules; const MotorKind* d = w->kinds[k->index];
+    if (!k->slot) { if (r->slot_next >= 4 || r->slot_next < -3) r->slot_next = -3; k->slot = r->slot_next++; }
+    if (r->tick - r->start < 2 && chance(r, 100)) { k->fixed_turn = 0.0001f; k->fixed_until = r->tick + (uint32_t)(int)(90 + about(r, 80)); }
+    k->was = k->body.pos; int gate = k->gate; const MotorGate* gates = t->way[k->way];      /* a way that it is told to take now counts from the next step on */
+    laps(w, r, k); told(w, r, k);
+    if (gate != k->gate) k->aims_ahead = 0;
+    V3 to = gates[k->aims_ahead ? (k->gate + 1) % t->gates : k->gate].on, p = k->body.pos;
+    if (helpless(w, r, k)) return;
+    const MotorRev* off = w->rev_down; while (k->rev < off->to) off++;
+    k->speed += (k->speed > 0.6f ? most(least(1 + k->wall_share, 1), -1) : 1) * d->gain;
+    if (r->tick >= k->slow_until) keep_near(w, r, k);
+    else if (k->top > d->top * k->slow_to) { k->top -= d->coast; k->rev = most(k->rev - off->step, u->rev_idle); k->loud = least(k->loud + u->loud_up, 1); }
+    k->speed = least(most(k->speed, d->top_back), k->top);
+    shake(d, k);
+    V3 v = { to.x - p.x, to.y - p.y, to.z - p.z }; float f = 1 / sqrtf(v.y * v.y + v.x * v.x + v.z * v.z), turn = motor_atan(v.x * f, v.z * f) - k->heading;
+    if (turn > PI) turn -= TURN;
+    if (turn < -PI) turn += TURN;
+    if (r->tick < k->fixed_until) turn = k->fixed_turn * u->aim_most; else turn = most(least(turn, u->aim_most), -u->aim_most);
+    if (!k->here && k->swerves < k->swerve_most) { k->swerves++; turn = (k->swerves + (k->swerve_each >> 1)) % (k->swerve_each * 2) >= k->swerve_each ? 2 * -u->aim_most : 2 * u->aim_most; }
+    k->heading += turn;
+    int way = turn > 0.001f ? 1 : turn < -0.001f ? -1 : 0;
+    k->turned = toward(k->turned, way * d->turn_most, 1.4f * d->turn_step); k->hands = toward(k->hands, (float)-way, u->hands_step);
+    wheels_and_body(w, r, k, -(2.8f * k->roll));
+    k->turn = steer(w, r, k, 0, 0);
+    ram(w, r, k, gate == 1, gate == 2);     /* the original asks for the gate where it means the side, so they lunge there and nowhere else */
+    drive_on(w, r, k);
+}
+
+/* ---- Waiting at the line ---- */
+static void wait_there(const MotorWorld* w, Race* r, Kart* k) {
+    const MotorRules* u = w->rules; const MotorKind* d = w->kinds[k->index]; const MotorRev *up = w->rev_up, *off = w->rev_down;
+    k->was = k->body.pos; while (k->rev > up->to) up++;
+    while (k->rev < off->to) off++;
+    if (held(r, k, PAD_BRAKE)) {
+        k->speed += d->brake; k->rev = k->speed < 0 ? least(k->rev + up->step, u->rev_back) : most(k->rev - off->step, u->rev_idle);
+    } else if (held(r, k, PAD_GAS)) { k->speed += d->gain; k->rev = least(k->rev + up->step, u->rev_top); }
+    else { if (k->speed < -0.05f) k->speed += d->brake; else if (k->speed <= 0.05f) k->speed = 0; else k->speed -= d->gain; k->rev = most(k->rev - off->step, u->rev_idle); }
+    k->speed = least(most(k->speed, d->top_back), k->top);
+    float revs = k->speed; shake(d, k); k->speed = 0; place(w, k, k->body.pos, 0.02f + k->body.pos.y); k->speed = revs;
+}
+void motor_go(const MotorWorld* w, Race* r) {
+    r->going = 1; r->start = r->tick;
+    for (int i = 0; i < r->count; i++) {
+        Kart* k = &r->kart[i]; k->speed = 0; k->ram_until = r->tick + (uint32_t)(int)w->kinds[i]->ram_time; k->ramming = 1; k->push = k->push_side = 0; k->loud = 1; k->top = w->kinds[i]->top; say(r, k, SAY_GO, 1);
+    }
+}
+
+/* ---- Among each other ---- */
+static V3 along(const float* a, V3 p, float by) { return (V3){ p.x + a[0] * by, p.y + a[1] * by, p.z + a[2] * by }; }
+static float dot3(const float* a, V3 b) { return a[1] * b.y + a[0] * b.x + a[2] * b.z; }
+/* Four planes that look inward, as those of a face. */
+static void box_of(const MotorKind* d, const MotorBody* c, MotorPlane* side) {
+    const float* way[4] = { c->ahead, c->ahead, c->right, c->right }, far[4] = { d->back, d->front, d->half_width, d->half_width };
+    for (int i = 0; i < 4; i++) { float s = i & 1 ? -1.0f : 1.0f, n[3] = { way[i][0] * s, way[i][1] * s, way[i][2] * s }; side[i].n = (V3){ n[0], n[1], n[2] }; side[i].d = dot3(n, along(n, c->pos, -far[i])); }
+}
+static int in_box(const MotorPlane* side, V3 p) { for (int i = 0; i < 4; i++) if (side_of(side[i], p) < side[i].d) return 0; return 1; }
+
+/* Who leads: by gates, and between two gates by how near the next one is. */
+static void ranks(const MotorWorld* w, Race* r) {
+    const MotorTrack* t = w->track; int gates[MOTOR_KARTS]; float far[MOTOR_KARTS]; if (!t->laps) return;
+    for (int i = 0; i < r->count; i++) {
+        Kart* k = &r->kart[i]; r->order[i] = i;
+        if (k->lap < 0) { gates[i] = 0; far[i] = 100000 + k->to_gate; continue; }
+        int g = k->gate ? k->gate : k->gate_most; k->to_gate = dist2(k->safe, t->gate[g].on); gates[i] = g + t->gates * k->lap; far[i] = k->to_gate;
+    }
+    for (int i = 1; i < r->count; i++) for (int j = i; j > 0; j--) {
+        int a = r->order[j - 1], b = r->order[j]; if (gates[b] < gates[a] || gates[b] == gates[a] && !(far[b] <= far[a])) break;
+        r->order[j - 1] = b; r->order[j] = a;
+    }
+}
+
+/* How a wall beside a kart pushes the camera and holds the computer's drivers back. */
+static void beside_wall(const MotorWorld* w, Kart* k) {
+    const MotorRules* u = w->rules; MotorFaces f = w->track->walls[k->part][k->wall_list]; if (k->no_wall || !f.at) return;
+    const MotorPlane* wall = &f.at[k->wall_at].plane; float far = -reach_to(&f.at[k->wall_at], k->car.pos), share = 1 - far / u->near; int left = k->turn < 0;
+    if (dot3(k->car.right, wall->n) < 0 ? left : !left) { k->look_side = (left ? u->look_aside : -u->look_aside) * share; if (far < u->near) k->wall_share = -share; } else k->wall_share = share;
+}
+
+/* The lunge of one kart has caught another. Returns whether it is the first with this lunge. */
+static int push_away(const MotorWorld* w, Race* r, Kart* k, Kart* o, V3 way, float ahead, float side) {
+    const MotorRules* u = w->rules; int first = k->ram_hit_until < r->tick; const float *a = k->car.right;
+    k->spins_left = o->spins_left = k->ram < 0; k->rammed = 1; k->ram_going_out = 0;
+    if (first) k->ram_hit_until = r->tick + (uint32_t)(int)u->ram_holds + 1;
+    o->boosting = 0; eye_settle(w, r, o);
+    o->does = DOES_SLIDE; o->pushed = 1; o->spin_until = r->tick + (uint32_t)(int)u->pushed_time; o->slide_free = r->tick + (uint32_t)(int)u->pushed_free; o->held_until = k->ram_hit_until; o->held_by = k->index;
+    o->tilting = 1; o->tilts = 0; float s = side <= 0 ? -1.0f : 1.0f;
+    if (ahead > 0.75f) o->held_off = (V3){ 0.75f * way.x, 0.75f * way.y, 0.75f * way.z };
+    else if (ahead > 0.5f) o->held_off = (V3){ (way.x + a[0] * s) * 0.5f, (way.y + a[1] * s) * 0.5f, (way.z + a[2] * s) * 0.5f };
+    else o->held_off = (V3){ a[0] * 0.75f * s, a[1] * 0.75f * s, a[2] * 0.75f * s };
+    say(r, o, SAY_PUSHED, side < 0 ? 1 : 0); return first;
+}
+
+/* One kart against another: they part, and trade some of their speed. */
+static void bump(const MotorWorld* w, Race* r, Kart* k, Kart* o, const V3* corner, const MotorPlane* box) {
+    const MotorRules* u = w->rules; const MotorKind *d = w->kinds[k->index], *e = w->kinds[o->index]; float near = dist2(k->was, o->was);
+    if (!(near <= u->near) || k->speed == 0 && o->speed == 0 || o->shielded || o->does) return;
+    V3 a = k->car.pos, b = o->car.pos, way = { b.x - a.x, b.y - a.y, b.z - a.z }; float f = 1 / sqrtf(way.y * way.y + way.x * way.x + way.z * way.z);
+    way = (V3){ way.x * f, way.y * f, way.z * f };
+    float ahead = dot3(k->car.ahead, way), side = k->car.right[2] * way.z + k->car.right[0] * way.x, depth, more = (k->speed - o->speed) * 0.5f; int c = 0, beside;
+    if (ahead < 0) return;
+    while (c < 4 && !in_box(box, corner[c])) c++;
+    if (c == 4) { if (!(near <= d->ram_near) || !(ahead <= 0.7f)) return; depth = 0; beside = 1; }
+    else {
+        depth = FLT_MAX;                /* how far that corner has got in, back along the line between the two */
+        for (int i = 0; i < 4; i++) {
+            float v = side_of(box[i], (V3){ -way.x, -way.y, -way.z }); if (v == 0) continue;
+            float out = (box[i].d - side_of(box[i], corner[c])) / v; if (!(out < 0) && out < depth) depth = out;
+        }
+        if (side < 0) depth = -depth;
+        if (more < 0) { ahead = 0; more = least(more, -0.05f); } else more = most(more, 0.05f);
+        if (k->speed == 0 || o->speed == 0) ahead = 0;
+        beside = ahead < 0.4f;
+    }
+    float aside = 0, on = 0;
+    if (beside) {
+        if (!(near < u->knock_reach) && k->no_scrape_until < r->tick) k->no_scrape_until = r->tick;
+        aside = depth * 0.1f; if (r->said_count < 64) r->said[r->said_count++] = (MotorSaid){ (uint8_t)k->index, SAY_BESIDE, (uint8_t)(o->index | (side < 0 ? 0x80 : 0) | (more > 0.05f || more < -0.05f ? 0x40 : 0)), ahead };
+    } else if (ahead > 0.8f) {
+        k->push -= u->knock * (more * least(k->speed, d->top)); o->push += u->knock * (more * least(o->speed, e->top));
+    } else { aside = depth * 0.1f; on = more * (ahead * u->knock_ahead); if (on < 0.3f) aside = 0; }
+    k->push_side -= aside; k->push -= on;
+    int first = 0;
+    if (k->ramming && k->ram != 0 && r->tick >= o->spin_until && (k->ram > 0 ? !(side < 0) : side <= 0)) {
+        aside = k->ram > 0 ? e->rammed_side : -e->rammed_side; on = e->rammed_push; first = push_away(w, r, k, o, way, dot3(k->car.ahead, way), side);
+    }
+    o->push_side += aside; o->push += on;
+    if (!k->here && !o->here) return;
+    float idle = u->rev_idle, range = u->rev_top - idle;
+    if (first) {
+        shake_eye(r, o, 3, 3, 0.02f); shake_eye(r, k, 3, 3, 0.02f); say(r, k, SAY_RAM, 0); if (k->here) k->no_bump_until = r->tick + 55;
+        k->rev = least(k->rev, idle + 0.3f * range);
+    } else {
+        k->rev = least(k->rev, idle + 0.5f * range); if (k->no_scrape_until < r->tick) { say(r, k, SAY_KNOCK, k->push); k->no_scrape_until = r->tick + 50; }
+    }
+}
+
+void motor_meet(const MotorWorld* w, Race* r) {
+    MotorPlane box[MOTOR_KARTS][4];
+    for (int i = 0; i < r->count; i++) box_of(w->kinds[i], &r->kart[i].car, box[i]);
+    if (!r->over) ranks(w, r);
+    for (int i = 0; i < r->count; i++) {
+        Kart* k = &r->kart[i]; if (k->does || k->shielded) continue;
+        const MotorKind* d = w->kinds[i]; const MotorBody* c = &k->car; V3 front = along(c->ahead, c->pos, d->front), back = along(c->ahead, c->pos, -d->back);
+        V3 corner[4] = { along(c->right, front, d->half_width), along(c->right, front, -d->half_width), along(c->right, back, d->half_width), along(c->right, back, -d->half_width) };
+        beside_wall(w, k);
+        for (int j = 0; j < r->count; j++) if (j != i) bump(w, r, k, &r->kart[j], corner, box[j]);
+    }
 }
 
 /* ---- The camera ---- */
 static float wrap(float a) { if (a > PI) a -= TURN; if (a < -PI) a += TURN; return a; }
 static void eye_settle(const MotorWorld* w, Race* r, Kart* k) {
-    for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) { r->eye[i].seen_x = w->camera[3] + k->body.ang.x; r->eye[i].seen_y = w->camera[4] + k->body.ang.y; }
+    for (int i = 0; i < r->views; i++) if (r->eye[i].kart == k->index) { if (!k->levels_camera) r->eye[i].seen_x = w->camera[3] + k->body.ang.x; r->eye[i].seen_y = w->camera[4] + k->body.ang.y; }
 }
 void motor_look(const MotorWorld* w, Race* r, MotorEye* e) {
     const float* c = w->camera; Kart* k = &r->kart[e->kart]; const MotorBody* b = &k->body; float x = wrap(c[3]), y = c[4] + b->ang.y, lean = wrap(k->car.ang.x);
@@ -685,13 +965,18 @@ void motor_look(const MotorWorld* w, Race* r, MotorEye* e) {
 /* ---- The race ---- */
 void motor_place(const MotorWorld* w, Race* r, int i, V3 at, float heading) {
     Kart* k = &r->kart[i]; memset(k, 0, sizeof *k); const MotorKind* d = w->kinds[i];
-    k->index = i; k->body.pos = k->safe = at; k->body.ang.y = k->heading = heading; k->body.ground = at.y; k->body.size = k->driver.size = k->car.size = (V3){ 1, 1, 1 };
+    k->index = i; k->was = k->body.pos = k->safe = at; k->body.ang.y = k->heading = heading; k->body.ground = at.y; k->body.size = k->driver.size = k->car.size = (V3){ 1, 1, 1 };
     k->part = k->part_next = part_at(w->track, at, -1); if (k->part < 0) k->part = k->part_next = 0;
-    k->fall = -1; k->held_by = k->ram_at = k->looks_at = -1; k->lap = -1; k->gate = -1; k->held_down = 1; k->top = d->top; k->rev = w->rules->rev_idle; k->loud = 1; k->place = i;
+    k->fall = -1; k->held_by = k->ram_at = k->looks_at = -1; k->told = -1; k->road_list = 3; k->held_down = 1; k->top = d->top; k->rev = w->rules->rev_idle; k->loud = 1; k->place = i;
     motor_axes(&k->body); place(w, k, at, 0.02f + at.y);
 }
 void motor_step(const MotorWorld* w, Race* r) {
     r->tick++; r->said_count = 0;
-    for (int i = 0; i < r->count; i++) motor_drive(w, r, &r->kart[i]);
+    for (int i = 0; i < r->count; i++) { Kart* k = &r->kart[i]; if (!r->going) wait_there(w, r, k); else if (k->here) motor_drive(w, r, k); else motor_think(w, r, k); }
+    for (int i = 0; i < r->count; i++) motor_after(w, r, &r->kart[i]);
+    if (r->going) {
+        motor_meet(w, r);
+        if (!r->over && ++r->place_wait >= 6) { r->place_wait = 0; for (int i = 0; i < r->count; i++) { Kart* k = &r->kart[r->order[i]]; if (i < k->place) say(r, k, SAY_PLACE, (float)i); k->place = i; } }
+    }
     for (int i = 0; i < r->views; i++) motor_look(w, r, &r->eye[i]);
 }
