@@ -474,6 +474,16 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 - **Two players** stand side by side. The second one joins at character select, as in arcade mode.
 - `might_begin()` or `sight_begin()` and the select screen are all it takes to start one, so that they can be opened from other places later.
 
+### Motor Kombat
+
+*Armageddon*'s kart racing, as a mode of its own. It appears in the main menu once `tools/armageddon.py` has read it from that disc.
+
+- **The race** is written anew in C from what the original does (`src/motor.c`, `motorarms.c` and `motorland.c`). Whole races were compared with the original's own code, step by step, and gave the same numbers.
+- **All of a race is in one block without pointers** (`Race` in `src/motor.h`), with room for eight karts and four views. So it can be copied and taken back, which playing online would need.
+- **What is seen and heard** only listens to the race (`motorhud.c`, `motorfx.c`, `motorsound.c`, `motordriver.c`, `motorthings.c`), and never changes it.
+- **Split screen:** two halves one above the other, as in the original. For three and four there are quarters, from tables that are on the disc though its menus never offer them. The third and the fourth join with Start where one picks a driver.
+- **One change to the original:** its list at the end could put somebody else first after a close finish. Here the winner always leads it.
+
 ### Motor Kombat's screens
 
 The window where one picks the track, and what is shown while it is read, are Armageddon's screens in this game's look:
