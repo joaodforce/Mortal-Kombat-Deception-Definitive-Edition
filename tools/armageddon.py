@@ -148,6 +148,7 @@ def effects(x):                                     # a file of effects, sparks 
 SOUND_LIST, SOUND_GROUPS, SOUND_BANKS = 0x5C0D20, 0x5E2940, 0x59BC30
 SHARED_SOUNDS = [(0xF9, 0x2417, 0x2450), (0xFA, 0x2451, 0x2475), (0xFC, 0x240D, 0x2416), (0xFD, 0x238B, 0x240C), (8, 0x17, 0x17), (8, 0xAB, 0xAB), (0, 0x2510, 0x2510)]     # the race's, the engines, the drivers' voices, the announcer, the koins
 TRACK_SOUNDS = {'volcano': (0xFF, 0x2482, 0x248D), 'desert': (0x100, 0x249B, 0x24A0), 'jungle': (0x101, 0x248E, 0x249A), 'linkuei': (0xFE, 0x2476, 0x2481), 'motortown': (0x102, 0x24A1, 0x24A4)}
+WAIT_SCREENS = 205, 215, 210, 200, 225       # in the menu's order of the tracks
 MENU_SOUNDS, MENU_ASKS, MENU_NAMES, SCREEN_SOUNDS = (0x2533, 0x253D), (1, 7, 9, 0x48, 0x49, 0x4C, 0x4D), (0x23, 0x25, 0x36, 0x27, 0x35, 0x3D, 0x44, 0x50, 0x55, 0x61), 0x5CB090      # the select screen's, those it asks for by a number of its own, the drivers as they are announced there, and which number of a screen's sound is which
 class Sounds:
     def __init__(self, iso):
@@ -277,13 +278,14 @@ def main():
     # the screens where one picks a track and a driver: the English ones of five languages
     def screens(n): here, _ = names['screen_engine.ssf']; _, at, size, _ = struct.unpack_from('<4I', iso.read(here, 28 + 16 * (n + 1)), 28 + 16 * n); return members(iso.read(here + at, size))
     frame = [x for x in screens(5)[1] if x[1].startswith(('FRAME', 'POP_DRAGON', '8X8'))]       # what all its screens share
+    def ours(x, drop=0): first, = struct.unpack_from('<I', x, 8); return x[:4] + struct.pack('<I', 0x20001) + x[8:first] + (bytes(4) if drop else x[first:first + 4]) + x[first + 4:]     # the number: ours, as both games say 0x20000
     number, items = screens(25)
-    for i, (kind, name, x) in enumerate(items):         # of its two screens the game shows one, for one or two drivers; the other is from an earlier version
-        if name == 'SCREEN': first, = struct.unpack_from('<I', x, 8); items[i] = (kind, name, x[:4] + struct.pack('<I', 0x20001) + x[8:first] + bytes(4) + x[first + 4:])      # the number: ours, as both games say 0x20000
+    items = [(kind, name, ours(x, 1) if name == 'SCREEN' else x) for kind, name, x in items]      # of its two screens the game shows one, for one or two drivers; the other is from an earlier version
+    waits = [(n, [(kind, name, ours(x) if name == 'SCREEN' else x) for kind, name, x in m]) for n, m in (screens(i) for i in WAIT_SCREENS)]        # and what is shown while a track is read
     shown_by = struct.unpack_from('<80I', sounds[0].elf, sounds[0].place(SCREEN_SOUNDS))
     called = sounds[0].write('motor_menu', list(dict.fromkeys([1 << 16 | i for i in range(*MENU_SOUNDS)] + [shown_by[i] for i in MENU_ASKS] + [8 << 16 | i for i in MENU_NAMES])), 0)
     heard = [(6, 'MOTOR_SOUNDS', b''.join(called)), (6, 'SCREEN_SOUNDS', words(shown_by))]
-    write('motor_screens.ssf', (1, section(number, art(items + frame) + heard, 256)))
+    write('motor_screens.ssf', (1, section(number, art(items + frame) + heard, 256)), *((1, section(n, art(m), 256)) for n, m in waits))
     write('motor.ssf', (1, section(1, rules, 256)), (3, section(number, clips, 16)), (1, shown), (1, things), *sections)
     print('Armageddon: Motor Kombat is in')
 

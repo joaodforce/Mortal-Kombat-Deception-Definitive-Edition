@@ -2,7 +2,9 @@
    tools/armageddon.py), shown by the game's screens as the menus are. What it asks for, what it does and when it is done is told here,
    as the original's code tells it (0x52AB30 to 0x52C3C0 in its program). */
 #include "mwScreenEngine/GameVariables.h"
+#include "mwScreenEngine/Screen.h"
 #include "mwScreenEngine/ScreenAction.h"
+#include "mwScreenEngine/ScreenAnimScene.h"
 #include "mwScreenEngine/ScreenControl.h"
 #include "mwScreenEngine/ScreenMgr.h"
 #include "mwScreenEngine/ScreenObject.h"
@@ -14,9 +16,12 @@ extern "C" {
 #include "runtime/mk_proc.h"
 #include "runtime/mk_pdata.h"
 #include "runtime/asset.h"
+#include "runtime/section.h"
+
 #include "platform/main_jump.h"
 #include "game/game_info.h"
 #include "game/plyr.h"
+#include "game/settings.h"
 #include "files.h"
 #include "motormenu.h"
 extern int target_game_mode;
@@ -24,27 +29,33 @@ void load_screen(const char* name, int slot, MkHdr* share, int unload), snd_stop
 void turn_camera_on(void), turn_controllers_on(void), turn_controllers_off(void), push_game_state(int), fade_to_black(int, int), fade_from_black(int, int);
 void motorsound_menu(const void* rows, int bytes), motorsound_say(int id);
 float p_main_menu(void), p_motor_mode(void);
+unsigned short randu0(unsigned short max);
 char* getenv(const char*);
 }
 #include <stdio.h>
 #include <string.h>
 extern ScreenMgr screen_manager;
 
-enum { DRIVERS = 10, TRACKS_HERE = 5, PLAYERS = 2, PICTURES = 8, SLOT = 0x90046 };
+enum { DRIVERS = 10, TRACKS_HERE = 5, PLAYERS = 2, PICTURES = 8, SLOT = 0x90046, KARTS = 0x90047, BAR = 960 };      /* the last: how long the movement of the bar is that fills up */
 enum { GONE = 0, PICKS = 1, READY = 2 };                       /* a player's state here */
 enum { IDLE = 0x18, ALL_READY = 2, BACK = 4 };                  /* what the screens' own words for a mode say */
 enum { S_READY = 0x12534, S_UNREADY = 0x12536, S_STARTS = 0x12539, S_OPENS = 0x1253B };
 
 /* ---- the file, as the game's own table of files has it ---- */
-static MkFileInfo file = {"motor_screens.ssf", 0, 0}, screens = {"scr_kart.sec", 0, MK_FILE_TYPE_SECTION};
-static MkFileEntry table[3];
+enum { SCREENS = 6 };          /* the select screen, and what is shown while each track is read */
+static MkFileInfo file = {"motor_screens.ssf", 0, 0}, screens[SCREENS] = {{"scr_kart.sec", 0, MK_FILE_TYPE_SECTION}, {"scr_kartice.sec", 0, MK_FILE_TYPE_SECTION}, {"scr_kartlava.sec", 0, MK_FILE_TYPE_SECTION},
+    {"scr_kartjungle.sec", 0, MK_FILE_TYPE_SECTION}, {"scr_kartdsrt.sec", 0, MK_FILE_TYPE_SECTION}, {"scr_karttown.sec", 0, MK_FILE_TYPE_SECTION}};
+static const char* const waits[SCREENS - 1] = {"common/kartice/kart_icetrack", "common/kartlava/kart_lavatrk", "common/kartjungle/kart_jungletrk", "common/kartdsrt/kart_deserttrk", "common/karttown/kart_towntrk"};
+static MkFileEntry table[SCREENS + 2];
 extern "C" MkFileInfo* motor_screen_set(const char* name) {
-    unsigned int head[7 + 4];
-    const DiscFile* f = strcmp(name, screens.name) ? 0 : disc_file(file.name);
-    if (f == 0 || !disc_read(f, head, 0, sizeof head) || head[4] != 1) return 0;
-    table[0].info = &file; table[1].info = &screens; table[1].offset = head[8]; table[1].size = head[9];
+    unsigned int head[7 + 4 * SCREENS]; int which = 0;
+    while (which < SCREENS && strcmp(name, screens[which].name)) which++;
+    const DiscFile* f = which == SCREENS ? 0 : disc_file(file.name);
+    if (f == 0 || !disc_read(f, head, 0, sizeof head) || head[4] != SCREENS) return 0;
+    table[0].info = &file;
+    for (int i = 0; i < SCREENS; i++) { table[i + 1].info = &screens[i]; table[i + 1].offset = head[8 + 4 * i]; table[i + 1].size = head[9 + 4 * i]; }
     load_ssf(table);
-    return &screens;
+    return &screens[which];
 }
 
 /* ---- the drivers and the tracks, in the original's order ---- */
@@ -61,7 +72,7 @@ static const char* const pictures[DRIVERS][PICTURES] = {
     {"DRIVER_MILEENA", "CAR_MILEENA", "WHEEL_MILEENA_1", "WHEEL_MILEENA_2", "WHEEL_MILEENA_3", "WHEEL_MILEENA_1", "WHEEL_MILEENA_2", "WHEEL_MILEENA_3"},
     {"DRIVER_RAIDEN", "CAR_RAIDEN"},
     {"DRIVER_SCORPION", "CAR_SCORPION", "WHEEL_SCORP_1", "WHEEL_SCORP_2", "WHEEL_SCORP_3", "WHEEL_SCORP_1", "WHEEL_SCORP_2", "WHEEL_SCORP_3"},
-    {"DRIVER_SUBZERO", "CAR_SUBZERO"}};
+    {"DRIVER_SUBZERO", "CAR_SUBZERO", 0, 0, 0, "WHEEL_SUBZERO_1", "WHEEL_SUBZERO_2", "WHEEL_SUBZERO_3"}};
 static const char* const track_names[TRACKS_HERE] = {"Lin Kuei Raceway", "Outworld Refinery", "Botan Jungle", "The Lost Pyramid", "Bo' Rai Cho's Brewery"};
 static const char* const track_pictures[TRACKS_HERE] = {"ICON_ICETRACK", "ICON_LAVATRACK", "ICON_JUNGLETRACK", "ICON_DESERTTRACK", "ICON_TRACK5TRACK"};
 
@@ -69,6 +80,8 @@ static struct {
     int track, driver[PLAYERS], next;                           /* next: the one a player who joins gets */
     unsigned int taken;
     const unsigned int* sound;                                  /* the screen's own numbers for its sounds */
+    int by[2];                                                  /* who drive by meanwhile */
+    int read;                                                   /* how much of the track, of a hundred */
     int says[PLAYERS], told, wait, called;                      /* drivers still to be called, how many were, for how long none other is, and whose name comes after his engine */
 } m;
 
@@ -92,7 +105,7 @@ static void call_drivers(void) {
 /* ---- what the screen asks and does ---- */
 class MotorVariables : public GameVariables {
 public:
-    enum { NAME = 0x10E50, DRIVER = 0x10E54, TRACK = 0x10E58, TRACK_NAME = 0xBB84 };
+    enum { DRIVES_BY = 0x10DEC, READ = 0x10DEE, NAME = 0x10E50, DRIVER = 0x10E54, TRACK = 0x10E58, TRACK_NAME = 0xBB84 };
     const bool acts;                /* there is one for each range of numbers, and an action is for one of them */
     MotorVariables(int first, int last, bool does) : acts(does) { SetOptionRange(first, last); SetCollectionRange(first, last); }
     void Init() {}
@@ -102,6 +115,7 @@ public:
         if (!acts || with == 0) return 0;
         int who = action->m_flags - 1;
         switch (action->m_arg) {
+        case 1: if (ScreenAnimScene* bar = action->m_object->m_screen->GetAnimScene(with->GetInt(0))) bar->SnapToTime(GetInt(with->GetInt(1)) * BAR / 100); break;     /* a movement stands where a number says */
         case 0x40E: step(with); break;
         case 0x417: { unsigned int n = with->GetInt(0); if (m.sound && n < 80) motorsound_say(m.sound[n]); break; }
         case 0xBBFB: if (who >= 0 && who < PLAYERS && state(who) == READY) action->m_object->ProcessSubActions(action, 0); break;
@@ -115,7 +129,7 @@ public:
         }
         return 0;
     }
-    int GetInt(int id) { return id == TRACK ? m.track : id >= NAME && id < NAME + PLAYERS ? m.driver[id - NAME] : id >= DRIVER && id < DRIVER + PLAYERS ? m.driver[id - DRIVER] : 0; }
+    int GetInt(int id) { return id == READ ? m.read : id == TRACK ? m.track : id >= NAME && id < NAME + PLAYERS ? m.driver[id - NAME] : id >= DRIVER && id < DRIVER + PLAYERS ? m.driver[id - DRIVER] : 0; }
     void SetInt(int id, int value) {
         if (id == TRACK) m.track = around(value, TRACKS_HERE);
         if (id >= DRIVER && id < DRIVER + PLAYERS) m.driver[id - DRIVER] = around(value, DRIVERS);
@@ -133,6 +147,7 @@ public:
     int GetNumStrings(int) { return 0; }
     int GetTextureCollection(int id, GMTextureInfo_t* to, unsigned int& across) {
         if (id == TRACK) { put(to, track_pictures, TRACKS_HERE); across = 1; return TRACKS_HERE; }
+        if (id == DRIVES_BY || id == DRIVES_BY + 1) { put(to, pictures[m.by[id - DRIVES_BY]], PICTURES, KARTS); across = PICTURES; return 1; }
         if (id < DRIVER || id >= DRIVER + PLAYERS) return 0;
         const char* round[DRIVERS + 2][PICTURES];
         for (int i = 0; i < DRIVERS + 2; i++) memcpy(round[i], pictures[(i + DRIVERS - 1) % DRIVERS], sizeof round[i]);
@@ -147,17 +162,31 @@ private:
         if (with->GetCount() != 2 || sum == 0 || sum[0] != 'A' || sum[1] != 'A' || (sum[2] != 0x81 && sum[2] != 0x82) || sum[3] != 0xC0) return;
         int p = with->GetInt(1) - DRIVER; if (mine(p)) m.driver[p] = around(m.driver[p] + (sum[2] == 0x81 ? sum[4] : -sum[4]), DRIVERS);
     }
-    static void put(GMTextureInfo_t* to, const char* const* names, int n) {
+    static void put(GMTextureInfo_t* to, const char* const* names, int n, int from = SLOT) {
         size_t size = sizeof(GVTextureCollection) + 2 * n * sizeof(void*);
         GVTextureCollection* c = (GVTextureCollection*)ScreenUtil::Malloc(size, 0, (char*)"motor pictures"); memset((void*)c, 0, size);
         c->colors = (RwTexture**)(c + 1); c->alphas = c->colors + n; c->count = n;
-        for (int i = 0; i < n; i++) if (names[i]) c->colors[i] = load_named_tga_from_slot(SLOT, names[i]);
+        for (int i = 0; i < n; i++) if (names[i]) c->colors[i] = load_named_tga_from_slot(from, names[i]);
         to->data = c; to->ready = 1;
     }
 };
 static MotorVariables variables(0x10D88, 0x1116F, true), more(0xBB80, 0xBC5A, false);
 
 static void rest(void) { _mkproc_sleep_ticks = 1; aproc->vtbl->sleep(); }
+
+/* The picture for the track that was picked, for as long as it takes to see: the track itself is there in a moment. */
+static void wait_for_track(void) {
+    enum { LASTS = 120 };
+    if (game_settings.extras & EXTRA_SKIP_LOADING) return;
+    m.read = 0; m.by[0] = randu0(DRIVERS); m.by[1] = around(m.by[0] + 1 + randu0(DRIVERS - 1), DRIVERS);
+    load_art_section(KARTS, &screens[0]);                       /* the drivers' pictures are with the select screen's */
+    load_screen(waits[m.track], SLOT, 0, 1);
+    fade_from_black(8, 0);
+    for (int i = 0; i < LASTS; i++) { m.read = i * 100 / (LASTS - 10); if (m.read > 100) m.read = 100; rest(); }
+    fade_to_black(8, 1);
+    screen_manager.Dispose(0);
+    unload_section_slot(KARTS);
+}
 
 extern "C" float p_motor_select(void) {
     GameVariableDispatcher* all = ScreenControl::m_pGameVariables;
@@ -192,6 +221,7 @@ extern "C" float p_motor_select(void) {
     fade_to_black(8, 1);
     screen_manager.Dispose(0);
     snd_stop_all();
+    wait_for_track();
     gamelogic_jump(6, p_motor_mode);
     return -1;
 }
