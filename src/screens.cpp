@@ -30,9 +30,18 @@ typedef unsigned int Off;       /* an offset from the start of its screen; 0 is 
 
 static SEObject_t* motor_asks;       /* the window with the tracks */
 extern "C" int motor_asks_track(void) { return motor_asks && motor_asks->liveObject && motor_asks->liveObject->IsVisible(); }
+static struct { SEPoly_t* picture; const char* name; } motor_dressed[24];      /* what comes from the select screen's own section */
+static int motor_dresses;
 static SEText_t* motor_text[3];
 static const char* const motor_fonts[3] = {"minionCond_14", "minionCond_18", "MadeInChina_22"};
 extern "C" PfxFontSlot* motor_font(int which) { SEText_t* t = motor_text[which]; return t && t->liveObject ? t->liveObject->font : 0; }
+
+extern "C" int screen_width;
+extern "C" float motor_band_scale(void) { return screen_width > 640 ? screen_width / 704.0f : 1; }       /* as LOADING_SCALE in game.c */
+extern "C" RwTexture* load_named_tga_from_slot(int slot, const char* name);
+extern "C" void motor_dress(int slot) {      /* once the select screen's pictures are there */
+    for (int i = 0; i < motor_dresses; i++) if (ScreenPoly* p = motor_dressed[i].picture->liveObject) if (RwTexture* t = load_named_tga_from_slot(slot, motor_dressed[i].name)) p->SetTexture(t);
+}
 
 namespace {
 
@@ -128,17 +137,108 @@ public:
         if (o->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)o; if (t->string1) for (int i = 0; i < 3; i++) if (motor_text[i] == 0 && !strcasecmp(t->string1, motor_fonts[i])) motor_text[i] = t; }
         if (o->typeTag == kScreenTagOBJ || o->typeTag == kScreenTagGROP) for (int i = 0; o->children && i < o->children->count; i++) letters((SEObject_t*)o->children->entries[i]);
     }
-    static void motor(SEObject_t* all) {
+    static SEObject_t* object(SEElements_t* in, int which) {
+        for (int i = 0; in && i < in->count; i++) if (((SEObject_t*)in->entries[i])->typeTag == kScreenTagOBJ && which-- == 0) return (SEObject_t*)in->entries[i];
+        return 0;
+    }
+    static SEElements_t* inside(SEObject_t* o) {        /* an object's pieces are in a group of it */
+        SEObject_t* g = o && o->children && o->children->count ? (SEObject_t*)o->children->entries[0] : 0;
+        return g && g->typeTag == kScreenTagGROP ? g->children : 0;
+    }
+    static void put(SEObject_t* o, float x, float y) { o->transform->translation.x = x; o->transform->translation.y = y; }
+    static void dress(SEPoly_t* p, const char* name, float l, float t, float r, float b, float u0, float u1, float v1) {
+        for (int i = 0; i < 4; i++) {
+            p->positions[i].x = i & 1 ? r : l; p->positions[i].y = i & 2 ? b : t;
+            p->uvs[i][0] = i & 1 ? u1 : u0; p->uvs[i][1] = i & 2 ? v1 : 0; memset(p->colors[i], 255, 4);
+        }
+        p->textureString = (char*)"8x8";
+        motor_dressed[motor_dresses].picture = p; motor_dressed[motor_dresses++].name = name;
+    }
+    /* The window with the tracks looks as the one with the arenas: its frame, its arrows and its places, from p_arena. What it does stays Armageddon's.
+       Its own pieces are used again, so that they light up and take clicks as before. */
+    static void motor_window(SEScreen_t* s, SEObject_t* o) {
+        enum { X = 25, Y = -61, FRAME = 0, TITLE = 1, PICKER = 2, SELECT = 3, GO_BACK = 4 };     /* where the arenas' window begins, seen from this one */
+        SEElements_t* all = inside(o);
+        SEObject_t *frame = object(all, FRAME), *title = object(all, TITLE), *picker = object(all, PICKER), *select = object(all, SELECT), *back = object(all, GO_BACK);
+        SEElements_t *pieces = inside(frame), *shows = inside(picker);
+        SEObject_t *right = object(shows, 0), *left = object(shows, 1), *name = object(shows, 2);
+        if (back == 0 || pieces == 0 || name == 0) return;
+        SEPoly_t* part[4]; int parts = 0;
+        for (int i = 0; i < pieces->count && parts < 4; i++) if (((SEPoly_t*)pieces->entries[i])->typeTag == kScreenTagPOLY) part[parts++] = (SEPoly_t*)pieces->entries[i];
+        if (parts < 4) return;
+        for (int i = 0; i < 4; i++) pieces->entries[i] = (SEBaseElement_t*)part[i];
+        pieces->count = 4;
+        put(frame, X, Y);
+        dress(part[0], "ARENAPIECE2", 396, 147, 652, 403, 0, 1, 1); dress(part[1], "ARENAPIECE2", 140, 147, 396, 403, 1, 0, 1);
+        dress(part[2], "ARENANAME_BKGD", 398.6f, 379, 526.6f, 443, 0, 1, 1); dress(part[3], "ARENANAME_BKGD", 270.6f, 379, 398.6f, 443, 1, 0, 1);
+        put(title, X + 287, Y + 177); if (SEText_t* t = (SEText_t*)inside(title)->entries[0]) { t->wrapW = 217; t->string0 = (char*)"SELECT_TRACK"; }
+        put(picker, X + 165, Y + 206);
+        SEPoly_t* track = (SEPoly_t*)shows->entries[0];
+        for (int i = 0; i < 4; i++) {        /* its picture has an empty edge on the right and below */
+            track->positions[i].x = i & 1 ? 358.6f : 102.6f; track->positions[i].y = i & 2 ? 128 : 0;
+            track->uvs[i][0] = i & 1 ? 381 / 512.0f : 0; track->uvs[i][1] = i & 2 ? 188 / 256.0f : 0;
+        }
+        put(name, 117.6f, 177); SEText_t* t = (SEText_t*)inside(name)->entries[0]; t->string1 = (char*)motor_fonts[1]; t->wrapW = 232; t->yOff = 56;
+        for (int i = 0; i < 2; i++) {
+            SEObject_t* a = i ? left : right; float x = i ? 115.6f : 345.6f, y = i ? 3 : 8;
+            a->transform->scale.x = i ? -1.7f : 1.7f; a->transform->scale.y = 2.5f; put(a, x, y);
+            dress((SEPoly_t*)inside(a)->entries[0], "ARROW", 13, 12, 53, 86, 0, 2.5f, 2.31f);
+            for (int n = 0; s->animScenes && n < s->animScenes->count; n++) {        /* what makes them appear says where, too */
+                ScreenAnimScene* m = &s->animScenes->scenes[n];
+                for (int k = 0; k < m->m_data->trackCount; k++) for (int q = 0; q < m->m_data->tracks[k].effects->count; q++) {
+                    ScreenAnimEffect* e = m->m_data->tracks[k].effects->effects[q];
+                    if ((SEObject_t*)m->m_elements->entries[e->m_elementIndex] != a) continue;
+                    for (unsigned int c = 0; c < e->m_tracks->count; c++) if (e->m_tracks->controls[c]->type == 0)
+                        for (unsigned int d = 0; d < e->m_tracks->controls[c]->m_keys->count; d++) { float* at = e->m_tracks->controls[c]->m_keys->keys[d]->samples; at[0] = x; at[1] = y; }
+                }
+            }
+        }
+        put(back, X + 246, Y + 340); put(select, X + 444, Y + 340);
+    }
+    /* What is shown while a track is read looks as before a fight: the band as high as the pictures there, between two lines, and
+       the game's own bar (motormenu.cpp draws those). Armageddon's bar and title go. */
+    static void motor_wait(SEObject_t* root, SEObject_t* all) {
+        for (int i = 0; all->children && i < all->children->count; i++) {
+            SEObject_t* o = (SEObject_t*)all->children->entries[i];
+            if (o->typeTag != kScreenTagOBJ || o->transform == 0) continue;
+            float x = o->transform->translation.x, y = o->transform->translation.y;
+            if (x == 107 && y == 28) o->children->count = 0;
+            if (x != 129 || y != 371 || inside(o) == 0 || inside(o)->count < 2) continue;
+            SEPoly_t* p = (SEPoly_t*)inside(o)->entries[1];         /* the pictures before a fight are dark where the bar is, and snow is not */
+            dress(p, 0, -400, -140, 900, -5, 0, 1, 1); motor_dresses--;
+            for (int k = 0; k < 4; k++) { p->colors[k][0] = p->colors[k][1] = p->colors[k][2] = 0; p->colors[k][3] = k & 2 ? 240 : 0; }
+            inside(o)->entries[0] = (SEBaseElement_t*)p; inside(o)->count = 1;
+        }
+        float scale = motor_band_scale(); if (root->transform == 0) return;
+        root->transform->scale.x = root->transform->scale.y = scale; put(root, 320 - 320 * scale, 240 - 237 * scale);
+    }
+#ifdef MKD_GAMECUBE
+    /* That disc has the letters under another name, and buttons of its own. */
+    static void gamecube(SEObject_t* o) {
+        if (o->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)o; if (t->string1 && !strcasecmp(t->string1, "minionCond_14")) t->string1 = (char*)"gc_minionCond_14"; }
+        if (o->typeTag == kScreenTagPOLY) {
+            static const char* const signs[][2] = {{"Ps2_x_btn", "GC_A_BTN"}, {"Ps2_triangle_btn", "GC_Y_BTN"}};
+            SEPoly_t* p = (SEPoly_t*)o;
+            for (auto& n : signs) if (p->textureString && !strcasecmp(p->textureString, n[0]) && motor_dresses < 24) { p->textureString = (char*)n[1]; motor_dressed[motor_dresses].picture = p; motor_dressed[motor_dresses++].name = n[1]; }
+        }
+        if (o->typeTag == kScreenTagOBJ || o->typeTag == kScreenTagGROP) for (int i = 0; o->children && i < o->children->count; i++) gamecube((SEObject_t*)o->children->entries[i]);
+    }
+#endif
+    static void motor(SEScreen_t* s, SEObject_t* all) {
         memset(motor_text, 0, sizeof motor_text); letters(all);
+        motor_dresses = 0;
         for (int i = 0; all->children && i < all->children->count; i++) {
             SEObject_t* o = (SEObject_t*)all->children->entries[i];
             if (o->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)o; if ((t->string0 && !strcmp(t->string0, "PROFILE")) || (t->string1 && !strcmp(t->string1, "PROFILE"))) t->posY = 600; }
             if (o->typeTag != kScreenTagOBJ || !o->transform) continue;
             float& x = o->transform->translation.x;
             if (x == 406) o->children->count = 0;
-            if (x == -100) motor_asks = o;
+            if (x == -100) { motor_asks = o; motor_window(s, o); }
             if (x == 142 || x == 281) x += 62;
         }
+#ifdef MKD_GAMECUBE
+        gamecube(all);
+#endif
     }
     static void edges(SEScreen_t* s, const char* name) {
         SEObject_t* all = s->objects && s->objects->children && s->objects->children->count ? (SEObject_t*)s->objects->children->entries[0] : 0;
@@ -146,7 +246,8 @@ public:
         bool options = !strncmp(name, "op_", 3);
         if (s->objects) joins(s->objects);
         if (select && s->objects) bars(s->objects, 0);
-        if (all && !strcmp(name, "kart_main2v2")) motor(all);
+        if (all && !strcmp(name, "kart_main2v2")) motor(s, all);
+        if (all && !strncmp(name, "kart_", 5) && strcmp(name, "kart_main2v2")) motor_wait(s->objects, all);
         if (!menu && !options) return;
         for (int k = 0; k < 2; k++) {
             SEElements_t* list = k ? (all && all->typeTag != kScreenTagPOLY ? all->children : 0) : s->objects->children;
@@ -1474,6 +1575,7 @@ extern "C" char* extra_option_text(const char* name) {
     if (!strcmp(name, "PAUSE_QUESTS")) return (char*)"QUESTS";
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
     if (!strcmp(name, "MOTOR_KOMBAT")) return (char*)"MOTOR KOMBAT";
+    if (!strcmp(name, "SELECT_TRACK")) return (char*)"Select A Track";
     if (!strcmp(name, "MOTOR_KOMBAT_HELP")) return (char*)"Race karts against\nthe other fighters";
     for (int i = 0; i < 2; i++) { if (!strcmp(name, tests[i].name)) return (char*)tests[i].text; if (!strcmp(name, tests[i].help_name)) return (char*)tests[i].help; }
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
@@ -1485,12 +1587,12 @@ extern "C" char* extra_option_text(const char* name) {
 /* For tests: MKD_DUMP_SCREEN=name writes out what a screen is made of. */
 static void dump_part(SEBaseElement_t* e, int deep) {
     if (e == 0 || deep > 14) return;
-    if (e->typeTag == kScreenTagTEXT) { printf("%*stext %s\n", deep * 2, "", ((SEText_t*)e)->string0 ? ((SEText_t*)e)->string0 : "-"); return; }
-    if (e->typeTag == kScreenTagPOLY) { SEPoly_t* p = (SEPoly_t*)e; printf("%*spicture %s\n", deep * 2, "", p->textureString ? p->textureString : "-"); return; }
+    if (e->typeTag == kScreenTagTEXT) { SEText_t* t = (SEText_t*)e; printf("%*stext %s, %s at %.0f %.0f", deep * 2, "", t->string0 ? t->string0 : "-", t->string1 ? t->string1 : "-", (double)t->posX, (double)t->posY); for (int k = 0; k < 26; k++) printf(" %02x", ((unsigned char*)&t->posX)[k]); puts(""); return; }
+    if (e->typeTag == kScreenTagPOLY) { SEPoly_t* p = (SEPoly_t*)e; printf("%*spicture %s flags %x", deep * 2, "", p->textureString ? p->textureString : "-", p->flags); for (int k = 0; k < 4; k++) printf(" [%.1f %.1f, %.2f %.2f, %08x]", p->positions[k].x, p->positions[k].y, p->uvs[k][0], p->uvs[k][1], *(unsigned int*)p->colors[k]); puts(""); return; }
     if (e->typeTag != kScreenTagOBJ && e->typeTag != kScreenTagGROP) { printf("%*sother %x\n", deep * 2, "", e->typeTag); return; }
     SEObject_t* o = (SEObject_t*)e;
     printf("%*s%s flags %x", deep * 2, "", e->typeTag == kScreenTagOBJ ? "object" : "group", o->flags);
-    if (o->transform) printf(" at %.0f %.0f", o->transform->translation.x, o->transform->translation.y);
+    if (o->transform) { printf(" at %.0f %.0f {", o->transform->translation.x, o->transform->translation.y); for (int i = 0; i < (int)(sizeof(SETransform) / 4); i++) printf("%.2f ", ((float*)o->transform)[i]); printf("}"); }
     for (int i = 0; o->classInfo && o->classInfo->params && i < (int)o->classInfo->params->count; i++) printf(" [%d %zx]", o->classInfo->params->attributes[i]->type, (size_t)o->classInfo->params->attributes[i]->value);
     puts("");
     for (int i = 0; o->events && i < o->events->count; i++) {

@@ -17,6 +17,7 @@ extern "C" {
 #include "runtime/mk_pdata.h"
 #include "runtime/asset.h"
 #include "runtime/section.h"
+#include "runtime/image.h"
 
 #include "platform/main_jump.h"
 #include "game/game_info.h"
@@ -29,6 +30,8 @@ extern "C" {
 #include "runtime/fonts.h"
 #include "scene.h"
 extern int motor_running(void), motor_asks_track(void), screen_width, screen_height, exec_tick_ctr;
+void motor_dress(int slot); float motor_band_scale(void);        /* screens.cpp */
+extern const MkFileEntry screen_engine_file_table[], loading_images_file_table[];
 PfxFontSlot* motor_font(int which);       /* screens.cpp: 0 small, 1 the names', 2 the players' */
 void sprite_add(int which, const RwTexture* texture, int from, int to, const SpriteVertex corners[4]);
 GcPadSlot* fight_pad(int which);          /* fight.c */
@@ -44,7 +47,7 @@ char* getenv(const char*);
 #include <string.h>
 extern ScreenMgr screen_manager;
 
-enum { DRIVERS = 10, TRACKS_HERE = 5, PLAYERS = 2, SEATS = 4, PICTURES = 8, SLOT = 0x90046, KARTS = 0x90047, BAR = 960 };      /* the last: how long the movement of the bar is that fills up */
+enum { DRIVERS = 10, TRACKS_HERE = 5, PLAYERS = 2, SEATS = 4, PICTURES = 8, SLOT = 0x90046, KARTS = 0x90047, WINDOW = 0x90048, METER = 0x90049, BAR = 960 };      /* the last: how long the movement of the bar is that fills up */
 enum { GONE = 0, PICKS = 1, READY = 2 };                       /* a player's state here */
 enum { IDLE = 0x18, ALL_READY = 2, BACK = 4 };                  /* what the screens' own words for a mode say */
 enum { S_READY = 0x12534, S_UNREADY = 0x12536, S_STARTS = 0x12539, S_OPENS = 0x1253B, S_TURNS = 0x12535 };
@@ -81,7 +84,7 @@ static const char* const pictures[DRIVERS][PICTURES] = {
     {"DRIVER_RAIDEN", "CAR_RAIDEN"},
     {"DRIVER_SCORPION", "CAR_SCORPION", "WHEEL_SCORP_1", "WHEEL_SCORP_2", "WHEEL_SCORP_3", "WHEEL_SCORP_1", "WHEEL_SCORP_2", "WHEEL_SCORP_3"},
     {"DRIVER_SUBZERO", "CAR_SUBZERO", 0, 0, 0, "WHEEL_SUBZERO_1", "WHEEL_SUBZERO_2", "WHEEL_SUBZERO_3"}};
-static const char* const track_names[TRACKS_HERE] = {"Lin Kuei Raceway", "Outworld Refinery", "Botan Jungle", "The Lost Pyramid", "Bo' Rai Cho's Brewery"};
+static const char* const track_names[TRACKS_HERE] = {"LIN KUEI RACEWAY", "OUTWORLD REFINERY", "BOTAN JUNGLE", "THE LOST PYRAMID", "BO' RAI CHO'S BREWERY"};
 static const char* const track_pictures[TRACKS_HERE] = {"ICON_ICETRACK", "ICON_LAVATRACK", "ICON_JUNGLETRACK", "ICON_DESERTTRACK", "ICON_TRACK5TRACK"};
 
 static struct {
@@ -258,6 +261,23 @@ private:
 };
 static MotorVariables variables(0x10D88, 0x1116F, true), more(0xBB80, 0xBC5A, false);
 
+/* The game's own bar and lines, as p_load_screen in game.c sets them up. */
+enum { WAITS = 0x2058, ACROSS = 183 };
+static ScreenObj* meter_up(void) {
+    load_ssf(loading_images_file_table);
+    load_art_section_by_name(METER, "loading_ashrah.sec");          /* on the PS2's disc the bar comes with every picture */
+    load_art_section_by_name(METER, "loading_common.sec");          /* and by itself on the GameCube's */
+    float scale = motor_band_scale(), low = 240 - 128 * scale;
+    for (int i = 0; i < 2; i++) if (ScreenObj* line = load_named_2d_pfxobj(METER, WAITS, "LOADING_LINE", 0, 4)) {
+        line->flag_bits.scaled = 1; line->scale_x = screen_width; line->scale_y = 1; line->x = 0; line->y = i ? low + 257 * scale : low - 3;
+    }
+    ScreenObj *icon = load_named_2d_pfxobj(METER, WAITS, "LOADING_IMAGE", 0, 2), *meter = load_named_2d_pfxobj(METER, WAITS, "LOADING_METER", 0, 3);
+    if (icon == 0 || meter == 0) return 0;
+    icon->x = (screen_width - 640) / 2 + 380; icon->y = 115;
+    meter->flag_bits.scaled = 1; meter->scale_x = 0; meter->x = icon->x + 57; meter->y = icon->y + 24;
+    return meter;
+}
+
 static void rest(void) { _mkproc_sleep_ticks = 1; aproc->vtbl->sleep(); }
 
 /* The picture for the track that was picked, for as long as it takes to see: the track itself is there in a moment. */
@@ -265,13 +285,15 @@ static void wait_for_track(void) {
     enum { LASTS = 120 };
     if (game_settings.extras & EXTRA_SKIP_LOADING) return;
     m.read = 0; m.by[0] = randu0(DRIVERS); m.by[1] = around(m.by[0] + 1 + randu0(DRIVERS - 1), DRIVERS);
-    load_art_section(KARTS, &screens[0]);                       /* the drivers' pictures are with the select screen's */
+    load_ssf(table); load_art_section(KARTS, &screens[0]);                       /* the drivers' pictures are with the select screen's */
     load_screen(waits[m.track], SLOT, 0, 1);
+    ScreenObj* meter = meter_up();
     fade_from_black(8, 0);
-    for (int i = 0; i < LASTS; i++) { m.read = i * 100 / (LASTS - 10); if (m.read > 100) m.read = 100; rest(); }
+    for (int i = 0; i < LASTS; i++) { m.read = i * 100 / (LASTS - 10); if (m.read > 100) m.read = 100; if (meter) meter->scale_x = ACROSS * m.read / 100 / 2; rest(); }
     fade_to_black(8, 1);
+    delete_screen_obj_oid(WAITS);
     screen_manager.Dispose(0);
-    unload_section_slot(KARTS);
+    unload_section_slot(METER); unload_section_slot(KARTS);
 }
 
 extern "C" float p_motor_select(void) {
@@ -290,6 +312,11 @@ extern "C" float p_motor_select(void) {
     g_game_info.players[here].player_state = PICKS;
     if (other) { if (state(!here) == GONE) bind_player_to_port(&g_game_info.players[!here], !here); set_state(!here, PICKS); }
     load_screen("common/kart/kart_main2v2", SLOT, 0, 1);
+    load_ssf(screen_engine_file_table); load_art_section_by_name(WINDOW, "scr_p_select.sec");      /* the frame of the window with the tracks */
+#ifdef MKD_GAMECUBE
+    add_art_section_by_name_async(WINDOW, "scr_options.sec");       /* the button beside BACK */
+#endif
+    motor_dress(WINDOW);
     int size = 0; const void* rows = load_named_binary_block(SLOT, "MOTOR_SOUNDS", &size);
     m.sound = (const unsigned int*)load_named_binary_block(SLOT, "SCREEN_SOUNDS", 0);
     motorsound_menu(rows, size); motorsound_say(S_OPENS);
@@ -312,6 +339,7 @@ extern "C" float p_motor_select(void) {
     m.lit = 0; m.turned = exec_tick_ctr;
     fade_to_black(8, 1);
     screen_manager.Dispose(0);
+    unload_section_slot(WINDOW);
     snd_stop_all();
     wait_for_track();
     gamelogic_jump(6, p_motor_mode);

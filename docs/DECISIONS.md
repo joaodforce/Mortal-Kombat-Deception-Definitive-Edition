@@ -474,6 +474,14 @@ It is the game's own code, with the PS2's numbers for pictures and sounds where 
 - **Two players** stand side by side. The second one joins at character select, as in arcade mode.
 - `might_begin()` or `sight_begin()` and the select screen are all it takes to start one, so that they can be opened from other places later.
 
+### Motor Kombat's screens
+
+The window where one picks the track, and what is shown while it is read, are Armageddon's screens in this game's look:
+
+- **The tracks' window** has the frame, the arrows and the name plate of the window with the arenas, in the same places (`motor_window` in `src/screens.cpp`). Armageddon's own pieces are used again for them, so what the window does, its sounds and the mouse stay as they were.
+- **The loading screen** keeps the drivers passing by. The band is as high as the pictures before a fight, between the same two lines, with the same bar (`motor_wait`, and `meter_up` in `src/motormenu.cpp`). It gets darker towards the bottom, because the bar can't be read on snow otherwise.
+- With only the GameCube's disc, the letters and the pictures of buttons go by that disc's names.
+
 ### Motor Kombat's koins
 
 Armageddon has one kind of money, so its koins are all red, and each spot on a track always has the same one. Here they are the six kinds that the Krypt takes:
