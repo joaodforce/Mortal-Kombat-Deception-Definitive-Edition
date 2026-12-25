@@ -80,7 +80,10 @@ void motorthings_load(unsigned char* file, const MotorWorld* w, const Race* r) {
     for (size_t m = 0; m < sizeof models / sizeof *models; m++) for (int i = 0; i < r->count; i++) if (r->kart[i].kind == whose[m] || (tried && i == 0)) for (int n = 0; n < models[m].most && s.shots < SHOWN; n++) {
         Shown* q = &s.shot[s.shots++]; q->t = thing(models[m].name, id++, 0, models[m].number == WEAPON_PUDDLE || models[m].number == WEAPON_VOMIT ? BY_KARTS : BY_TRACK); q->number = models[m].number; q->part = models[m].part; show(q->t.o, 0);
         int over = models[m].number; if (over == WEAPON_BLADE || over == WEAPON_BLADE_BACK || over == WEAPON_FANS || over == WEAPON_LIGHTNING) for (MkPtr* p = first_mkptr(&q->t.o->sobj_list); p; p = next_mkptr(p)) sobj_set_priority((MkSobj*)p->hdr, 0x2D);      /* these are drawn over flames and smoke */
-        if (models[m].number == WEAPON_VOMIT) poses(&q->t);
+        if (models[m].number == WEAPON_VOMIT) {      /* of the karts' lamps the strongest does not reach it in the original: what the two others and the ambient light leave, 0.29 of each colour */
+            poses(&q->t);
+            for (MkPtr* p = first_mkptr(&q->t.o->sobj_list); p; p = next_mkptr(p)) { RpGeometry* g = ((MkSobj*)p->hdr)->atomic->geometry; for (int i = 0; i < g->matList.numMaterials; i++) { RwRGBA* c = &g->matList.materials[i]->color; c->red = 91; c->green = 96; c->blue = 112; } }
+        }
     }
     for (int i = 0; i < r->count; i++) if (r->kart[i].kind == 6) { s.kart[i].shadows.t = thing("MBSHDW", id++, 0, BY_KARTS); poses(&s.kart[i].shadows.t); }
     if (w->track->lava) { 
