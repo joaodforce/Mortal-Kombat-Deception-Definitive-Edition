@@ -32,7 +32,7 @@ static struct {
     Line clock, laps, lap_now, name[4];
     float turned;
     Sign sign[4]; ScreenObj* passing[3]; float passes; int leaves, last;
-    uint32_t first_again;
+    uint32_t first_again, laps_seen;
     int ended;                  /* ticks since the race was over */
     ScreenObj *flag, *ring, *medal, *board, *head[8]; Line won, wins_word, mine, row[8];
 } h;
@@ -236,8 +236,8 @@ MotorSays motorhud_step(const MotorWorld* w, const Race* r, const char* const* n
     }
     for (int i = 0; i < r->said_count; i++) if (r->said[i].kart == me) {
         if (r->said[i].what == SAY_WRONG_WAY) sign(SIGN_BACK, r->tick);
-        if (r->said[i].what == SAY_LAP) pass((int)r->said[i].how + 1, (int)r->said[i].how >= r->laps - 1);
     }
+    if (k->laps_seen != h.laps_seen) { h.laps_seen = k->laps_seen; if (k->lap >= 0 && k->lap < r->laps) pass(k->lap + 1, k->lap == r->laps - 1); }
     if (!k->wrong_way) end_sign(SIGN_BACK, r->tick);
     move_pass();
     return go ? HUD_GO : HUD_NOTHING;

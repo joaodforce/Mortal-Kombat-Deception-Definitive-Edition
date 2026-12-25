@@ -317,7 +317,7 @@ float p_motor_mode(void) {
     int wait = getenv("MKD_MOTOR_WAIT") ? atoi(getenv("MKD_MOTOR_WAIT")) : 120;     /* until the countdown */
     for (;;) {
         rest();
-        for (int i = 0; i < r->count; i++) r->pad[i] = getenv("MKD_MOTOR_DRIVE") ? drives_itself(&r->kart[i]) : g.plyr[i] ? read_pad(&g_game_info.pads[g.plyr[i]->pad_index]) : (MotorPad){0, 0};
+        for (int i = 0; i < r->count; i++) r->pad[i] = getenv("MKD_MOTOR_DRIVE") ? drives_itself(&r->kart[i]) : i < r->views && g.plyr[i] ? read_pad(&g_game_info.pads[g.plyr[i]->pad_index]) : (MotorPad){0, 0};
         if (!r->going && --wait == 0 && !motorhud_count(r->tick)) motor_go(&g.world, r);
         motor_step(&g.world, r);
         MotorSays says = motorhud_step(&g.world, r, shown, heads);
