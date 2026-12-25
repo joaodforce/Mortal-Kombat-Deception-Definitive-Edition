@@ -25,6 +25,7 @@
 #include "msl.h"
 #include "movies.h"
 #include "might.h"
+#include "motorgame.h"
 #include "online.h"
 #include "rewind.h"
 extern void online_page_wanted(int on);
@@ -91,7 +92,7 @@ static OUTLIVES int together;       /* two computers play this */
 static float shape_now(void) { return together ? 16 / 9.0f : wide; }
 float flow_shape(void) { return wide_screen && !together ? 0 : (float)screen_width / screen_height; }
 int menu_running(void) { return !only_fights && !in_3d; }
-static int might_running(void) { return running == p_might_mode || running == p_sight_mode; }
+static int might_running(void) { return running == p_might_mode || running == p_sight_mode || running == p_motor_mode; }
 int flow_place(void) {
     return running == p_attract_mode ? PLACE_TITLE : running == p_krypt_mode ? PLACE_KRYPT : running == p_mk_chess || running == p_mk_chess_continue ? PLACE_CHESS
         : running == p_konquest_mode ? PLACE_KONQUEST : running == p_gamelogic || might_running() || puzzle ? PLACE_FIGHT : PLACE_MENU;
@@ -102,7 +103,7 @@ void native_wide_screen(int on) { wide_screen = on; screen_shape(on ? shape_now(
 
 static float p_wait(void) { return 1000.0f; }
 void gamelogic_jump(int mode, MainProcEntryFn entry) {
-    if (only_fights) rematch = 1; else next = might_instead(entry);
+    if (only_fights) rematch = 1; else next = motor_instead(might_instead(entry));
     aproc->vtbl->jump_sleep(p_wait, 1000.0f);
 }
 
@@ -127,7 +128,7 @@ static int fills_screen(MainProcEntryFn entry) {
 static void begin(MainProcEntryFn entry) {
     fight_new_screen();
     puzzle = entry == p_puzzle_fighter; running = entry;
-    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || entry == p_might_mode || entry == p_sight_mode || puzzle;
+    in_3d = entry == p_gamelogic || entry == p_ladder_select || entry == p_mk_chess || entry == p_mk_chess_continue || entry == p_krypt_mode || entry == p_konquest_mode || entry == p_might_mode || entry == p_sight_mode || entry == p_motor_mode || puzzle;
     wide_screen = in_3d || entry == p_champion_screen || entry == p_konquest_ending;
     if (renderer_height()) wide = (float)renderer_width() / renderer_height();      /* the window may have changed */
     int fills = fills_screen(entry);

@@ -14,6 +14,7 @@
 #include "runtime/mk_pdata.h"
 #include "runtime/mk_proc.h"
 #include "might.h"
+#include "motorgame.h"
 #include "scene.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,9 +24,9 @@ extern int mode_of_play, target_game_mode, menu_player;
 extern int native_menu_refuses(int mode), gamepad_here(void), get_save_progress_flag(void);
 extern void fade_to_black(int ticks, int wait);
 
-enum { KONQUEST = 2, ARCADE = 6, VERSUS = 7, CHESS = 8, PUZZLE = 9, KRYPT = 17, NONE = 24, MIGHT = 27, SIGHT = 28 };       /* p_main_menu's numbers */
+enum { KONQUEST = 2, ARCADE = 6, VERSUS = 7, CHESS = 8, PUZZLE = 9, KRYPT = 17, NONE = 24, MIGHT = 27, SIGHT = 28, MOTOR = 30 };       /* p_main_menu's numbers */
 enum { PAD_WAIT = 120, MENU_WAIT = 110, KODE_ENTRY = 0x9026, LEAVING = 0x90FE };
-static const struct { const char* name; int mode; } parts[] = {{"arcade", ARCADE}, {"versus", VERSUS}, {"konquest", KONQUEST}, {"chess", CHESS}, {"puzzle", PUZZLE}, {"krypt", KRYPT}, {"might", MIGHT}, {"sight", SIGHT}};
+static const struct { const char* name; int mode; } parts[] = {{"arcade", ARCADE}, {"versus", VERSUS}, {"konquest", KONQUEST}, {"chess", CHESS}, {"puzzle", PUZZLE}, {"krypt", KRYPT}, {"might", MIGHT}, {"sight", SIGHT}, {"motor", MOTOR}};
 static OUTLIVES int asked;         /* the part to go to; 0: none */
 static OUTLIVES int press;         /* ticks for which the button that opens the list of profiles is still held */
 
@@ -40,7 +41,7 @@ unsigned int shortcut_buttons(void) { return press > 0 && press-- ? PAD_STYLE : 
 
 static int in_part(int part, int krypt) {
     switch (mode_of_play) {
-    case 0: return part == ARCADE && !might_on();
+    case 0: return part == ARCADE && !might_on() && !motor_on();
     case 1: return part == VERSUS;
     case 6: return part == PUZZLE;
     case 7: case 8: return part == KONQUEST;
@@ -75,7 +76,7 @@ int shortcut_step(int place, int at_menu) {
 }
 
 static void wait_tick(void) { _mkproc_sleep_ticks = 1.0f; aproc->vtbl->sleep(); }
-static int needs_pad(int mode) { return mode == ARCADE || mode == VERSUS || mode == KONQUEST || mode == CHESS || mode == MIGHT || mode == SIGHT; }
+static int needs_pad(int mode) { return mode == ARCADE || mode == VERSUS || mode == KONQUEST || mode == CHESS || mode == MIGHT || mode == SIGHT || mode == MOTOR; }
 
 /* In p_main_menu's process, before the menu is shown: 1 if the part begins at once. A gamepad may take a moment to be found after the program starts. */
 int shortcut_before_menu(void) {

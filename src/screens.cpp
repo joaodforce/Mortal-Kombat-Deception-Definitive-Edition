@@ -568,7 +568,7 @@ public:
 
 /* The page behind MK ONLINE (src/lobby.c): the main menu's own list, with lines that say and do something else. A line that is
    chosen only leaves its number in the menu's variable for the last choice; CHOSEN + 0 is the first line's, BACK the button's. */
-extern "C" int might_there(void);
+extern "C" int might_there(void), motor_there(void);
 extern "C" int sight_there(void);
 struct OnlinePage { enum { MOST = 12 }; SEObject_t* line[MOST]; SEText_t* text[MOST][3]; SEText_t* help; int count, shown; };
 OnlinePage page;
@@ -736,7 +736,7 @@ public:
     }
 public:
     static void add(SEScreen_t* s) {
-        if (might_there() && sight_there()) QuitLine(s, "MINIGAMES", "MINIGAMES_HELP", MINIGAMES, MODE_MINIGAMES);
+        if ((might_there() && sight_there()) || motor_there()) QuitLine(s, "MINIGAMES", "MINIGAMES_HELP", MINIGAMES, MODE_MINIGAMES);
         QuitLine(s, "QUIT_GAME", "QUIT_GAME_HELP", QUIT, MODE_QUIT);
     }
 };
@@ -1319,7 +1319,7 @@ extern "C" char* extra_option_text(const char* name) {
     if (!strcmp(name, "PAUSE_QUESTS")) return (char*)"QUESTS";
     if (!strcmp(name, "QUIT_GAME")) return (char*)"QUIT GAME";
     if (!strcmp(name, "MINIGAMES")) return (char*)"MINIGAMES";
-    if (!strcmp(name, "MINIGAMES_HELP")) return (char*)"Tests of might and sight";
+    if (!strcmp(name, "MINIGAMES_HELP")) return (char*)(!motor_there() ? "Tests of might and sight" : might_there() && sight_there() ? "Tests of might and sight, and Motor Kombat" : "Motor Kombat");
     if (!strcmp(name, "QUIT_GAME_HELP")) return (char*)"Close the game";
     for (int i = 0; i < EXTRA_OPTIONS; i++) if (!strcmp(name, extra_options[i].name)) return (char*)extra_options[i].text;
     for (int i = 0; i < TOPIC_LINES; i++) { if (!strcmp(name, topics[i].name)) return (char*)topics[i].text; if (!strcmp(name, topics[i].help_name)) return (char*)topics[i].help; }

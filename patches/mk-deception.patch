@@ -6384,7 +6384,7 @@ index dcf701a0..c8b08579 100644
 +OUTLIVES StorageDevice storage_status[STORAGE_MAX_DEVICES];
 +OUTLIVES ProfileUnlockSummary gp_data;
 diff --git a/src/game/menu.c b/src/game/menu.c
-index c3c33b3b..1ab38860 100644
+index c3c33b3b..f8d94e28 100644
 --- a/src/game/menu.c
 +++ b/src/game/menu.c
 @@ -1,3 +1,4 @@
@@ -6405,7 +6405,7 @@ index c3c33b3b..1ab38860 100644
  
  struct SoundtrackTitleEntry {
      const char* meta;
-@@ -88,13 +95,21 @@ static int progressive_scan_on;
+@@ -88,13 +95,23 @@ static int progressive_scan_on;
  int need_to_reload_systemart;
  int lan_networking_selected;
  int target_game_mode;
@@ -6422,13 +6422,15 @@ index c3c33b3b..1ab38860 100644
 +extern float p_online_page(void);
 +extern float p_minigames_page(void);
 +extern void might_begin(void);
-+extern void sight_begin(void);
++extern void sight_begin(void), motor_begin(void);
++extern int might_on(void), motor_on(void);
++extern float p_motor_mode(void);
 +void load_main_menu(void);
 +#endif
  
  static ModeSelectPortrait portrait_list[] = {
      { "msel_goro.sec", 0x1E },
-@@ -606,7 +621,13 @@ static void cconfig_set_default(int player) {
+@@ -606,7 +623,13 @@ static void cconfig_set_default(int player) {
      }
  }
  
@@ -6443,7 +6445,7 @@ index c3c33b3b..1ab38860 100644
      PlyrInfo* p1;
      PlyrInfo* p2;
      struct ControllerConfigPdata* pdata;
-@@ -636,6 +657,9 @@ static float p_controller_config(void) {
+@@ -636,6 +659,9 @@ static float p_controller_config(void) {
      turn_controllers_on();
      push_game_state(0xE);
      target_game_mode = MENU_TARGET_IDLE;
@@ -6453,7 +6455,7 @@ index c3c33b3b..1ab38860 100644
  
      while (target_game_mode == MENU_TARGET_IDLE) {
          for (player = 0; player < 2; player++) {
-@@ -665,6 +689,9 @@ static float p_controller_config(void) {
+@@ -665,6 +691,9 @@ static float p_controller_config(void) {
      }
  
      wait_for_screen_close();
@@ -6463,7 +6465,7 @@ index c3c33b3b..1ab38860 100644
      if (pdata->p1_save != 0) {
          save_profile(0, 1);
      }
-@@ -707,7 +734,10 @@ static float p_version_code(void) {
+@@ -707,7 +736,10 @@ static float p_version_code(void) {
      return -1.0f;
  }
  
@@ -6475,19 +6477,19 @@ index c3c33b3b..1ab38860 100644
      GameSettings saved_settings;
      struct VersionCodePdata* version_pdata;
      struct OptionsSoundPdata* sound_pdata;
-@@ -842,6 +872,11 @@ static float p_pause_menu(void) {
+@@ -842,6 +874,11 @@ static float p_pause_menu(void) {
          break;
      case 9:
          next_proc = p_pz_pselect;
 +#ifdef MKD_NATIVE
-+        if (might_on()) {
++        if (might_on() || motor_on()) {
 +            next_proc = p_pselect;
 +        }
 +#endif
          break;
      case 2:
          jump_mode = 4;
-@@ -978,6 +1013,25 @@ float p_pause_menu_switch(void) {
+@@ -978,6 +1015,25 @@ float p_pause_menu_switch(void) {
      return -1.0f;
  }
  
@@ -6513,7 +6515,7 @@ index c3c33b3b..1ab38860 100644
  static void enable_main_menu_timeout(void) {
      main_menu_timeout_ticks = 0xE10;
      do_main_menu_timeout = 1;
-@@ -1032,7 +1086,10 @@ static void pick_random_modesel_portrait(void) {
+@@ -1032,7 +1088,10 @@ static void pick_random_modesel_portrait(void) {
      add_art_section_by_name_async(0x90046, portrait_list[portrait].sec_name);
  }
  
@@ -6525,7 +6527,7 @@ index c3c33b3b..1ab38860 100644
      pick_random_modesel_portrait();
  
      start_controller_watcher();
-@@ -1071,6 +1128,10 @@ float p_main_menu(void) {
+@@ -1071,6 +1130,10 @@ float p_main_menu(void) {
      }
  
      check_for_2_profile_in_main();
@@ -6536,7 +6538,7 @@ index c3c33b3b..1ab38860 100644
  
      set_mode_of_play(0xD);
      push_game_state(9);
-@@ -1087,6 +1148,9 @@ float p_main_menu(void) {
+@@ -1087,6 +1150,9 @@ float p_main_menu(void) {
      init_plyr_info_struct(p2);
      init_bet_info_struct();
  
@@ -6546,7 +6548,7 @@ index c3c33b3b..1ab38860 100644
      setup_sound_banks(1);
      wait_for_sound_banks_to_load();
      unload_section_slot(0x90046);
-@@ -1098,8 +1162,14 @@ float p_main_menu(void) {
+@@ -1098,8 +1164,14 @@ float p_main_menu(void) {
  
      enable_main_menu_timeout();
      target_game_mode = MENU_TARGET_IDLE;
@@ -6561,7 +6563,7 @@ index c3c33b3b..1ab38860 100644
          mode = target_game_mode;
          if (mode != MENU_TARGET_IDLE) {
              pop_game_state();
-@@ -1178,6 +1248,28 @@ float p_main_menu(void) {
+@@ -1178,6 +1250,34 @@ float p_main_menu(void) {
              case 5:
                  gamelogic_jump(6, p_main_menu);
                  break;
@@ -6585,6 +6587,12 @@ index c3c33b3b..1ab38860 100644
 +                set_mode_of_play(0);
 +                loaded_profile_to_active_player();
 +                gamelogic_jump(1, p_pselect);
++                break;
++            case 30:        /* MOTOR KOMBAT, from Armageddon's disc (src/motorgame.c) */
++                motor_begin();
++                set_mode_of_play(0);
++                loaded_profile_to_active_player();
++                gamelogic_jump(1, p_motor_mode);
 +                break;
 +#endif
              default:
@@ -9923,7 +9931,7 @@ index 8bee04c9..ab97a521 100644
      int index;
  
 diff --git a/src/mw/mwScreenEngineGlue.cpp b/src/mw/mwScreenEngineGlue.cpp
-index 6cdebcdd..cbaffa6a 100644
+index 6cdebcdd..a9ae5410 100644
 --- a/src/mw/mwScreenEngineGlue.cpp
 +++ b/src/mw/mwScreenEngineGlue.cpp
 @@ -1,3 +1,4 @@
@@ -9949,7 +9957,7 @@ index 6cdebcdd..cbaffa6a 100644
 +extern "C" int gamepad_here(void);                              /* src/main.c */
 +extern "C" ScreenText* native_required(void);                   /* src/screens.cpp */
 +extern "C" int native_menu_refuses(int mode);
-+extern "C" int might_on(void);
++extern "C" int might_on(void), motor_on(void);
 +extern "C" void profiles_none(void);
 +#endif
 +OUTLIVES static int menu_mode_sub_var;
@@ -10288,7 +10296,7 @@ index 6cdebcdd..cbaffa6a 100644
          return menu_mode_sub_var;
      case 0x1fa4:
 +#ifdef MKD_NATIVE
-+        if (might_on()) {
++        if (might_on() || motor_on()) {
 +            return 6;       /* the pause menu without a list of moves */
 +        }
 +#endif

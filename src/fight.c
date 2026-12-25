@@ -4,6 +4,7 @@
 #include "game/mcardmsg.h"
 #include "assets.h"
 #include "outfits.h"
+#include "motorgame.h"
 #include "game/settings.h"
 #include "runtime/mtRand2.h"
 #include "snapshot.h"
@@ -85,6 +86,13 @@ static void walk_with(GcPadSlot* pad, int which) {
         }
     }
     pad->stick_axis_3 = at[0][0]; pad->stick_axis_2 = at[0][1]; pad->stick_axis_1 = at[1][0]; pad->stick_axis_0 = at[1][1];
+}
+/* A kart is steered with the stick alone, or with the direction buttons, and then those also are the pedals. */
+static void drive_with(GcPadSlot* pad, int which) {
+    const float* v = sticks[which][0]; unsigned int now = held[which]; float to = v[0];
+    if (hypotf(v[0], v[1]) >= 0.3f) pad->buttons &= ~(PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT);        /* the stick presses them as well */
+    else to = ((now & PAD_RIGHT) != 0) - ((now & PAD_LEFT) != 0);
+    pad->stick_pack = 0x7F7F7F7F; pad->stick_axis_3 = 0x7F + (int)(fmaxf(-1, fminf(1, to)) * 127);
 }
 int fight_paused(void) { return find_mkproc_pid(0x208B) != 0; }
 /* Whether somebody in Konquest speaks or a scene is played: 0 no, 1 yes, 2 and it can be skipped */
@@ -258,7 +266,7 @@ void fight_step(void) {
         GcPadSlot* pad = &g_game_info.pads[i];
         pad->prev_buttons = pad->buttons;
         pad->buttons = held[i] & 0xFFFF;
-        if (mode_of_play == 7) walk_with(pad, i); else pad->stick_pack = 0;
+        if (mode_of_play == 7) walk_with(pad, i); else if (motor_on()) drive_with(pad, i); else pad->stick_pack = 0;
         stale[i] &= held[i];
         pad->edge = pad->buttons & ~pad->prev_buttons & ~stale[i];
         if (pad->edge && pad->player == 0) assign_player(i);        /* whoever presses something first is player one, or two */

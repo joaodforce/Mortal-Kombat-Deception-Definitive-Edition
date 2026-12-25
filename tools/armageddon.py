@@ -38,6 +38,15 @@ def words(*rows, most=None):                        # as the game's C reads them
     return struct.pack('<%dI' % len(flat), *flat)
 def until(rows, column=0): return rows[:next((i for i, r in enumerate(rows) if r[column] in (0xFFFFFFFF, None)), len(rows))]
 
+def gates(x):                                       # each is a triangle whose first side lies across the way; the game wants that side's middle, which way it faces, and the corner ahead
+    out = x[:16]
+    def corner(a, b):
+        f = a[0] * b[2] - a[2] * b[0]; return (a[3] * b[2] - a[2] * b[3]) / f, 0, (a[0] * b[3] - a[3] * b[0]) / f
+    for i in range(struct.unpack_from('<I', x)[0]):
+        g = x[16 + 96 * i:112 + 96 * i]; across, left, right = (struct.unpack_from('<4f', g, at) for at in (48, 64, 80)); a, b = corner(across, left), corner(across, right)
+        out += g[:20] + struct.pack('<11f', *((p + q) / 2 for p, q in zip(a, b)), *across, *corner(left, right), across[3]) + g[64:]
+    return out
+
 def art(items, names=None):                         # models and pictures: four bytes that only this game has are left out
     out = []
     for kind, name, x in items:
@@ -64,6 +73,7 @@ def track(name, parts):                             # -> the two sections of a t
     for row in until(old.rows(about[18]), 1) if about[18] is not None else []:
         dangers.append(([v[0] for v in until(old.rows(row[1]))] + [0] * 4)[:4] + [row[2], row[5]])
     more = [(6, 'MOTOR_TRACK', words([about[0], about[16], len(dangers)], *falls[:4], *dangers))]
+    items = [(kind, n, gates(x) if n.startswith('KNAV') else x) for kind, n, x in items]
     out = art(items) + more; out.sort(key=lambda member: member[0] == 3)
     return (1, section(number, out, 256)), (2, s.bytes())
 
@@ -88,12 +98,15 @@ def main():
     # the karts: each driver's own section has him, his car and their pictures, and another one the shadow
     karts = file('kart.ssf'); old = Tables(karts[36][2]); sections = []
     kinds = [n for n in old.number if n.startswith('kart_char_data__') and n != 'kart_char_data__test']
+    inside = [members(x) for _, _, x in karts if x[:4] == b' CES']
     for name in kinds:
-        end = name.split('__')[1].upper()
-        for _, _, x in karts:
-            if x[:4] != b' CES': continue
-            number, items = members(x)
-            if any(kind == 4 and n.startswith('KART_') and n.endswith(end + '_BIG') for kind, n, _ in items): sections.append((1, section(number, art(items), 256)))
+        end = name.split('__')[1].upper(); has = lambda items, *what: any(kind == 4 and n in what for kind, n, _ in items)
+        his = [m for m in inside if any(kind == 4 and n.startswith('KART_') and n.endswith(end + '_BIG') for kind, n, _ in m[1])]
+        shadow = [x for m in inside if has(m[1], 'KART_SHADOW_' + end) for x in m[1] if 'SHADOW' in x[1]]
+        if not his or not shadow: continue
+        before = sum(kind == 3 for kind, _, _ in his[0][1])         # a model begins with which of the section's pictures it uses, by number
+        shadow = [(kind, n, struct.pack('<2I', *(before + p for p in struct.unpack_from('<2I', x))) + x[8:] if kind == 4 else x) for kind, n, x in shadow]
+        sections.append((1, section(his[0][0], art(his[0][1] + shadow), 256)))
     if len(sections) != len(kinds): stop(f'{len(sections)} karts found, not {len(kinds)}')
     number, items = members(karts[45][2]); clips = [(5, n, x) for kind, n, x in items if x]
     rules = [(6, 'RULES', words(old.rows('kart_tweaker_data', True)[0], most=256)), (6, 'KINDS', b''.join(words(old.rows(n, True)[0], most=117) for n in kinds)),

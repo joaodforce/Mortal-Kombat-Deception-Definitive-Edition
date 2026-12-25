@@ -333,6 +333,7 @@ static void turn_with_camera(float* to, const float* angles) {
 static SceneLights sky_lights;       /* what reaches Konquest's sky */
 int painted_ground;             /* there too: the lamps are for the fighters, the ground has its light painted on. The game's own flags come back each round */
 int sky_in_haze;                /* stages.c: the Dragonfly's sky fades into the fog */
+static int racing;             /* it is one of Motor Kombat's tracks: their painted colours have 255 as full strength */
 static int deadly;             /* the arena is one of Deadly Alliance's: its skies, hills and trees are marked as not to be lit */
 static int follows(const Light* l) { return l->callback == 1 /* tools/deadly_alliance.py cannot know the number */ || l->callback == (Ref)(uintptr_t)p_track_cam_ang_y_light; }
 static void lamp_direction(float d[3], const float* angles) {
@@ -377,6 +378,32 @@ MkObj* load_arena_model(const char* name, int type) {
     asset_file = keep;
     if (object == 0) fprintf(stderr, "the model %s was not found\n", name);
     return object;
+}
+
+/* A model from another file of the player's, already read: fighters_lamps lights it as the fighters are. */
+MkObj* arena_model_from(unsigned char* file, const char* name, int type, int fighters_lamps) {
+    unsigned char* keep = asset_file; int before = fighters_light;
+    asset_file = file; fighters_light = fighters_lamps;
+    MkObj* object = load_object(name, type);
+    asset_file = keep; fighters_light = before;
+    if (object == 0) fprintf(stderr, "the model %s was not found\n", name);
+    return object;
+}
+
+/* Bones that a mode of ours turns by itself, without the game's animation: the wheels of a kart. One matrix for each, in the model's own space. */
+static struct { MkObj* object; const RwMatrix* bones; } posed[16];
+void arena_pose(MkObj* object, const RwMatrix* bones) {
+    for (int i = 0; i < 16; i++) if (posed[i].object == object || posed[i].object == 0) { posed[i].object = object; posed[i].bones = bones; return; }
+}
+static const RwMatrix* pose_of(const MkObj* object) {
+    for (int i = 0; i < 16 && posed[i].object; i++) if (posed[i].object == object) return posed[i].bones;
+    return 0;
+}
+RpHAnimHierarchy* arena_skeleton(MkObj* object, RpSkin** skin) {
+    RpHAnimHierarchy* found = 0;
+    find_skeleton(object->clumps[0]->object.parent, &found);
+    if (skin) for (int i = 0; i < count; i++) if (owners[i] == object && (*skin = RpSkinGeometryGetSkin(atomics[i]->geometry))) break;
+    return found;
 }
 
 /* Other things in the arena's file, such as its walls. */
@@ -818,7 +845,7 @@ int arena_load(const char* path, SceneLights* lights) {
     if (g_game_info.section->anims) load_background_anims(g_game_info.section->anims, arena_number);      /* after the art, which empties their slot first */
     run_script(table->load_script);
     run_script(level->script);
-    deadly = table->art_name && !strncmp(WIDE(table->art_name), "DA_", 3);
+    deadly = table->art_name && !strncmp(WIDE(table->art_name), "DA_", 3); racing = table->art_name && !strncmp(WIDE(table->art_name), "MOTOR_", 6);
     stage_begin(WIDE(table->art_name));
     update_objects();   /* new objects settle on their first update */
     asset_file = keep;
@@ -970,7 +997,13 @@ void arena_update(const float eye[4][4]) {
                     break;
                 }
                 to_columns(m->world, RwFrameGetLTM(wearer->clumps[0]->object.parent));
-            } else            if (skeleton == 0 || owners[i]->bones == 0) {        /* the game never set up its bones: it moves as one stiff piece, such as Jade's boomerang */
+            } else if (pose_of(owners[i])) {
+                for (int b = 0; b < m->bone_count; b++) {
+                    RwMatrix bone;
+                    RwMatrixMultiply(&bone, &RpSkinGeometryGetSkin(atomic->geometry)->skinToBoneMatrices[b], &pose_of(owners[i])[b]);
+                    to_columns(m->bones[b], &bone);
+                }
+            } else if (skeleton == 0 || owners[i]->bones == 0) {        /* the game never set up its bones: it moves as one stiff piece, such as Jade's boomerang */
                 memset(m->bones, 0, m->bone_count * sizeof *m->bones);
                 for (int b = 0; b < m->bone_count; b++) for (int k = 0; k < 4; k++) m->bones[b][k][k] = 1;
             } else for (int b = 0; b < m->bone_count; b++) {
@@ -1028,7 +1061,7 @@ void arena_update(const float eye[4][4]) {
                 m->materials[k].color[2] = material->color.blue / 255.0f * full;
                 /* painted colours: the PS2 counts 128 as full strength on the ground (part numbers with 0x800) and on what gets no light
                    (portals, koins, the beam), and 255 on houses, trees and moving pictures such as water, flames and the Nexus's sky */
-                m->materials[k].full_at_255 = in_konquest && (MK_MATERIAL_PLUGIN(material)->flags & 0x10000000 || (!m->sky && atomic->geometry->flags & 0x20 && !(plug->flags & 0x800)));
+                m->materials[k].full_at_255 = racing ? !m->sky && !(MK_MATERIAL_PLUGIN(material)->flags & 0x10000000) : in_konquest && (MK_MATERIAL_PLUGIN(material)->flags & 0x10000000 || (!m->sky && atomic->geometry->flags & 0x20 && !(plug->flags & 0x800)));
                 m->materials[k].unlit = !(atomic->geometry->flags & 0x20) && !m->sky ? in_konquest ? 1 : deadly ? 2 : 0 : 0;
             } else if (m->blend_from == 2 && is_trail(material->texture)) {      /* the PS2's models of trails take no light and no colour: at full strength from the first moment to the last, whatever the script fades */
                 m->materials[k].color[0] = m->materials[k].color[1] = m->materials[k].color[2] = 1;
