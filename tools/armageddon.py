@@ -208,6 +208,7 @@ def track(name, parts, shared, sounds):             # -> the two sections of a t
     first, last = TRACK_SOUNDS[name][1:]; tunes = [place[i] for i in (18, 19, 21, 22)]         # the race's, its last lap's, the winner's and the loser's
     things = until(old.rows(find('_powerup_box')), 4); more.append((6, 'MOTOR_PICKUPS', words(*things)))
     if (n := next((n for n in old.number if n.endswith('_lava_tweaker_data')), None)): more += [(6, 'MOTOR_LAVA', words(*old.rows(n))), (6, 'MOTOR_SPOTS', words(*until(old.rows(find('_lava_fissures_node_locators')))))]
+    if about[19] is not None: more.append((6, 'MOTOR_DEATHS', words(old.rows(about[19])[0] if len(old.rows(about[19])) == 1 else [x for r in old.rows(about[19]) for x in r])))     # which text tells how somebody died here
     if about[25] is not None: more.append((6, 'MOTOR_BURSTS', words(*(r[:21] for r in old.rows(about[25])))))     # how a car bursts, and how it does that in what it has fallen into
     if about[26] is not None:                       # where the camera goes by to look at who falls: the points on a way, the ground, two times and what they share, and where its points begin among all
         rails = [(row, [p for v in old.rows(row[5]) for p in v]) for row in until(old.rows(about[26]), 5)]; starts = [sum(len(p) // 3 for _, p in rails[:i]) for i in range(len(rails) + 1)]
@@ -259,7 +260,7 @@ def main():
     number, items = members(karts[0][2]); shown = section(number, [m for m in art(items) if m[0] in (2, 6)], 256)
     number, items = members(karts[45][2]); clips = [(5, n, x) for kind, n, x in items if x]
     rules = [(6, 'RULES', words(old.rows('kart_tweaker_data', True)[0], most=256)), (6, 'KINDS', b''.join(words(old.rows(n, True)[0], most=117) for n in kinds)),
-             (6, 'DRIVER_FIRES', words(*old.rows('kart_ani_fire_weapon_data'))), (6, 'DRIVERS', words(old.rows('kart_ani_tweaker_data', True)[0][19:31])), (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'WEAPONS', words(*old.rows('kart_weapon_data_table', True), most=28 * 26)), (6, 'LEAP', words(*old.rows('kart_jax_groundpound_grav'))), (6, 'TUMBLES', struct.pack('<3f', *(v / 1024 for v in struct.unpack_from('<3h', clips[53][2], struct.unpack_from('<I', clips[53][2], 68)[0] + 2))) + b''.join(tumble(x) for _, _, x in clips[53:56])), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]
+             (6, 'DRIVER_FIRES', words(*old.rows('kart_ani_fire_weapon_data'))), (6, 'DRIVERS', words(old.rows('kart_ani_tweaker_data', True)[0][19:31])), (6, 'CAMERAS', words(*old.rows('kart_cam_data'))), (6, 'TEXTS', b''.join(t + b'\0' for t in Tables(karts[40][2]).texts(0))), (6, 'WEAPONS', words(*old.rows('kart_weapon_data_table', True), most=28 * 26)), (6, 'LEAP', words(*old.rows('kart_jax_groundpound_grav'))), (6, 'TUMBLES', struct.pack('<3f', *(v / 1024 for v in struct.unpack_from('<3h', clips[53][2], struct.unpack_from('<I', clips[53][2], 68)[0] + 2))) + b''.join(tumble(x) for _, _, x in clips[53:56])), (6, 'REV_UP', words(*old.rows('kart_snd_engine_pitch_up'))), (6, 'REV_DOWN', words(*old.rows('kart_snd_engine_pitch_down')))]
     write('motor.ssf', (1, section(1, rules, 256)), (3, section(number, clips, 16)), (1, shown), (1, things), *sections)
     print('Armageddon: Motor Kombat is in')
 

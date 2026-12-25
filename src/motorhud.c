@@ -12,6 +12,8 @@
 #include <string.h>
 
 extern int screen_width;
+extern void* arena_block(const char* name, int* size);
+extern RwTexture* arena_picture(const char* name);
 extern void set_screen_obj_alpha(ScreenObj* o, float alpha);     /* its header does not go with the system's */
 
 enum { OID = 0x7350, HIGH = 448 };
@@ -22,7 +24,7 @@ static float over(Side s) { return s * (screen_width - 640) / 2.0f; }
 typedef struct Letters { const char *picture, *metrics; PfxFontSlot font; } Letters;
 enum { CLOCK, WINS, LAPS, LAP, NAMES, ROWS, FONTS };
 typedef struct Sign { ScreenObj* o; int which, step; float size; uint32_t until; } Sign;
-typedef struct Line { StringObj* o; char text[32]; } Line;      /* a text that changes */
+typedef struct Line { StringObj* o; char text[80]; } Line;      /* a text that changes */
 static struct {
     unsigned char* data; Member* m; unsigned int count;
     RwTexture* read[256];
@@ -34,6 +36,8 @@ static struct {
     Sign sign[4]; ScreenObj* passing[3]; float passes; int leaves, last;
     uint32_t first_again, laps_seen;
     int ended;                  /* ticks since the race was over */
+    const char* texts; int texts_size; const int* deaths; int death_ways;
+    ScreenObj *weapon, *box, *skull, *fatal[2]; Line message, boost; int message_for, flashes; float flash; uint32_t message_again, fatal_at;
     ScreenObj *flag, *ring, *medal, *board, *head[8]; Line won, wins_word, mine, row[8];
 } h;
 
@@ -142,7 +146,9 @@ static void leave_line(Line* l) {
     int by = l->o->x < screen_width / 2 ? -4 : 4; l->o->x += by; l->o->render_x += by;
     if (l->o->x < -200 || l->o->x > screen_width + 200) { pull_string_obj(l->o); destroy_string_obj(l->o); l->o = 0; }
 }
+static void hush(void);
 static void all_leave(void) {
+    hush(); away(&h.fatal[0]); away(&h.fatal[1]); h.fatal_at = 0; leave(&h.weapon); leave_line(&h.boost);
     leave(&h.rank); leave(&h.lap); leave(&h.slash); leave(&h.line); leave(&h.line_end); leave(&h.dial); leave(&h.needle);
     for (int i = 0; i < 4; i++) { leave(&h.digit[i]); leave(&h.bump[i]); leave_line(&h.name[i]); }
     leave_line(&h.clock); leave_line(&h.laps); leave_line(&h.lap_now);
@@ -186,6 +192,74 @@ static int ending(const Race* r, const char* const* names, const char* const* he
     return since >= 20 * r->count + 240;
 }
 
+/* ---- What is told: who did what to whom, that the weapon is ready, and FATALITY ---- */
+static const char* told(int which) {        /* a text of the disc's */
+    const char* t = h.texts; if (t == 0 || which < 0) return 0;
+    while (which-- > 0 && t < h.texts + h.texts_size) t += strlen(t) + 1;
+    return t < h.texts + h.texts_size && *t ? t : 0;
+}
+static void fill(char* out, int size, const char* form, const char* first, const char* second) {        /* the disc's %s and %d are filled with these, and with nothing else */
+    int n = 0;
+    for (; *form && n < size - 1; form++) {
+        if (form[0] == '%' && (form[1] == 's' || form[1] == 'd')) { for (const char* c = first ? first : ""; *c && n < size - 1; c++) out[n++] = *c; first = second; form++; }
+        else out[n++] = *form;
+    }
+    out[n] = 0;
+}
+static void hush(void) { away(&h.box); away(&h.skull); if (h.message.o) { pull_string_obj(h.message.o); destroy_string_obj(h.message.o); h.message.o = 0; } h.message_for = 0; }
+static void message(const char* text, float time, int skull, int now, uint32_t tick) {
+    if (!now && tick < h.message_again) return;
+    hush(); h.message_again = tick + 30; h.message_for = (int)time;
+    h.box = put("MSGBOX", 0, 413, 1, MIDDLE, 60); if (h.box == 0) return;
+    write_line(&h.message, NAMES, text, 320, 0, 1, 1, MIDDLE, 55); StringObj* o = h.message.o; if (o == 0) { hush(); return; }
+    int left = o->render_x, y = (int)(h.box->y + (h.box->pfx2d->tex_h - o->text_h + 10) * TALLER);
+    o->render_y += y - o->y; o->y = y; h.box->x = left - 8; h.box->scale_x = (float)(o->text_w + 16) / h.box->pfx2d->tex_w;
+    if (skull && (h.skull = put("MISKULL", 0, 395, 1, MIDDLE, 60))) h.skull->x = left + 9 - h.skull->pfx2d->tex_w;
+}
+static void died(const Race* r, int kart, int how) {
+    char who[24], text[80]; const char* form = h.deaths && how < h.death_ways ? told(h.deaths[how]) : 0; if (form == 0) return;
+    char number[8]; snprintf(number, sizeof number, "%d", kart + 1); fill(who, sizeof who, told(7) ? told(7) : "%d", number, 0); fill(text, sizeof text, form, who, 0); message(text, 120, 1, 1, r->tick);
+}
+static void hit(const MotorWorld* w, const Race* r, int victim, int by, int weapon) {
+    int mine = r->kart[victim].here == 0; if (mine && !r->kart[by].here) return;
+    const MotorWeapon* m = &w->weapons[weapon]; const char *what = told(weapon ? m->kill_text : 44), *form = told(mine ? 42 : 43); if (what == 0 || form == 0) return;
+    char number[8], who[24], text[80]; snprintf(number, sizeof number, "%d", (mine ? victim : by) + 1); fill(who, sizeof who, told(7) ? told(7) : "%d", number, 0);
+    fill(text, sizeof text, form, mine ? what : who, mine ? who : what); message(text, weapon ? m->kill_time : 120, 0, 1, r->tick);
+}
+static void flash_boost(void) {         /* three times */
+    if (h.boost.o == 0) return;
+    h.flash += h.flashes & 1 ? -50 / 255.0f : 50 / 255.0f;
+    if (h.flash >= 1 || h.flash <= 0) { h.flash = h.flash >= 1; h.flashes++; }
+    if (h.flashes > 5) { pull_string_obj(h.boost.o); destroy_string_obj(h.boost.o); h.boost.o = 0; return; }
+    paint(&h.boost, 32, 192, 32, h.flash);
+}
+static ScreenObj* put_fatality(const char* name) {
+    RwTexture* t = arena_picture(name); ScreenObj* o = t ? load_2d_pfxobj_with_texture(OID, t, 0, 42) : 0; if (o == 0) return 0;
+    o->flag_bits.scaled = 1; o->scale_y = TALLER; o->x = (int)(320 - 192 + over(MIDDLE)); o->y = (int)((HIGH / 2 - 64) * TALLER); return o;
+}
+static void tell(const MotorWorld* w, const Race* r, int me) {
+    static const char* const icon[10] = {"PUBLADE", "PUPUKE", "PUCAGE", "PUBOMB", "PUFIRE", "PUKSHIELD", "PUMBLUR", "PUBOLT", "PUSPEAR", "PUSNOW"}; char text[80];
+    const Kart* k = &r->kart[me];
+    if (h.weapon == 0 && k->kind < 10) h.weapon = put(icon[k->kind], 517, 364, 1, RIGHT, 59);
+    shows(h.weapon, k->armed);
+    if (h.message_for > 0 && --h.message_for == 0) hush();
+    flash_boost();
+    for (int i = 0; i < r->said_count; i++) {
+        const MotorSaid* m = &r->said[i];
+        if (m->what == SAY_LAVA && m->how == 1) died(r, m->kart, 0);
+        if (m->what == SAY_HIT) { if (m->other == 0xFF) died(r, m->kart, 3); else hit(w, r, m->kart, m->other, (int)m->how); }
+        if (m->kart != me) continue;
+        if (m->what == SAY_PICK && m->other == 1) { const MotorWeapon* g = &w->weapons[w->kinds[me]->u04]; if (told(g->text)) { snprintf(text, sizeof text, "%s", told(g->text)); message(text, g->text_time, 0, 0, r->tick); } }
+        if (m->what == SAY_PICK && m->other == 0) { if (h.boost.o == 0) write_line(&h.boost, WINS, told(16) ? told(16) : "BOOST", 320, 405, 1, 1, MIDDLE, 57); h.flash = 0; h.flashes = 0; paint(&h.boost, 32, 192, 32, 0); }
+        if (m->what == SAY_BURST || (m->what == SAY_LAVA && m->how == 2)) h.fatal_at = r->tick + 40;
+        if (m->what == SAY_AGAIN) { h.fatal_at = 0; away(&h.fatal[0]); away(&h.fatal[1]); }
+    }
+    if (h.fatal_at && r->tick >= h.fatal_at) {
+        h.fatal_at = 0; away(&h.fatal[0]); away(&h.fatal[1]); h.fatal[0] = put_fatality("FATALITY_A"); h.fatal[1] = put_fatality("FATALITY_B");
+        if (h.fatal[0] && h.fatal[1]) h.fatal[1]->x = h.fatal[0]->x + h.fatal[0]->pfx2d->tex_w;
+    }
+}
+
 /* ---- All of it ---- */
 void motorhud_load(unsigned char* file) {
     static const char* const fonts[FONTS][2] = {{"ERAS_20", "ERAS_20_MET"}, {"MADEINCHINA40", "MADEINCHINA40_MET"}, {"MADEINCHINA_24", "MADEINCHINA_24_MET"}, {"MADEINCHINA_35", "MADEINCHINA_35_MET"}, {"PLYRNAME_MULTILNG", "PLYRNAME_MULTILNG_MET"}, {"MADEINCHINA_22", "MADEINCHINA_22_MET"}};
@@ -193,7 +267,8 @@ void motorhud_load(unsigned char* file) {
     memset(&h, 0, sizeof h);
     asset_file = file;
     if (find_member("COUNTDOWN1", &of, &h.m, &h.count, 0)) h.data = of;
-    asset_file = keep;
+    unsigned int size = 0; h.texts = find_member("TEXTS", 0, 0, 0, &size); h.texts_size = (int)size;
+    asset_file = keep; h.deaths = arena_block("MOTOR_DEATHS", &h.death_ways); h.death_ways /= 4;
     for (int f = 0; f < FONTS && h.data; f++) {
         h.font[f].font.face = picture(fonts[f][0]);
         for (unsigned int i = 0; i < h.count; i++) if (!strcmp(member_name(h.data, h.m, h.count, i), fonts[f][1])) h.font[f].font.metrics = (FontMetrics*)(h.data + h.m[i].offset);
@@ -224,7 +299,7 @@ MotorSays motorhud_step(const MotorWorld* w, const Race* r, const char* const* n
     int go = move_signs(r->tick);
     snprintf(text, sizeof text, "%d", (k->lap < 0 ? 0 : k->lap < r->laps ? k->lap : r->laps - 1) + 1); write_line(&h.lap_now, LAP, text, 561, HIGH - 72 + 16, 0.7f, 0, RIGHT, 55);
     snprintf(text, sizeof text, "%d", r->laps); write_line(&h.laps, LAPS, text, 588, HIGH - 73 + 16, 1, 0, RIGHT, 55);
-    turn_needle(k->speed); light_bump(w->kinds[me], r, k);
+    turn_needle(k->speed); light_bump(w->kinds[me], r, k); tell(w, r, me);
     if (r->going) {
         uint32_t t = r->tick - r->start;
         if (t % 6 == 0 || h.clock.o == 0) {

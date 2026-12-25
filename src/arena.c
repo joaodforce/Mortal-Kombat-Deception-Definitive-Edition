@@ -427,6 +427,14 @@ void* arena_block(const char* name, int* size) {
     if (found == 0) fprintf(stderr, "the arena has nothing called %s\n", name);
     return found;
 }
+RwTexture* arena_picture(const char* name) {        /* one of the track's own */
+    unsigned char *keep = asset_file, *of = 0; Member* m; unsigned int count, i = 0; int palette = asset_palette; RwTexture* found = 0;
+    if (own_file == 0) return 0;
+    asset_file = own_file; asset_palette = 0;
+    if (find_member(name, &of, &m, &count, 0)) { while (i < count && ((m[i].type & 0x3FFFFFFF) != 2 || strcmp(member_name(of, m, count, i), name))) i++; if (i < count) found = read_texture(of, m, i); }
+    asset_file = keep; asset_palette = palette;
+    return found;
+}
 
 static void turn_lamps(void) {
     if (camera_obj == 0) return;

@@ -21,7 +21,7 @@ enum { VOICE_HIT = 5 };
 typedef enum { DRIVES, STEERS, REACTS, FIRES, CARRIED, WAITS, CHEERS, MOURNS } Mood;       /* the later ones do not give way to the earlier ones */
 typedef struct Paces { float wheel, steer, steer_slow, taunt, jolt, die, look, cheer, rest, swing_high, swing_low, look_turn; } Paces;       /* as the disc has them */
 typedef struct Move { int clip; float pace, high, low; int swings; } Move;        /* what he does while he fires: once, or to and fro until it is over */
-enum { MOVE_WADES = 11, MOVE_FROZEN = 12, MOVE_NONE = 14 };       /* the weapons' own come before these */
+enum { MOVE_WADES = 11, MOVE_FROZEN = 12, MOVE_FALLS, MOVE_NONE };       /* the weapons' own come before these */
 typedef struct Figure { AnimPdata* a; MkObj* o; Mood mood, end; int next, chosen, stage, tilting; float waits; const Move* move; int because, stands; float up, along; } Figure;     /* because: the weapon he swings with, or one of the above with 0x100 */
 static struct { AnimScript** clip; const Paces* pace; const Move* moves; Figure of[MOTOR_KARTS]; uint32_t seed; int over; } d;
 
@@ -74,12 +74,13 @@ static void carried(Figure* f, int clip, int next, float pace) { change(f, clip,
 static void fires(Figure* f, int which, float side, int because) {
     if (which >= MOVE_NONE || !d.moves) return;
     const Move* m = &d.moves[which < 2 ? which * 2 + (side < 0) : which + 2];
-    change(f, m->clip, ONCE, m->pace, 0, FIRES); f->move = m; f->because = because; if (which >= MOVE_FROZEN) f->a->frame = m->low;
+    change(f, m->clip, ONCE, m->pace, 0, FIRES); f->move = m; f->because = because; if (which == MOVE_FROZEN) f->a->frame = m->low;
 }
 static int still(const Race* r, int i, int because) {       /* what he swings for goes on */
     const Kart* k = &r->kart[i];
     if (because == (0x100 | MOVE_WADES)) return k->does == DOES_WADE;
     if (because == (0x100 | MOVE_FROZEN)) return k->spin_b;
+    if (because == (0x100 | MOVE_FALLS)) return k->does == DOES_FALL || k->does == DOES_SINK;
     for (int j = 0; j < r->shots; j++) if (r->shot[j].number == because && r->shot[j].owner == i) return 1;
     return 0;
 }
@@ -100,9 +101,10 @@ static void hears(const MotorWorld* w, const Race* r, const MotorSaid* m) {
         break; }
     case SAY_WALL: change(f, SPIN_END, ONCE, d.pace->look, 0, REACTS); break;
     case SAY_PUSHED: carried(f, SPIN, SPIN_ON, d.pace->jolt); mirror(f, m->how != 0); break;
-    case SAY_SCREAM: change(f, SLAM, ONCE, d.pace->jolt, 0, DRIVES); break;
+    case SAY_SCREAM: if (w->track->id != 43 && w->track->id != 45 && w->track->id != 48) break;        /* down a deep hole, with open mouth */
+        fires(f, MOVE_FALLS, 0, 0x100 | MOVE_FALLS); if (f->o) obj_unhide_material_by_id(f->o, 1); break;
     case SAY_LAVA: if (m->how == 1) carried(f, LAVA, LAVA_ON, d.pace->die); break;
-    case SAY_AGAIN: f->mood = f->mood > CARRIED ? f->mood : DRIVES; at_wheel(f); break;
+    case SAY_AGAIN: f->mood = f->mood > CARRIED ? f->mood : DRIVES; if (f->o) obj_hide_material_by_id(f->o, 1); at_wheel(f); break;
     case SAY_BESIDE: {
         int left = m->other & 0x80; float side = left ? -1 : 1;
         if (m->other & 0x40) { hit(w, r, i, left ? JOLT_RIGHT : JOLT_LEFT, side, m->how); hit(w, r, k, left ? JOLT_LEFT : JOLT_RIGHT, -side, -m->how); }
