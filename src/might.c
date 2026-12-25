@@ -59,14 +59,18 @@ extern const MkFileEntry gameart_file_table[];
 /* ---- the file, as the disc's own are listed ---- */
 static MkFileInfo might_file = {"tymight.ssf", 0, 0}, might_art = {"tymight_art", 0, MK_FILE_TYPE_SECTION}, might_moves = {"tymight_anims", 0, MK_FILE_TYPE_SECTION};
 static MkFileEntry might_table[4];
-enum { ART = 0x70108, MOVES = 0x70109, PIC = 0x1080000 };
-enum { ROOM = 2, SKY, PEASANT, CHIPS = 19, SPLINTERS };
+enum { ART = 0x70108, MOVES = 0x70109, PIC = 0x1080000, OID = 0x7240, OID_ITEMS, OID_KOINS, OID_SIGN, OID_KOINS2, OID_RESULT /* and the next */ };
+enum { FIRE, ROOM = 2, SKY, PEASANT, BAR_FRAME = 13, BAR_FILL, BAR_MARK, SIGN, SUCCESS, FAIL, CHIPS, SPLINTERS, ITEM_BAR = 22, ICONS = 24, KOINS = 32 };
 enum { P_CROWD, BUILD_GENERIC = 3, BUILD_RAIDEN, BUILD_SHAOLIN, BUILD_VIBRATE1, BUILD_VIBRATE2, BUMMED, STANDING, F_CHOP1, F_CHOP2, F_CHOP3, F_1FIST1, F_1FIST2, F_2FIST1, F_2FIST2,
        F_ELBOW1, F_ELBOW2, F_HEAD1, F_HEAD2, F_HEEL1, S_1FIST, S_2FIST, S_CHOP1, S_CHOP2, S_CHOP3, S_ELBOW, S_HEAD, S_HEEL, VICTORY, W_FEMALE, W_HOP1, W_HOP2, W_SHAOLIN, W_STRETCH, CLIPS };
 
 static int file_there = -1;
 int might_there(void) {
-    if (file_there < 0) file_there = disc_file(might_file.name) != 0;
+    if (file_there < 0) {
+        const DiscFile* f = disc_file(might_file.name);
+        file_there = f != 0 && f->size >= 3500000;        /* smaller: from before tools/deadly_alliance.py kept all the pictures */
+        if (f && !file_there) fprintf(stderr, "run tools/deadly_alliance.py again for the minigames\n");
+    }
     return file_there;
 }
 static int read_table(void) {
@@ -106,18 +110,19 @@ static unsigned int play(int id, float volume, float pan, float pitch) {
 static unsigned int say(int id) { return play(id, 1, 0, 1); }
 
 /* ---- the state ---- */
-typedef struct Object { signed char model; unsigned char color[3], alpha; float threshold, height; const char* name; int splinters; float size; int count, points; } Object;
+typedef struct Object { signed char model; unsigned char color[3], alpha; float threshold, height; int icon_width; int splinters; float size; int count, points; } Object;
 static const Object objects[8] = {      /* bamboo, coal, a board, a block, lumber, marble, iron, diamond */
-    {12, {167, 109, 63}, 255, 0.2f, 0.08f, "BAMBOO", 1, 0.075f, 6, 100}, {9, {126, 126, 126}, 255, 0.3f, 0.19f, "COAL", 0, 0.03f, 15, 150},
-    {10, {149, 113, 87}, 255, 0.4f, 0.08f, "OAK", 1, 0.075f, 5, 200}, {11, {255, 255, 255}, 255, 0.5f, 0.24f, "BRICK", 0, 0.03f, 15, 250},
-    {5, {133, 117, 99}, 255, 0.6f, 0.16f, "REDWOOD", 1, 0.075f, 7, 300}, {6, {100, 100, 115}, 255, 0.7f, 0.11f, "MARBLE", 0, 0.03f, 10, 350},
-    {7, {126, 126, 126}, 255, 0.8f, 0.15f, "IRON", 0, 0.01f, 3, 400}, {8, {255, 255, 255}, 200, 0.9f, 0.25f, "DIAMOND", 0, 0.03f, 5, 450}};
+    {12, {167, 109, 63}, 255, 0.2f, 0.08f, 139, 1, 0.075f, 6, 100}, {9, {126, 126, 126}, 255, 0.3f, 0.19f, 86, 0, 0.03f, 15, 150},
+    {10, {149, 113, 87}, 255, 0.4f, 0.08f, 72, 1, 0.075f, 5, 200}, {11, {255, 255, 255}, 255, 0.5f, 0.24f, 107, 0, 0.03f, 15, 250},
+    {5, {133, 117, 99}, 255, 0.6f, 0.16f, 159, 1, 0.075f, 7, 300}, {6, {100, 100, 115}, 255, 0.7f, 0.11f, 143, 0, 0.03f, 10, 350},
+    {7, {126, 126, 126}, 255, 0.8f, 0.15f, 89, 0, 0.01f, 3, 400}, {8, {255, 255, 255}, 200, 0.9f, 0.25f, 154, 0, 0.03f, 5, 450}};
 static const int break_sound[8] = {SND_WOOD, SND_STONE, SND_WOOD, SND_STONE, SND_WOOD, SND_STONE, SND_IRON, SND_DIAMOND};
 
 typedef struct Side {
     int in, joined, mashing, pressed_done, result, anim_done;
     float bar, shown;
     MkObj* object;
+    ScreenObj* fill;
     PlyrInfo* plyr;
     float x;
 } Side;
@@ -127,7 +132,7 @@ enum { CHIPS_MOST = 64, PUFFS_MOST = 32, PUFF_TICKS = 120 };
 static struct {
     Side side[2];
     int people, first, all_ready, time_up, seconds, intro_done, skip_intro, sign, bars, heckling, said_bad, said_good;
-    unsigned int crowd, heckle, hurry;
+    unsigned int crowd, heckle, hurry, last;
     AnimScript* clip[CLIPS];
     MkObj *room, *room2, *sky;
     Chip chips[CHIPS_MOST];
@@ -144,24 +149,56 @@ static MkProc* start(MkProcEntryFn fn, int pid) {
 static int chance(int n) { return n > 1 ? randu0(n) : 0; }
 static float part(void) { return randu0(10000) / 10000.0f; }
 
-/* ---- what is shown over it: this game's own, see minihud.c ---- */
-static int words_at(int i) { return m.people == 1 ? screen_width / 2 : i == 0 ? screen_width / 4 : screen_width * 3 / 4; }
+/* ---- what is shown over it: Deadly Alliance's own pictures, at the places its program has ---- */
+static ScreenObj* picture(int oid, int art, int x, int y, int priority) { return load_2d_pfxobj_xy(ART, oid, PIC | art, 0, x, y, priority); }
+enum { TOP_Y = (int)(0.88f * 480), ITEM_Y = TOP_Y - 16, BAR_LOW = 93, BAR_HIGH = 423 };
+static void set_fill(const Side* s) { if (s->fill) s->fill->scale_y = fmaxf(s->shown * (BAR_HIGH - BAR_LOW) / s->fill->pfx2d->tex_h, 0.0001f); }
 static void show_bars(void) {
-    for (int i = 0; i < 2; i++) if (m.side[i].in) { hud_player(i, m.side[i].plyr, 1); hud_fill(i, 0); hud_mark(i, objects[level].threshold); }
-    hud_ring();
-    hud_prize(objects[level].name, objects[level].points, m.people);
+    for (int i = 0; i < 2; i++) if (m.side[i].in) {
+        Side* s = &m.side[i];
+        int left = i == 0 ? 30 : screen_width - 94;
+        picture(OID, BAR_FRAME, left, 0, 0x32);
+        picture(OID, BAR_MARK, left, BAR_HIGH - (BAR_HIGH - BAR_LOW) * (1 - objects[level].threshold) - 8, 0x30);
+        s->fill = picture(OID, BAR_FILL, left + 24, BAR_LOW, 0x31);
+        if (s->fill) s->fill->scale_x = 16.0f / s->fill->pfx2d->tex_w;
+        set_fill(s);
+        AniTextureControl* burning = 0;     /* on the skull, before the bar */
+        ScreenObj* fire = load_wiff_screen_pfxobj(ART, PIC | FIRE, OID, &burning, 0, 0x2F);
+        if (fire) { fire->x = i == 0 ? 40 : screen_width - 84; fire->y = BAR_LOW; fire->scale_x = fire->scale_y = 0.7f; }
+    }
     m.bars = 1;
+}
+static void show_result(int i, int art) { picture(OID_RESULT + i, art, m.people == 1 ? screen_width / 2 - 128 : i == 0 ? 64 : screen_width - 320, TOP_Y - 64, 0x20); }
+static float p_items(void) {        /* what lies there and the koins for it; between two players one after the other */
+    int x = screen_width / 2 - 200;
+    const Object* o = &objects[level];
+    char points[12];
+    sprintf(points, "%d", o->points);
+    picture(OID_ITEMS, ITEM_BAR, x, ITEM_Y, 0x32); picture(OID_ITEMS, ITEM_BAR + 1, x + 256, ITEM_Y, 0x32);
+    picture(OID_KOINS, ICONS + level, x + 17, ITEM_Y + 13, 0x31);
+    if (m.people == 2) picture(OID_KOINS, ICONS + level, x + 383 - o->icon_width, ITEM_Y + 13, 0x31);
+    else { picture(OID_KOINS, KOINS + 5, x + 347, ITEM_Y + 11, 0x31); string_right_xy(OID_KOINS, 1, points, x + 342, ITEM_Y + 17, 0x30); }
+    for (int i = 0; i <= 20; i++) { pfx_2d_obj_set_alpha_by_id(OID_ITEMS, 255 * i / 20); pfx_2d_obj_set_alpha_by_id(OID_KOINS, 255 * i / 20); rest(1); }
+    if (m.people < 2) return -1;
+    rest(120);
+    hud_fade(OID_KOINS, 255, 0, 20);
+    hide_or_show_2d_obj_by_id(OID_KOINS, 1);
+    picture(OID_KOINS2, KOINS + 5, x + 20, ITEM_Y + 11, 0x31); string_left_xy(OID_KOINS2, 1, points, x + 55, ITEM_Y + 17, 0x30);
+    picture(OID_KOINS2, KOINS + 2, x + 347, ITEM_Y + 11, 0x31); string_right_xy(OID_KOINS2, 1, points, x + 342, ITEM_Y + 17, 0x30);
+    hud_fade(OID_KOINS2, 0, 255, 20);
+    return -1;
 }
 static float p_sign(void) {         /* a button puts it away */
     m.sign = 1;
-    hud_words(0, "TEST YOUR MIGHT!", screen_width / 2, 150, HUD_GOLD, 1.3f);
-    hud_fade(HUD_WORDS, 0, 255, 30);
+    picture(OID_SIGN, SIGN, screen_width / 2 - 256, (int)(0.12f * 480), 0x20);
+    hud_fade(OID_SIGN, 0, 255, 30);
     say(SND_SIGN);
     for (int i = 0; i < 90 && m.sign == 1; i++) rest(1);
-    hud_fade(HUD_WORDS, 255, 0, 30);
+    hud_fade(OID_SIGN, 255, 0, 30);
     m.sign = 0;
-    del_string_obj_by_id(HUD_WORDS);
-    return -1;
+    hide_or_show_2d_obj_by_id(OID_SIGN, 1);
+    aproc->vtbl->jump_sleep(p_items, 0);
+    return 0;
 }
 static float p_time(void) {
     m.seconds = 10; m.hurry = say(SND_HURRY);
@@ -356,18 +393,18 @@ static void after_failing(Side* s, int t) {
     if (t == 30) random_voice(4);
     if (t == 60) {
         int which = m.said_bad ? 3 - m.said_bad : 1 + chance(2);
-        m.said_bad = which; say(SND_BAD + which - 1);
+        m.said_bad = which; m.last = say(SND_BAD + which - 1);
         s->result = 2;
-        hud_words(1 + i, "FAILURE", words_at(i), 150, HUD_RED, 1.2f);
+        show_result(i, FAIL);
     }
 }
 static void after_breaking(Side* s, int t) {
     int i = s == &m.side[1];
     if (t == 30) {
         int which = m.said_good ? 3 - m.said_good : 1 + chance(2);
-        m.said_good = which; say(SND_GOOD + which - 1);
+        m.said_good = which; m.last = say(SND_GOOD + which - 1);
         s->result = 1;
-        hud_words(1 + i, "SUCCESS!", words_at(i), 150, HUD_GREEN, 1.2f);
+        show_result(i, SUCCESS);
     }
 }
 
@@ -539,7 +576,7 @@ static float p_buttons(void) {      /* goes on while everything else stands stil
         float to = s->bar - s->shown;
         s->shown += to > 0.01f ? 0.01f : to < -0.01f ? -0.01f : to;
         if (s->mashing) s->bar -= 0.027f * s->bar;
-        hud_fill(i, s->shown);
+        set_fill(s);
     }
     chips_move();
     return 1;
@@ -579,13 +616,12 @@ float p_might_mode(void) {
     hud_load(); load_font(0); load_font(3);
     set_process_as_scriptable(aproc);
     set_game_switch_maps();
-    setup_sound_banks(0xE);
     for (int i = 0; i < 2; i++) if (in[i]) {
         create_player(i, &players[i]);
-        setup_sound_banks(0xC + i);
         if (players[i].mirror_a == 0) { chosen = 0; gamelogic_jump(6, p_main_menu); return -1; }
         players[i].mirror_a->pos.value.x = m.side[i].x; players[i].mirror_a->pos.value.y = 1.2f; players[i].mirror_a->pos.value.z = 0; players[i].mirror_a->ang.y = 0;
     }
+    setup_sound_banks(2);       /* what a fight has: the fighters' voices, and the pause menu's sounds */
     wait_for_sound_banks_to_load();
     response.callback = bank_here;
     mslBankLoadAsync(0, 0, "tymight.msb", &response); bank = response.result;
@@ -607,7 +643,7 @@ float p_might_mode(void) {
     while (!m.intro_done) tick(1);
     start(p_sign, 0x7102);
     show_bars();
-    for (int i = 0; i <= 20; i++) { pfx_2d_obj_set_alpha_by_id(HUD, 255 * i / 20); pfx_2d_obj_set_alpha_by_id(HUD_PRIZE, 255 * i / 20); tick(1); }
+    hud_fade(OID, 0, 255, 20);
     while (!both(is_joined)) tick(1);
     start(p_time, 0x7103);
     while (!both(has_result)) tick(1);
@@ -620,7 +656,7 @@ float p_might_mode(void) {
     mslSoundSetVol(m.crowd, 0.6f);
     while (!both(is_done)) tick(1);
     tick(60);
-    for (int i = 1; i <= 20; i++) { for (int k = 0; k < 2; k++) pfx_2d_obj_set_alpha_by_id(HUD_WORDS + 1 + k, 255 - 255 * i / 20); tick(1); }
+    for (int i = 1; i <= 20; i++) { for (int k = 0; k < 2; k++) pfx_2d_obj_set_alpha_by_id(OID_RESULT + k, 255 - 255 * i / 20); tick(1); }
     m.heckling = 0;
     for (int i = 0; i < 2; i++) if (m.side[i].result == 1) {
         award_koins_to_player(i, objects[level].points, i ? 2 : 5);
@@ -628,8 +664,9 @@ float p_might_mode(void) {
         say(SND_KOINS);
     }
     if (won) save_both_profiles(2);     /* as after a fight */
-    if (won == 0 && m.people == 2) { say(SND_NOTHING); tick(30); }
+    if (won == 0 && m.people == 2) m.last = say(SND_NOTHING);
     tick(won ? 90 : 30);
+    hud_hear_out(m.last);
     end_here();
     if (won) level = (level + 1) % 8; else if (level) level--;
     gamelogic_jump(6, p_might_mode);

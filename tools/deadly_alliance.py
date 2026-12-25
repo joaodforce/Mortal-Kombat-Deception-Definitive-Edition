@@ -215,12 +215,11 @@ def main():
         names[index[n:index.index(b'\0', n)].decode().split('\\')[-1].lower()] = pak + start, size
     file = lambda name: members(iso.read(*names[name]))[1]
 
-    def art(number, items, keep):                   # the pictures not kept are Deadly Alliance's own letters, bars and frames: Deception's are shown instead
+    def art(number, items):
         out = []
         for i, (kind, x) in enumerate(items):
             name = {1: 'ANIMATED', 2: 'PICTURE', 3: 'TEXTURE', 4: 'MODEL'}[kind] + '_%d' % i
-            if kind == 2 and i not in keep: x = b''
-            out.append((kind, name, picture(x) if kind in (2, 3) and x else x[:8] + chunks(x[8:]) if kind == 4 else x))
+            out.append((kind, name, picture(x) if kind in (2, 3) else x[:8] + chunks(x[8:]) if kind == 4 else x))
         return section(number, out, 256)
     def write(name, *inside):
         at, places, body = 2048, b'', b''
@@ -242,13 +241,13 @@ def main():
             for kind, x in found: keep(clips, kind, x)
     if len(clips) != 36: stop(f'{len(clips)} animations found, not 36')
     number, items = members(room[0][1])
-    write('tymight.ssf', (1, art(number, items, (19, 20))), (3, movements(879, clips)))
+    write('tymight.ssf', (1, art(number, items)), (3, movements(879, clips)))
 
     sight = file('tysight.ssf'); clips = {}
     for kind, x in members(sight[7][1])[1]: keep(clips, kind, x)
     if len(clips) != 26: stop(f'{len(clips)} animations found for Test Your Sight, not 26')
     number, items = members(sight[0][1])
-    write('tysight.ssf', (1, art(number, items, ())), (3, movements(880, clips)))
+    write('tysight.ssf', (1, art(number, items)), (3, movements(880, clips)))
 
     # each has a bank of its own, taken whole; then what the announcer says of it, and the koins, from the banks of the announcer and of fights
     flames = members(file('gameart.ssf')[0][1])[1]

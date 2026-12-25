@@ -1,6 +1,6 @@
 /* Test Your Sight, from Deadly Alliance: a koin hides in one of three to six jars, they change places, and the player says where it is.
    Its room, jars, animations and sounds come from that game's disc (tools/deadly_alliance.py); the rules, the times and the places
-   are what its program does. What is shown over it is this game's own, as in Test Your Might (src/might.c, src/minihud.c). */
+   are what its program does. What is shown over it is Deadly Alliance's too. */
 #include "runtime/outlive.h"
 #include "game/controller.h"
 #include "game/game_info.h"
@@ -59,13 +59,18 @@ extern const MkFileEntry gameart_file_table[];
 /* ---- the file, as the disc's own are listed ---- */
 static MkFileInfo sight_file = {"tysight.ssf", 0, 0}, sight_art = {"tysight_art", 0, MK_FILE_TYPE_SECTION}, sight_moves = {"tysight_anims", 0, MK_FILE_TYPE_SECTION};
 static MkFileEntry sight_table[4];
-enum { ART = 0x7010E, MOVES = 0x7010F, PIC = 0x10E0000, ROOM = 0, JAR, PEASANT, GAMEART = 0x10005, FLAME = 0x20000 };
+enum { ART = 0x7010E, MOVES = 0x7010F, PIC = 0x10E0000, ROOM = 0, JAR, PEASANT, SIGN, SUCCEEDED, FAILED, KOIN = 7, PANEL, GAMEART = 0x10005, FLAME = 0x20000 };
 enum { CROWD = 2, HIT = 5, FAILURE, FAILURE2 = 8, SUCCESS = 10, SUCCESS2 = 12, STRIKES = 14, WARM, WATCH = 23, CLIPS = 26 };       /* a loop follows each FAILURE, SUCCESS and WARM */
 enum { IN_JAR_KOIN = 3, IN_JAR_SKULL };         /* parts of a jar */
+enum { KENSHI = 12 };       /* in global_player_data */
 
 static int file_there = -1;
 int sight_there(void) {
-    if (file_there < 0) file_there = disc_file(sight_file.name) != 0;
+    if (file_there < 0) {
+        const DiscFile* f = disc_file(sight_file.name);
+        file_there = f != 0 && f->size >= 2000000;        /* smaller: from before tools/deadly_alliance.py kept all the pictures */
+        if (f && !file_there) fprintf(stderr, "run tools/deadly_alliance.py again for the minigames\n");
+    }
     return file_there;
 }
 static int read_table(void) {
@@ -97,7 +102,7 @@ typedef struct Side { int in, may, choice, anim_done, watched; PlyrInfo* plyr; f
 enum { SEE_INTRO, SEE_FRONT, SEE_SWAY, SEE_JARS };
 static struct {
     Side side[2];
-    int people, running, intro_done, skip_intro, see, sign, seconds, timing, set_out, warmed;
+    int people, running, intro_done, mixing, skip_intro, see, sign, seconds, timing, set_out, warmed;
     unsigned int music;
     AnimScript* clip[CLIPS];
     MkObj *room, *jar[6];
@@ -117,37 +122,43 @@ static float part(void) { return randu0(10000) / 10000.0f; }
 static void music(int id) { if (m.music) mslSoundStop(m.music); m.music = id < 0 ? 0 : say(id); }
 static int found_it(const Side* s) { return s->in && s->choice >= 0 && m.koin[s->choice]; }
 
-/* ---- what is shown over it ---- */
-enum { SIGN_LINE = 0, WORDS_Y = 84 };      /* below the jars */
-static int words_at(int i) { return m.people == 1 ? screen_width / 2 : i == 0 ? screen_width / 4 : screen_width * 3 / 4; }
-static void show_names(void) {
-    char name[16];
-    if (sight_level == 7) strcpy(name, "LEVEL MAX"); else sprintf(name, "LEVEL %d", sight_level + 1);
-    for (int i = 0; i < 2; i++) if (m.side[i].in) hud_player(i, m.side[i].plyr, 0);
-    hud_ring();
-    hud_prize(name, now->points, m.people);
+/* ---- what is shown over it: Deadly Alliance's own pictures, at the places its program has ---- */
+enum { OID = 0x7240, OID_SIGN, OID_RESULT /* and the next */ };
+static ScreenObj* picture(int oid, int art, int x, int y, int priority) { return load_2d_pfxobj_xy(ART, oid, PIC | art, 0, x, y, priority); }
+static void show_panel(void) {      /* how hard it is and what one wins */
+    int x = screen_width / 2 - 190;
+    char text[12];
+    picture(OID, PANEL, x, 8, 0x32); picture(OID, PANEL + 1, x + 256, 8, 0x32); picture(OID, KOIN, x + 180, 27, 0x31);
+    if (sight_level == 7) strcpy(text, "MAX"); else sprintf(text, "%d", sight_level + 1);
+    string_left_xy(OID, 1, text, x + 247, 97, 0x30);
+    sprintf(text, "%d", now->points); string_left_xy(OID, 1, text, x + 247, 50, 0x30);
 }
 static float p_sign(void) {         /* a button puts it away */
     m.sign = 1;
-    hud_words(SIGN_LINE, "TEST YOUR SIGHT!", screen_width / 2, WORDS_Y, HUD_GOLD, 1.3f);
+    picture(OID_SIGN, SIGN, screen_width / 2 - 238, 168, 0x20);
     say(SND_SIGN);
-    hud_fade(HUD_WORDS + SIGN_LINE, 0, 255, 30);
+    hud_fade(OID_SIGN, 0, 255, 30);
     for (int i = 0; i < 150 && m.sign == 1; i++) rest(1);
-    hud_fade(HUD_WORDS + SIGN_LINE, 255, 0, 30);
-    del_string_obj_by_id(HUD_WORDS + SIGN_LINE);
+    hud_fade(OID_SIGN, 255, 0, 30);
+    hide_or_show_2d_obj_by_id(OID_SIGN, 1);
     m.sign = 0;
     return -1;
 }
-/* The button of each jar, from the left as they lie on a controller. */
+static void show_result(int i, int won) {
+    picture(OID_RESULT + i, won ? SUCCEEDED : FAILED, m.people == 1 ? screen_width / 2 - 128 : i == 0 ? 64 : screen_width - 320, 386, 0x20);
+}
+static int may_choose(void) { return m.side[0].may || m.side[1].may; }
+
+/* The button of each jar, from the left: the original's order, on the PS2's controller L1, square, cross, circle, triangle, R1. */
 static unsigned int button_of(int jar) {
-    static const unsigned int three[3] = {PAD_1, PAD_2, PAD_4}, all[6] = {PAD_STYLE, PAD_1, PAD_2, PAD_3, PAD_4, PAD_THROW};
-    return now->jars == 3 ? three[jar] : all[jar + (now->jars == 4)];
+    static const unsigned int all[6] = {PAD_STYLE, PAD_1, PAD_3, PAD_4, PAD_2, PAD_THROW};
+    return all[jar + (6 - now->jars) / 2];
 }
 static float jar_x(int jar) { return (jar - (now->jars - 1) / 2.0f) * 0.3f; }
 static void show_buttons(void) {        /* one row when both hold the same, else one for each with its player's name */
     int rows = m.people == 2 && input_look(0) != input_look(1) ? 2 : 1, first = m.side[0].in ? 0 : 1;
     for (int r = 0; r < rows; r++) {
-        int p = rows == 2 ? r : first, y = rows == 1 ? 60 : r ? 34 : 74;
+        int p = rows == 2 ? r : first, y = rows == 1 ? 65 : r ? 34 : 74;
         for (int i = 0; i < now->jars; i++) hud_button(HUD_JARS, p, button_of(i), screen_width / 2 + (int)(jar_x(i) / 0.3f * 100), y);
         if (rows == 2) string_right_xy(HUD_JARS, 5, global_player_data[m.side[p].plyr->player_index].name, screen_width / 2 - 50 * now->jars - 10, y - 6, 0x1C);
     }
@@ -238,6 +249,10 @@ static float p_warm_up(void) {
     return stay();
 }
 static float p_watch(void) {
+    if (plyr_pdata->plyr_info->player_index == KENSHI && m.mixing) {       /* who does not see them, and listens until it is time to choose */
+        move_to(WATCH + 1, 1, 0.05f); plyr_anim_pdata->step = 0.5f + part() * 0.5f;
+        return stay();
+    }
     int other = m.side[own_side() == &m.side[0]].watched, which;
     do which = 1 + chance(2); while (which == other);
     own_side()->watched = which;
@@ -260,7 +275,7 @@ static float p_result(void) {
     int i = s == &m.side[1];
     if (found_it(s)) {
         int which = m.people == 2 && !found_it(other) && sight_level >= 2 ? chance(5) : chance(2);      /* the others: a blow for the one who did not see it */
-        hud_words(1 + i, "SUCCESS!", words_at(i), WORDS_Y, HUD_GREEN, 1.2f);
+        show_result(i, 1);
         if (which < 2) {
             move_to(which ? SUCCESS2 : SUCCESS, 3, 0.05f);
             plyr_anim_pdata->step = (which ? 0.35f : 0.25f) + part() * 0.5f;
@@ -273,7 +288,7 @@ static float p_result(void) {
         wait_on();
     } else {
         int which = chance(2) ? FAILURE : FAILURE2;
-        hud_words(1 + i, "FAILURE", words_at(i), WORDS_Y, HUD_RED, 1.2f);
+        show_result(i, 0);
         move_to(which, 3, 0.05f); until_end(10);
         move_to(which + 1, 1, 0.05f);
     }
@@ -364,7 +379,6 @@ static float p_buttons(void) {      /* goes on while everything else stands stil
     }
     return 1;
 }
-static int may_choose(void) { return m.side[0].may || m.side[1].may; }
 
 static void bank_here(void* r) {}
 float p_sight_mode(void) {
@@ -388,13 +402,12 @@ float p_sight_mode(void) {
     hud_load(); load_font(0); load_font(3);
     set_process_as_scriptable(aproc);
     set_game_switch_maps();
-    setup_sound_banks(0xE);
     for (int i = 0; i < 2; i++) if (in[i]) {
         create_player(i, &players[i]);
-        setup_sound_banks(0xC + i);
         if (players[i].mirror_a == 0) { gamelogic_jump(6, p_main_menu); return -1; }
         players[i].mirror_a->pos.value.x = m.side[i].x; players[i].mirror_a->pos.value.z = 0.5f;
     }
+    setup_sound_banks(2);       /* what a fight has: the fighters' voices, and the pause menu's sounds */
     wait_for_sound_banks_to_load();
     response.callback = bank_here;
     mslBankLoadAsync(0, 0, "tysight.msb", &response); bank = response.result;
@@ -415,10 +428,9 @@ float p_sight_mode(void) {
     music(SND_ROOM); m.running = 1;
     while (!m.intro_done) rest(1);
 
-    show_names();
+    show_panel();
     start(p_sign, 0x7102);
-    for (int i = 0; i <= 30; i++) { pfx_2d_obj_set_alpha_by_id(HUD, 255 * i / 30); pfx_2d_obj_set_alpha_by_id(HUD_PRIZE, 255 * i / 30); rest(1); }
-    m.sign = m.sign ? m.sign : 0;
+    hud_fade(OID, 0, 255, 30);
     rest(30);
     while (m.sign) rest(1);
     rest(20);
@@ -426,8 +438,9 @@ float p_sight_mode(void) {
     rest(150);
     for (int i = 0; i < now->jars; i++) { show_part(m.jar[i], IN_JAR_KOIN, 0); show_part(m.jar[i], IN_JAR_SKULL, 0); }
 
-    hud_fade(HUD_PRIZE, 255, 0, 20);
+    hud_fade(OID, 255, 0, 30); hide_or_show_2d_obj_by_id(OID, 1);
 
+    m.mixing = 1;
     both_do(p_watch);
     m.see = now->sway ? SEE_SWAY : m.see;
     music(SND_SWAPS);
@@ -435,6 +448,8 @@ float p_sight_mode(void) {
     m.see = SEE_FRONT;
     rest(120);
 
+    m.mixing = 0;
+    both_do(p_watch);
     music(SND_CHOOSE);
     m.see = SEE_JARS;
     rest(30);
@@ -456,11 +471,11 @@ float p_sight_mode(void) {
     for (int i = 0; i < now->jars; i++) if (m.koin[i]) show_part(m.jar[i], IN_JAR_KOIN, 1);
     say(SND_KOIN);
     int won = found_it(&m.side[0]) + found_it(&m.side[1]);
-    say(won ? SND_WON : SND_LOST); say(won ? SND_GOOD : chance(3) ? SND_BAD : SND_BAD2);
+    unsigned int last = say(won ? SND_WON : SND_LOST), voice = say(won ? SND_GOOD : chance(3) ? SND_BAD : SND_BAD2);
     both_do(p_result);
     for (int i = 0; i < 300 && !((!m.side[0].in || m.side[0].anim_done) && (!m.side[1].in || m.side[1].anim_done)); i++) rest(1);
     rest(60);
-    for (int i = 1; i <= 20; i++) { for (int k = 0; k < 2; k++) pfx_2d_obj_set_alpha_by_id(HUD_WORDS + 1 + k, 255 - 255 * i / 20); rest(1); }
+    for (int i = 1; i <= 20; i++) { for (int k = 0; k < 2; k++) pfx_2d_obj_set_alpha_by_id(OID_RESULT + k, 255 - 255 * i / 20); rest(1); }
     for (int i = 0; i < 2; i++) if (found_it(&m.side[i])) {
         award_koins_to_player(i, now->points, i ? 2 : 5);
         show_koin_award(i, now->points, i ? 2 : 5, 0x23);
@@ -468,6 +483,7 @@ float p_sight_mode(void) {
     }
     if (won) save_both_profiles(2);     /* as after a fight */
     rest(won ? 90 : 30);
+    hud_hear_out(voice); hud_hear_out(last);
     fade_to_black(10, 1);
     snd_stop_all();
     pause_procs(0);
