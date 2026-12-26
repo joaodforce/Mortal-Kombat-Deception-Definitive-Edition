@@ -322,7 +322,8 @@ static void give_eyes(SceneMaterial* s, const RpGeometry* g, const char* name) {
         {"alt_rd_face", 0, {0.91f, 0.88f, 1, 1}, {1, 0.09f, 0.05f, 0.8f}, RED},
         {"rd_face", "rd_gold", {0.795f, 0.03f, 0.925f, 0.18f}, {0.72f, 0.88f, 1, 0.6f}},     /* and as he was in Deadly Alliance */
         {"alt_skin_gold", 0, {0.32f, 0.275f, 0.455f, 0.41f}, {0.72f, 0.88f, 1, 0.6f}},
-        {"nb_skin", 0, {0, 0, 0.135f, 0.31f}, {0.9f, 0.86f, 1, 0.6f}, WHOLE}};               /* Noob as a shadow, not as a man */
+        {"nb_skin", 0, {0, 0, 0.135f, 0.31f}, {0.9f, 0.86f, 1, 0.6f}, WHOLE},                /* Noob as a shadow */
+        {"nb1_skin", 0, {0, 0, 0.135f, 0.31f}, {0.9f, 0.86f, 1, 0.6f}, WHOLE}};              /* and as a man */
     for (size_t i = 0; i < sizeof all / sizeof *all; i++) if (!strcmp(name, all[i].name) && (all[i].beside == 0 || picture_named(g, all[i].beside))) {
         const unsigned char* middle = s->pixels + 4 * ((int)(0.9f * s->height) * s->width + (int)(0.9f * s->width));
         if (all[i].yellow && middle[2] > middle[0] - 25) continue;
