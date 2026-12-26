@@ -44,6 +44,7 @@ void particle_render(PfxVm* vm) {
     const char* color = vm->render_flags & 0x10 ? pfx_get_field(vm, -2, 0x101) : 0;
     const char* frame = vm->texture_anim.frame_count && vm->render_flags & 0x100 ? pfx_get_field(vm, -2, 0x104) : 0;
     PfxVec3 up, side, light = {0};
+    int ermac = renderer_bright() && !vm->flag150_02 && vm->render_texture && !strcmp(vm->render_texture->name, "EYE");
     int red = vm->render_texture && !strcmp(vm->render_texture->mask, RED_LIGHTNING);
     const unsigned char* dye = motorfx_dye(vm);
     if (place == 0) return;
@@ -93,6 +94,7 @@ void particle_render(PfxVm* vm) {
             }
         }
         sprite_add(flat ? 4 : 0, vm->render_texture, 5, vm->render_blend_mode == 1 ? 2 : 6, q);
+        if (ermac) sprite_add(0, vm->render_texture, 5, 2, q);        /* HDR: the green spark that the game has on each of his eyes, once more as light */
     }
 }
 
